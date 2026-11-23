@@ -1653,6 +1653,41 @@
       if (!container) return;
 
       const user = getCurrentUser();
+      const activeYear = (appState && appState.selectedAcademicYear) || getLatestAcademicYear();
+      const bimesterFilterEl = document.getElementById('indicatorsBimesterFilter');
+      const selectedBim = (bimesterFilterEl && bimesterFilterEl.value) ? bimesterFilterEl.value : 'ALL';
+      const btnExportView = document.getElementById('btnExportIndicatorsView');
+      const subTabsNav = document.getElementById('indicatorsSubTabsNav');
+
+      if (typeof isReportEmbargoedForUser === 'function' && isReportEmbargoedForUser(user, activeYear, selectedBim)) {
+        if (btnExportView) btnExportView.style.display = 'none';
+        if (subTabsNav) subTabsNav.style.display = 'none';
+        container.innerHTML = `
+          <div class="card" id="indicatorsEmbargoNoticeCard" style="border-left:4px solid var(--sem-amber-ink); background:var(--bg-surface); padding:24px; margin-top:8px;">
+            <div style="display:flex; align-items:flex-start; gap:14px;">
+              <div style="width:42px; height:42px; border-radius:10px; background:var(--sem-amber-bg); color:var(--sem-amber-ink); display:flex; align-items:center; justify-content:center; flex-shrink:0;">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+              </div>
+              <div>
+                <h3 style="font-size:16px; font-weight:700; color:var(--ink-primary); margin:0 0 6px 0;">
+                  Relatórios Analíticos Temporariamente Reservados
+                </h3>
+                <p style="font-size:13px; color:var(--ink-body); line-height:1.55; margin:0;">
+                  Os relatórios analíticos deste ciclo avaliativo serão disponibilizados após a sessão presencial de devolutiva pedagógica pactuada pelo Núcleo de EI.
+                </p>
+                <div style="margin-top:10px; font-size:12px; color:var(--ink-muted);">
+                  Ciclo em referência: <strong>Ano Letivo ${activeYear}${selectedBim !== 'ALL' ? ' · ' + selectedBim : ''}</strong>
+                </div>
+              </div>
+            </div>
+          </div>
+        `;
+        return;
+      }
+
+      if (btnExportView) btnExportView.style.display = 'inline-flex';
+      if (subTabsNav) subTabsNav.style.display = 'flex';
+
       const targetTypeSelect = document.getElementById('indicatorsTargetTypeFilter');
       const targetTypeBadge = document.getElementById('indicatorsTargetTypeBadge');
       const unitSelect = document.getElementById('indicatorsUnitFilter');
@@ -4407,6 +4442,13 @@
     // =========================================================================
 
     function exportCurrentIndicatorsView() {
+      const activeYearEmb = (appState && appState.selectedAcademicYear) || getLatestAcademicYear();
+      const bimesterEmb = document.getElementById('indicatorsBimesterFilter')?.value || 'ALL';
+      if (typeof isReportEmbargoedForUser === 'function' && isReportEmbargoedForUser(getCurrentUser(), activeYearEmb, bimesterEmb)) {
+        showToast('Os relatórios analíticos deste ciclo serão disponibilizados após a sessão presencial de devolutiva pedagógica pactuada pelo Núcleo de EI.');
+        return;
+      }
+
       const memberSelect = document.getElementById('indicatorsMemberFilter');
       const activeMember = (memberSelect && memberSelect.value) ? memberSelect.value : 'ALL';
 
@@ -4418,6 +4460,13 @@
     }
 
     function exportTeacherLongitudinalPDF(teacherName) {
+      const activeYearEmb = (appState && appState.selectedAcademicYear) || getLatestAcademicYear();
+      const bimesterEmb = document.getElementById('indicatorsBimesterFilter')?.value || 'ALL';
+      if (typeof isReportEmbargoedForUser === 'function' && isReportEmbargoedForUser(getCurrentUser(), activeYearEmb, bimesterEmb)) {
+        showToast('Os relatórios analíticos deste ciclo serão disponibilizados após a sessão presencial de devolutiva pedagógica pactuada pelo Núcleo de EI.');
+        return;
+      }
+
       const targetTypeSelect = document.getElementById('indicatorsTargetTypeFilter');
       const targetType = targetTypeSelect ? targetTypeSelect.value : 'professora';
       const user = getCurrentUser();
@@ -4817,6 +4866,10 @@
     };
 
     function triggerPDFUpload(matrixType) {
+      if (!isNucleoEI(getCurrentUser())) {
+        showToast('Acesso restrito: apenas a Coordenação do Núcleo de EI pode alterar as matrizes oficiais.');
+        return;
+      }
       if (!window.isRubricsEditMode) {
         if (!confirm("O Modo de Edição está desativado. Deseja habilitar o Modo de Edição para enviar um novo PDF da matriz?")) {
           return;
@@ -4830,6 +4883,11 @@
     }
 
     async function handlePDFUpload(matrixType, inputEl) {
+      if (!isNucleoEI(getCurrentUser())) {
+        showToast('Acesso restrito: apenas a Coordenação do Núcleo de EI pode alterar as matrizes oficiais.');
+        if (inputEl && 'value' in inputEl) inputEl.value = '';
+        return;
+      }
       const file = inputEl.files && inputEl.files[0];
       if (!file) return;
 
@@ -4860,6 +4918,10 @@
     }
 
     async function restoreDefaultPDF(matrixType) {
+      if (!isNucleoEI(getCurrentUser())) {
+        showToast('Acesso restrito: apenas a Coordenação do Núcleo de EI pode restaurar as matrizes oficiais.');
+        return;
+      }
       const label = matrixType === 'coordinator' ? 'Matriz de Coordenadores' : 'Matriz de Professores';
       if (!confirm(`Tem certeza que deseja remover a versão personalizada da ${label} e restaurar o PDF original de fábrica?`)) {
         return;
@@ -5032,6 +5094,10 @@
     }
 
     function triggerPDFUploadTab(matrixType) {
+      if (!isNucleoEI(getCurrentUser())) {
+        showToast('Acesso restrito: apenas a Coordenação do Núcleo de EI pode alterar as matrizes oficiais.');
+        return;
+      }
       if (!window.isRubricsEditMode) {
         if (!confirm("O Modo de Edição está desativado. Deseja habilitar o Modo de Edição para enviar um novo PDF da matriz?")) {
           return;

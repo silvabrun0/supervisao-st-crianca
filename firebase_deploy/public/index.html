@@ -81,7 +81,7 @@
 
         <button class="btn-changelog" onclick="openChangelogModal()" title="Histórico Integral de Modificações e Diretrizes">
           <svg class="btn-icon-sm" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
-          <span>Versão 1.77 (v8.2.43)</span>
+          <span>Versão 1.78 (v8.2.44)</span>
         </button>
 
         <!-- Qualitative Notes Counter Button (Oculto conforme solicitação) -->
@@ -1080,7 +1080,7 @@
           <div id="synthesisTeachersSection" style="margin-top:24px; margin-bottom:20px; page-break-inside:avoid;">
             <div style="font-size:15px; font-weight:800; color:var(--primary-dark); margin-bottom:4px; display:flex; align-items:center; gap:8px;">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-              <span id="synthesisTeachersSectionTitle">4. Avaliação Nominal e Devolutiva por Professor(a) Regente</span>
+              <span id="synthesisTeachersSectionTitle">5. Avaliação Nominal e Devolutiva por Professor(a) Regente</span>
             </div>
             <div style="font-size:12px; color:var(--text-secondary); margin-bottom:14px;">
               Fechamento pedagógico individualizado da regência de cada docente titular da turma.
@@ -1089,7 +1089,7 @@
           </div>
 
           <h3 id="synthesisFeedbackTitle" style="font-size:15px; font-weight:700; color:var(--primary-dark); margin-top:20px; margin-bottom:10px;">
-            5. Parecer Pedagógico e Devolutiva Formativa
+            6. Parecer Pedagógico e Devolutiva Formativa
           </h3>
           <textarea id="synthesisGeneralComments" class="form-textarea" style="height:120px;" placeholder="Pontos fortes observados, combinados formativos e orientações pedagógicas para a próxima observação..."></textarea>
 
@@ -1113,7 +1113,7 @@
     <!-- ================= SCREEN 6: DIAGNÓSTICO & PAINEL ================= -->
     <section id="screenIndicators" class="app-screen">
       <div class="page-title-row" style="margin-bottom: 14px;">
-        <div class="page-title">Indices para Diagnóstico</div>
+        <div class="page-title">Índices para Diagnóstico</div>
       </div>
 
       <!-- Barra de Filtros Integrada e Harmônica (Pilar 9: Desktop Grid com Bimestre) -->
@@ -1286,12 +1286,13 @@
           <label class="form-label" style="font-size:11px;">Turma / Agrupamento</label>
           <select id="histFilterClass" class="form-select" onchange="renderHistoryScreen()">
             <option value="ALL">Todas as Turmas</option>
-            <option value="Berçário I">Berçário I</option>
-            <option value="Berçário II">Berçário II</option>
-            <option value="Maternal I">Maternal I</option>
-            <option value="Maternal II">Maternal II</option>
-            <option value="Infantil I">Infantil I</option>
-            <option value="Infantil II">Infantil II</option>
+            <option value="Berçário / Creche I">0 a 1 ano e 11 meses (Berçário / Creche I)</option>
+            <option value="Creche II">1 ano a 1 ano e 11 meses (Creche II)</option>
+            <option value="Creche III">2 anos a 2 anos e 11 meses (Creche III)</option>
+            <option value="Creche IV / Pré-escola Inicial">3 anos a 3 anos e 11 meses (Creche IV / Pré-escola Inicial)</option>
+            <option value="Pré-escola 1">4 anos a 4 anos e 11 meses (Pré-escola 1)</option>
+            <option value="Pré-escola 2">5 anos a 5 anos e 11 meses (Pré-escola 2)</option>
+            <option value="Turma Multietapa (Multiada)">Turma Multietapa (Multiada)</option>
           </select>
         </div>
         <div class="filter-field-col">
@@ -1461,7 +1462,7 @@
                 <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg> Baixar PDF
               </button>
             </div>
-            <div class="ref-doc-admin-actions">
+            <div id="adminRefDocsTeacher" class="ref-doc-admin-actions">
               <input type="file" id="uploadPdfTeacherInputTab" accept="application/pdf" style="display:none;" onchange="handlePDFUpload('teacher', this)">
               <button class="btn btn-secondary ref-doc-btn-admin" onclick="triggerPDFUploadTab('teacher')" title="Fazer upload de nova versão oficial do PDF">
                 <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg> Atualizar PDF
@@ -1511,7 +1512,7 @@
                 <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg> Baixar PDF
               </button>
             </div>
-            <div class="ref-doc-admin-actions">
+            <div id="adminRefDocsCoordinator" class="ref-doc-admin-actions">
               <input type="file" id="uploadPdfCoordinatorInputTab" accept="application/pdf" style="display:none;" onchange="handlePDFUpload('coordinator', this)">
               <button class="btn btn-secondary ref-doc-btn-admin" onclick="triggerPDFUploadTab('coordinator')" title="Fazer upload de nova versão oficial do PDF">
                 <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg> Atualizar PDF
@@ -1793,7 +1794,7 @@
                 <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg> PDF
               </button>
             </div>
-            <div class="ref-doc-admin-actions">
+            <div id="adminRefDocsTeacherModal" class="ref-doc-admin-actions">
               <input type="file" id="uploadPdfTeacherInput" accept="application/pdf" style="display:none;" onchange="handlePDFUpload('teacher', this)">
               <button class="btn btn-secondary ref-doc-btn-admin" onclick="triggerPDFUpload('teacher')" title="Fazer upload de nova versão oficial do PDF">
                 <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg> Atualizar PDF
@@ -1830,7 +1831,7 @@
                 <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg> PDF
               </button>
             </div>
-            <div class="ref-doc-admin-actions">
+            <div id="adminRefDocsCoordinatorModal" class="ref-doc-admin-actions">
               <input type="file" id="uploadPdfCoordinatorInput" accept="application/pdf" style="display:none;" onchange="handlePDFUpload('coordinator', this)">
               <button class="btn btn-secondary ref-doc-btn-admin" onclick="triggerPDFUpload('coordinator')" title="Fazer upload de nova versão oficial do PDF">
                 <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg> Atualizar PDF
@@ -1859,6 +1860,24 @@
           <div style="font-size:12px; color:var(--text-secondary); margin-top:2px;">Consolidação cronológica e técnica integral (Convenção unificada 0.1 a 0.15)</div>
         </div>
         <button class="btn btn-secondary" style="padding:6px 10px;" onclick="closeChangelogModal()">✕</button>
+      </div>
+
+      <!-- VERSÃO 1.78 - ONDA 1: ESTABILIZAÇÃO CRÍTICA, EMBARGO DE RELATÓRIOS (PILAR 22) E SANDBOX DE HOMOLOGAÇÃO (PILAR 25) -->
+      <div style="margin-bottom:20px; border-left:3px solid var(--primary); padding-left:14px;">
+        <div style="display:flex; align-items:center; gap:8px;">
+          <span style="font-size:14px; font-weight:800; color:var(--primary-dark);">Versão 1.78 · v8.2.44</span>
+          <span style="font-size:11px; background:#EFF6FF; color:var(--primary); padding:2px 8px; border-radius:12px; font-weight:700;">23/11/2026</span>
+        </div>
+        <div style="font-size:12px; color:var(--text-secondary); margin-top:4px;">
+          Onda 1 · Estabilização Crítica (Pilares 16, 18 e 19), Governança de Liberação de Relatórios (Pilar 22) e Sandbox de Homologação (Pilar 25):
+        </div>
+        <ul style="font-size:12px; color:var(--text-primary); margin-top:8px; line-height:1.6; padding-left:16px;">
+          <li><strong>Correção do Parser &amp; Planilha Geral SSOT (22 Colunas):</strong> Correção da regra de detecção de Tempo Integral no CSV (<code>Turno = "Manhã"</code> não força mais Integral) e suporte completo às 4 docentes regentes (Manhã + Tarde).</li>
+          <li><strong>Blindagem RBAC nas Matrizes de Referência:</strong> Restrição estrita dos controles de upload/restauração de PDF ao Núcleo de EI na interface e nas funções de serviço.</li>
+          <li><strong>Polimento Pilar 16, Pilar 18 e Hallmark:</strong> Atualização visual imediata dos chips de docência, remoção de badge duplicado e rótulos internos, escape seguro de nomes com apóstrofo, filtro de histórico e fallbacks padronizados pela taxonomia MEC, correção de numeração na Síntese e unificação de "Registros Formativos".</li>
+          <li><strong>Governança de Liberação de Relatórios (Pilar 22):</strong> Chave de embargo institucional configurável pelo Núcleo de EI no modal de Ciclos Avaliativos para reter painéis diagnósticos e exportações PDF até a devolutiva presencial em Patos/PB.</li>
+          <li><strong>Subsistema de Homologação e Sandbox (Pilar 25):</strong> Inclusão das 3 contas oficiais de teste (<code>coordenador.teste@patos.pb</code>, <code>formador.teste@patos.pb</code>, <code>nucleo.teste@patos.pb</code>) com preenchimento rápido no login e botão "Restaurar Dados de Teste" no perfil.</li>
+        </ul>
       </div>
 
       <!-- VERSÃO 1.77 - BLOQUEIO RIGOROSO DE OBSERVAÇÕES E AGENDAMENTOS EM ANOS HISTÓRICOS -->
@@ -5108,6 +5127,10 @@
       <button class="btn btn-secondary btn-full" onclick="triggerPlatformAuditUI()" style="margin-bottom:10px; font-weight:700; color:var(--primary);">
         🔬 Executar Diagnóstico da Plataforma
       </button>
+      <button type="button" class="btn btn-secondary btn-full" id="btnRestoreSandboxData" onclick="confirmRestoreSandboxData()" style="margin-bottom:10px; font-size:12px; color:var(--ink-body);">
+        <svg class="btn-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
+        <span>Restaurar Dados de Teste</span>
+      </button>
       <button class="btn btn-danger btn-full" onclick="executeLogout()">
         Sair da Conta (Logout)
       </button>
@@ -6119,6 +6142,24 @@
         </div>
       </div>
 
+      <!-- Pilar 22: Governança de Liberação / Embargo de Relatórios Diagnósticos -->
+      <div class="card" style="padding:12px 14px; margin-bottom:16px; background:#F8FAFC; border:1px solid #CBD5E1; border-left:4px solid var(--primary);">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+          <div style="flex:1; min-width:220px;">
+            <div style="font-size:13px; font-weight:700; color:var(--primary-dark);">
+              Liberação de Relatórios Analíticos e Exportações (PDF)
+            </div>
+            <div style="font-size:11px; color:var(--text-secondary); margin-top:2px; line-height:1.4;">
+              Controle institucional para reter painéis diagnósticos até a sessão presencial de devolutiva pedagógica em Patos.
+            </div>
+          </div>
+          <select id="modalReportReleaseStatus" class="form-select" style="width:auto; min-width:210px; font-weight:700; font-size:12px;">
+            <option value="liberado">Liberado para a Rede</option>
+            <option value="bloqueado">Bloqueado (Aguardando Devolutiva)</option>
+          </select>
+        </div>
+      </div>
+
       <div style="display:flex; justify-content:space-between; align-items:center; gap:10px;">
         <button type="button" class="btn btn-secondary" onclick="restoreDefaultBimesterPeriodsPrompt()" style="font-size:12px; color:#DC2626; border-color:#FECACA;">
           ↺ Restaurar Padrões
@@ -6214,11 +6255,19 @@
       </form>
       
       <div style="margin-top:24px; font-size:12px; color:var(--text-secondary); border-top:1px solid var(--border); padding-top:16px; text-align:left; background:#F8FAFC; padding:12px; border-radius:8px;">
-        <strong style="color:var(--text-primary);">Dica de Acesso (Ambiente de Teste):</strong><br>
-        <span style="display:inline-block; margin-top:6px;">• mariana@teste.com (Coordenação)</span><br>
-        <span style="display:inline-block; margin-top:4px;">• clarice@teste.com (Formadora)</span><br>
-        <span style="display:inline-block; margin-top:4px;">• helena@teste.com (Coordenadora do Núcleo de EI) / rodrigo@teste.com</span><br>
-        <em style="display:inline-block; margin-top:8px; color:var(--primary-dark);">Senha universal: 123456</em>
+        <strong style="color:var(--text-primary);">Contas de Homologação (Ambiente Sandbox):</strong>
+        <div style="display:flex; flex-direction:column; gap:6px; margin-top:8px;">
+          <button type="button" class="btn btn-secondary" style="justify-content:flex-start; font-size:12px; min-height:36px; padding:6px 10px;" onclick="fillSandboxLogin('coordenador.teste@patos.pb')">
+            coordenador.teste@patos.pb (Coordenação UE)
+          </button>
+          <button type="button" class="btn btn-secondary" style="justify-content:flex-start; font-size:12px; min-height:36px; padding:6px 10px;" onclick="fillSandboxLogin('formador.teste@patos.pb')">
+            formador.teste@patos.pb (Formadora Polo)
+          </button>
+          <button type="button" class="btn btn-secondary" style="justify-content:flex-start; font-size:12px; min-height:36px; padding:6px 10px;" onclick="fillSandboxLogin('nucleo.teste@patos.pb')">
+            nucleo.teste@patos.pb (Núcleo de EI)
+          </button>
+        </div>
+        <em style="display:inline-block; margin-top:8px; color:var(--primary-dark);">Senha padrão: 123456 (Toque em um perfil acima para preencher)</em>
       </div>
     </div>
   </div>
@@ -6313,7 +6362,7 @@
       
       <button class="btn btn-secondary" style="width: 100%; margin-bottom: 14px; display:flex; align-items:center; gap:12px; padding: 14px;" onclick="navigateToFromMenu('notes')">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width: 20px; height: 20px;"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><line x1="16" y1="13" x2="8" y2="13"/></svg> 
-        Bloco de Notas
+        Registros Formativos
       </button>
 
       <button class="btn btn-secondary" style="width: 100%; margin-bottom: 14px; display:flex; align-items:center; gap:12px; padding: 14px;" onclick="navigateToFromMenu('refDocs')">

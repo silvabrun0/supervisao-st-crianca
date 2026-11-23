@@ -454,6 +454,51 @@
                 }
                 logger.log('Blindagem RBAC da Planilha Geral SSOT e Bloqueio de Importação Descentralizada (Pilar 19)', true);
 
+                // RBAC Matrizes de Referência (#adminRefDocs*)
+                const refAdminIds = ['adminRefDocsTeacher', 'adminRefDocsCoordinator', 'adminRefDocsTeacherModal', 'adminRefDocsCoordinatorModal'];
+                selectUserAccount('mariana');
+                applyUserRoleUI();
+                refAdminIds.forEach(rId => {
+                  const rEl = document.getElementById(rId);
+                  if (!rEl || rEl.style.display !== 'none') {
+                    throw new Error(`RBAC Matrizes violado para coordenador: #${rId} visível`);
+                  }
+                });
+                selectUserAccount('clarice');
+                applyUserRoleUI();
+                refAdminIds.forEach(rId => {
+                  const rEl = document.getElementById(rId);
+                  if (!rEl || rEl.style.display !== 'none') {
+                    throw new Error(`RBAC Matrizes violado para formador: #${rId} visível`);
+                  }
+                });
+                selectUserAccount('helena');
+                applyUserRoleUI();
+                refAdminIds.forEach(rId => {
+                  const rEl = document.getElementById(rId);
+                  if (!rEl || rEl.style.display !== 'flex') {
+                    throw new Error(`RBAC Matrizes violado para Núcleo EI: #${rId} oculto`);
+                  }
+                });
+                logger.log('Blindagem RBAC dos controles administrativos das Matrizes de Referência', true);
+
+                // PILAR 25: Contas Oficiais Sandbox @patos.pb e Restauração de Dados de Teste
+                const expectedSandboxAccounts = [
+                  { email: 'coordenador.teste@patos.pb', roleKey: 'coordenador' },
+                  { email: 'formador.teste@patos.pb', roleKey: 'formador' },
+                  { email: 'nucleo.teste@patos.pb', roleKey: 'nucleo_ei' }
+                ];
+                expectedSandboxAccounts.forEach(acc => {
+                  const foundKey = findUserDbKey(acc.email);
+                  if (!foundKey || !USERS_DB[foundKey] || USERS_DB[foundKey].roleKey !== acc.roleKey || USERS_DB[foundKey].password !== '123456') {
+                    throw new Error(`Pilar 25: Conta sandbox ${acc.email} ausente ou mal configurada em USERS_DB`);
+                  }
+                });
+                if (typeof confirmRestoreSandboxData !== 'function' || !document.getElementById('btnRestoreSandboxData')) {
+                  throw new Error('Pilar 25: Controle #btnRestoreSandboxData ou confirmRestoreSandboxData() ausente');
+                }
+                logger.log('Subsistema de Homologação e Sandbox com contas @patos.pb (Pilar 25)', true);
+
                 appState.currentUserKey = origCurrentUser;
                 applyUserRoleUI();
               })();
@@ -1710,6 +1755,30 @@
                 setCriterionConsistentTeacher(testCrit, teacherTarget, true);
                 setCriterionConsistentNote(testCrit, 'Observação formativa restaurada para testes de síntese');
                 logger.log('Pilar 16: Limpeza segura de apontamento consistente ao alterar pontuação validada', true);
+
+                // 5. Polimento Pilar 16: ausência de "(Pilar 16)" e emoji duplicado "✨", e toggle imediato de .selected
+                if (appState.openSubdimensions) appState.openSubdimensions['1.1'] = true;
+                renderActiveObservation(false);
+                const cBoxEl = document.getElementById(`consistent-attribution-box-${testCrit}`);
+                if (!cBoxEl || cBoxEl.textContent.includes('(Pilar 16)')) {
+                  throw new Error('Polimento Pilar 16: Texto interno "(Pilar 16)" ainda presente na caixa de apontamento');
+                }
+                const card111El = document.getElementById(`crit-card-${testCrit}`);
+                if (card111El && card111El.textContent.includes('✨')) {
+                  throw new Error('Polimento Pilar 16: Badge duplicado com emoji ✨ ainda presente no card');
+                }
+                const firstConsistentChipInput = cBoxEl.querySelector('.teacher-chip-select-consistent input[type="checkbox"]');
+                if (firstConsistentChipInput) {
+                  setCriterionConsistentTeacher(testCrit, firstConsistentChipInput.value, false, firstConsistentChipInput);
+                  if (firstConsistentChipInput.closest('label').classList.contains('selected')) {
+                    throw new Error('Polimento Pilar 16: Classe .selected não foi removida imediatamente no clique');
+                  }
+                  setCriterionConsistentTeacher(testCrit, firstConsistentChipInput.value, true, firstConsistentChipInput);
+                  if (!firstConsistentChipInput.closest('label').classList.contains('selected')) {
+                    throw new Error('Polimento Pilar 16: Classe .selected não foi aplicada imediatamente no clique');
+                  }
+                }
+                logger.log('Polimento Pilar 16: Ausência de jargão/badge duplicado e toggle reativo de .selected validados', true);
               }
             } catch (e) {
               logger.log('Erro de execução no módulo rubricas_observacao', false, e.message);
@@ -3194,9 +3263,9 @@
               logger.log('Validação de Presença e Alinhamento do Chevron nos Seletores de Diagnóstico', true);
 
               // 21. PILAR 15: ASSERÇÃO NEGATIVA ESTRITA CONTRA RÓTULOS ESTIMADOS NO SEMÁFORO
-              const semTable = document.getElementById('bimesterSemaphoreSection');
-              if (semTable) {
-                const semHtml = semTable.innerHTML;
+              const semTablePilar15 = document.getElementById('bimesterSemaphoreSection');
+              if (semTablePilar15) {
+                const semHtml = semTablePilar15.innerHTML;
                 if (semHtml.includes('Fev - Abr') || semHtml.includes('Mai - Jul') || semHtml.includes('Ago - Out') || semHtml.includes('Nov - Jan')) {
                   throw new Error('Falha Pilar 15: Períodos estimados ("Fev - Abr", etc.) ainda presentes no cabeçalho do Semáforo');
                 }
@@ -3353,6 +3422,29 @@
                 }
 
                 logger.log('Governança Territorial e Arquitetura Dual (Polo vs. Rede e UE vs. Polo) validadas com 100% de precisão', true);
+
+                // PILAR 22: Governança de Liberação / Embargo de Relatórios Diagnósticos
+                const prevReleaseStatus = appState.statusLiberacaoRelatorios;
+                const prevReleaseMap = JSON.parse(JSON.stringify(appState.reportReleaseByCycle || {}));
+                try {
+                  appState.statusLiberacaoRelatorios = 'bloqueado';
+                  appState.currentUserKey = 'mariana';
+                  renderIndicatorsScreen();
+                  const embargoCardMariana = document.getElementById('indicatorsEmbargoNoticeCard');
+                  if (!embargoCardMariana) {
+                    throw new Error('Pilar 22: Card de embargo não foi exibido para Coordenadora com statusLiberacaoRelatorios = bloqueado');
+                  }
+                  appState.currentUserKey = 'helena';
+                  renderIndicatorsScreen();
+                  const embargoCardHelena = document.getElementById('indicatorsEmbargoNoticeCard');
+                  if (embargoCardHelena) {
+                    throw new Error('Pilar 22: Núcleo de EI não deve sofrer bloqueio de embargo nos indicadores');
+                  }
+                  logger.log('Governança de Liberação e Embargo de Relatórios (Pilar 22) validada com sucesso', true);
+                } finally {
+                  appState.statusLiberacaoRelatorios = prevReleaseStatus || 'liberado';
+                  appState.reportReleaseByCycle = prevReleaseMap || {};
+                }
               } finally {
                 appState.currentUserKey = previousUserIndTerritorial || 'mariana';
                 const indTargetSelect = document.getElementById('indicatorsTargetTypeFilter');
@@ -3469,6 +3561,44 @@
               const btnsSSOT = cardSSOTDom.querySelectorAll('.export-backup-btn');
               if (btnsSSOT.length < 3) throw new Error('Card da Planilha Geral SSOT deve conter 3 botões operacionais');
               logger.log('Estrutura e botões operacionais do Card Nobre da Planilha Geral SSOT (Pilar 19)', true, `${btnsSSOT.length} botões validados`);
+
+              // PILAR 19 REGRESSÃO: Validação de 22 colunas, "Manhã" parcial vs Tempo Integral com 4 docentes
+              if (!Array.isArray(GENERAL_NETWORK_CSV_HEADERS) || GENERAL_NETWORK_CSV_HEADERS.length !== 22) {
+                throw new Error('Pilar 19 Regressão: GENERAL_NETWORK_CSV_HEADERS deve conter exatamente 22 colunas');
+              }
+              const backupCatalogSnapshot = {
+                units: JSON.parse(JSON.stringify(appState.units || [])),
+                classes: JSON.parse(JSON.stringify(appState.classes || [])),
+                teamMembers: JSON.parse(JSON.stringify(appState.teamMembers || [])),
+                polos: JSON.parse(JSON.stringify(appState.polos || [])),
+                customUsers: JSON.parse(JSON.stringify(appState.customUsers || {})),
+                usersDb: JSON.parse(JSON.stringify(USERS_DB || {}))
+              };
+              try {
+                const sampleCsvRegression = [
+                  GENERAL_NETWORK_CSV_HEADERS.join(';'),
+                  '"Polo Teste";"UE Regressao";"Rua A";"Formadora Regressao";"form.reg@patos.pb";"Coord Regressao";"coord.reg@patos.pb";"Parcial Manha Teste";"4 anos a 4 anos e 11 meses (Pré-escola 1)";"";"Tempo Parcial";"Manhã";"20";"1";"Prof Um";"p1@patos.pb";"";"";"";"";"";""',
+                  '"Polo Teste";"UE Regressao";"Rua A";"Formadora Regressao";"form.reg@patos.pb";"Coord Regressao";"coord.reg@patos.pb";"Integral Quatro Teste";"3 anos a 3 anos e 11 meses (Creche IV / Pré-escola Inicial)";"";"Tempo Integral";"Manhã + Tarde";"24";"2";"Doc M1";"dm1@patos.pb";"Doc M2";"dm2@patos.pb";"Doc T1";"dt1@patos.pb";"Doc T2";"dt2@patos.pb"'
+                ].join('\n');
+                parseAndApplyGeneralNetworkCSV(sampleCsvRegression);
+                const partialCls = (appState.classes || []).find(c => c.name === 'Parcial Manha Teste' && c.school === 'UE Regressao');
+                if (!partialCls || partialCls.shift !== 'Tempo Parcial (Matutino)') {
+                  throw new Error(`Pilar 19 Regressão: Turma parcial com Turno="Manhã" foi classificada como "${partialCls?.shift}"`);
+                }
+                const integralCls = (appState.classes || []).find(c => c.name === 'Integral Quatro Teste' && c.school === 'UE Regressao');
+                if (!integralCls || !integralCls.shift.includes('Integral') || (integralCls.teachersMorning || []).length !== 2 || (integralCls.teachersAfternoon || []).length !== 2 || (integralCls.teachers || []).length !== 4) {
+                  throw new Error('Pilar 19 Regressão: Turma Tempo Integral não preservou 2 docentes manhã + 2 docentes tarde');
+                }
+                logger.log('Regressão Planilha Geral SSOT (22 colunas, Turno Manhã Parcial e 4 docentes no Integral)', true);
+              } finally {
+                appState.units = backupCatalogSnapshot.units;
+                appState.classes = backupCatalogSnapshot.classes;
+                appState.teamMembers = backupCatalogSnapshot.teamMembers;
+                appState.polos = backupCatalogSnapshot.polos;
+                appState.customUsers = backupCatalogSnapshot.customUsers;
+                Object.keys(USERS_DB).forEach(k => { if (!backupCatalogSnapshot.usersDb[k]) delete USERS_DB[k]; });
+                Object.assign(USERS_DB, backupCatalogSnapshot.usersDb);
+              }
             } catch (e) {
               logger.log('Erro de execução no módulo backup_exportacao', false, e.message);
             }
@@ -4026,14 +4156,14 @@
 
               logger.log('Erradicação completa de emojis na aba inicial (Rascunhos e Agendamentos) e conformidade Hallmark (Versão 1.75)', true);
 
-              // Validação do rótulo atualizado do botão de changelog e card da versão 1.62
-              if (!btnChangelog.textContent.includes('Versão 1.62') && !btnChangelog.textContent.includes('Versão 1.68') && !btnChangelog.textContent.includes('Versão 1.69') && !btnChangelog.textContent.includes('Versão 1.70') && !btnChangelog.textContent.includes('Versão 1.72') && !btnChangelog.textContent.includes('Versão 1.73') && !btnChangelog.textContent.includes('Versão 1.74') && !btnChangelog.textContent.includes('Versão 1.75')) {
+              // Validação do rótulo atualizado do botão de changelog e card da versão atual
+              if (!/Versão 1\.(62|68|69|70|72|73|74|75|76|77|78)/.test(btnChangelog.textContent)) {
                 throw new Error(`Botão de versão desatualizado: "${btnChangelog.textContent.trim()}"`);
               }
-              if (!modalChg.innerHTML.includes('Versão 1.62')) {
-                throw new Error('#modalChangelog não contém o card descritivo da Versão 1.62');
+              if (!modalChg.innerHTML.includes('Versão 1.78')) {
+                throw new Error('#modalChangelog não contém o card descritivo da Versão 1.78');
               }
-              logger.log('Asserção de Integridade do Cabeçalho e Registro da Versão 1.62 (v8.2.29)', true);
+              logger.log('Asserção de Integridade do Cabeçalho e Registro da Versão 1.78 (v8.2.44)', true);
             } catch (e) {
               logger.log('Erro de execução no módulo navegacao_layout', false, e.message);
             }

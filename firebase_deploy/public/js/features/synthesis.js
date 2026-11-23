@@ -33,7 +33,7 @@
         if (feedbackTitle) feedbackTitle.innerText = '1. Parecer Pedagógico e Devolutiva Formativa';
       } else {
         if (didacticSection) didacticSection.style.display = 'block';
-        if (feedbackTitle) feedbackTitle.innerText = '5. Parecer Pedagógico e Devolutiva Formativa';
+        if (feedbackTitle) feedbackTitle.innerText = '6. Parecer Pedagógico e Devolutiva Formativa';
       }
 
       // População do Bloco de Identificação Oficial da Observação
@@ -381,7 +381,7 @@
         } else {
           synthTeachersSection.style.display = 'block';
           if (synthTeachersSectionTitle) {
-            synthTeachersSectionTitle.innerText = '4. Avaliação Nominal e Devolutiva por Professor(a) Regente';
+            synthTeachersSectionTitle.innerText = '5. Avaliação Nominal e Devolutiva por Professor(a) Regente';
           }
           synthTeachersCardsContainer.innerHTML = '';
 
@@ -601,7 +601,7 @@
                           id="teacherFeedback-${globalIdx}"
                           style="min-height:76px; font-size:12px; ${isBlocked ? 'background:#F1F5F9; cursor:not-allowed; color:#64748B; border-color:#CBD5E1;' : ''}"
                           placeholder="${isBlocked ? '🔒 Avaliação bloqueada: esta docente atua no turno vespertino e será avaliada na Etapa 2 (Tarde)...' : (appState.isReadOnly ? 'Sem parecer individual registrado.' : 'Pontos fortes observados, evidências de práticas consistentes e combinados de aprimoramento individual para o próximo ciclo...')}"
-                          onchange="setTeacherSynthesisFeedback('${tName}', this.value)"
+                          onchange="setTeacherSynthesisFeedback('${typeof escapeHtmlAttrJsArg === 'function' ? escapeHtmlAttrJsArg(tName) : String(tName).replace(/'/g, "\\'")}', this.value)"
                           ${isDisabled ? 'disabled' : ''}>${tData.feedback || ''}</textarea>
               </div>
             `;
@@ -1464,6 +1464,11 @@
       const obs = appState.currentObs;
       if (!obs) return;
 
+      if (typeof isReportEmbargoedForUser === 'function' && isReportEmbargoedForUser(getCurrentUser(), obs.academicYear, obs.bimester)) {
+        showToast('Exportação em PDF reservada até a devolutiva presencial pactuada pelo Núcleo de EI.');
+        return;
+      }
+
       if (obs.evaluatedType === 'turma') {
         openExportPdfModal();
       } else {
@@ -1699,7 +1704,7 @@
         html += `
           <div style="margin-top:16px;">
             <div style="font-size:10pt; font-weight:700; color:#1E40AF; margin-bottom:6px;">
-              Apontamentos Nominais da Regência Compartilhada em Práticas Consistentes (Pilar 16):
+              Apontamentos Nominais da Regência Compartilhada em Práticas Consistentes:
             </div>
             <table style="width:100%; border-collapse:collapse; font-size:9.5pt;">
               <thead>

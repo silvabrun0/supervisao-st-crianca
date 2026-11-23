@@ -9,6 +9,8 @@
       bimesterPeriods: JSON.parse(JSON.stringify(DEFAULT_BIMESTER_PERIODS)), // <-- PILAR 15: SSOT CICLOS
       academicYears: [...DEFAULT_ACADEMIC_YEARS],
       selectedAcademicYear: DEFAULT_SELECTED_ACADEMIC_YEAR,
+      statusLiberacaoRelatorios: 'liberado', // 'bloqueado' | 'liberado' (Pilar 22)
+      reportReleaseByCycle: {}, // Mapa granular por ano letivo / bimestre
       currentPedagSubTab: 'units',
       teamMembers: JSON.parse(JSON.stringify(INITIAL_TEAM)),
       notes: JSON.parse(JSON.stringify(INITIAL_NOTES)),
@@ -136,6 +138,12 @@
             const validSortedYears = [...(appState.academicYears || ['2026'])].map(y => parseInt(y, 10)).sort((a, b) => b - a);
             appState.selectedAcademicYear = (validSortedYears[0] || currentRealYear).toString();
             saveState();
+          }
+          if (appState.statusLiberacaoRelatorios !== 'bloqueado' && appState.statusLiberacaoRelatorios !== 'liberado') {
+            appState.statusLiberacaoRelatorios = 'liberado';
+          }
+          if (!appState.reportReleaseByCycle || typeof appState.reportReleaseByCycle !== 'object') {
+            appState.reportReleaseByCycle = {};
           }
           if (!appState.currentPedagSubTab) {
             appState.currentPedagSubTab = 'units';
@@ -457,5 +465,40 @@
         hintEl.style.display = 'none';
       }
       return true;
+    }
+
+    // --- PILAR 22: GOVERNANÇA DE LIBERAÇÃO DE RELATÓRIOS DIAGNÓSTICOS ---
+    function getReportReleaseStatus(year = null, bimester = null) {
+      const targetYear = year || (appState && appState.selectedAcademicYear) || getLatestAcademicYear();
+      const byCycle = (appState && appState.reportReleaseByCycle) ? appState.reportReleaseByCycle : {};
+      const cycleEntry = byCycle[targetYear];
+
+      if (cycleEntry && typeof cycleEntry === 'object' && bimester && bimester !== 'ALL' && cycleEntry[bimester]) {
+        return cycleEntry[bimester] === 'bloqueado' ? 'bloqueado' : 'liberado';
+      }
+
+      if (targetYear === getLatestAcademicYear() && appState && appState.statusLiberacaoRelatorios === 'bloqueado') {
+        return 'bloqueado';
+      }
+
+      if (typeof cycleEntry === 'string') {
+        return cycleEntry === 'bloqueado' ? 'bloqueado' : 'liberado';
+      }
+      if (cycleEntry && typeof cycleEntry === 'object' && cycleEntry.status) {
+        return cycleEntry.status === 'bloqueado' ? 'bloqueado' : 'liberado';
+      }
+
+      if (!cycleEntry) {
+        return (appState && appState.statusLiberacaoRelatorios === 'bloqueado') ? 'bloqueado' : 'liberado';
+      }
+      return 'liberado';
+    }
+
+    function isReportEmbargoedForUser(user = null, year = null, bimester = null) {
+      const activeUser = user || (typeof getCurrentUser === 'function' ? getCurrentUser() : {});
+      if (typeof isNucleoEI === 'function' && isNucleoEI(activeUser)) {
+        return false; // Coordenação do Núcleo de EI sempre tem acesso para gestão prévia
+      }
+      return getReportReleaseStatus(year, bimester) === 'bloqueado';
     }
 

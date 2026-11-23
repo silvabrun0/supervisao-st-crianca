@@ -341,6 +341,42 @@ function getActiveSections(obs) {
         avatarText: 'NE',
         school: 'Núcleo de Educação Infantil',
         supervisor: 'Helena Martins'
+      },
+      coord_teste: {
+        id: 'coord_teste',
+        email: 'coordenador.teste@patos.pb',
+        password: '123456',
+        name: 'Coordenação Teste (Homologação)',
+        roleKey: 'coordenador',
+        roleTitle: 'Coordenação Pedagógica (Homologação)',
+        avatarText: 'CH',
+        school: 'CEI Professora Maria de Lourdes',
+        supervisor: 'Clarice Barbosa',
+        isSandbox: true
+      },
+      formador_teste: {
+        id: 'formador_teste',
+        email: 'formador.teste@patos.pb',
+        password: '123456',
+        name: 'Formadora Teste (Homologação)',
+        roleKey: 'formador',
+        roleTitle: 'Formadora Pedagógica (Homologação)',
+        avatarText: 'FH',
+        school: 'Polo Regional 1 (Norte)',
+        supervisor: 'Helena Martins',
+        isSandbox: true
+      },
+      nucleo_teste: {
+        id: 'nucleo_teste',
+        email: 'nucleo.teste@patos.pb',
+        password: '123456',
+        name: 'Núcleo EI Teste (Homologação)',
+        roleKey: 'nucleo_ei',
+        roleTitle: 'Coordenação do Núcleo de EI (Homologação)',
+        avatarText: 'NH',
+        school: 'Secretaria Municipal de Educação',
+        supervisor: 'Secretário de Educação',
+        isSandbox: true
       }
     };
 

@@ -271,7 +271,7 @@
             id: 'cls-auto-' + Date.now() + '-' + idx,
             name: grpName,
             school: schoolName,
-            stage: grpName.includes('Berçário') ? 'Berçário' : grpName.includes('Maternal') ? 'Maternal' : 'Infantil I',
+            stage: normalizeStageName(grpName),
             shift: 'Tempo Parcial (Matutino)',
             teachers: groups[grpName],
             totalStudents: 22,
@@ -285,10 +285,10 @@
       // Se ainda assim não houver turmas (escola vazia), fornece agrupamentos padrão da Educação Infantil
       if (schoolClasses.length === 0) {
         const defaultStages = [
-          { name: 'Infantil I - Turma A', stage: 'Infantil I' },
-          { name: 'Infantil II - Turma A', stage: 'Infantil II' },
-          { name: 'Maternal I - Turma A', stage: 'Maternal I' },
-          { name: 'Berçário II - Turma Única', stage: 'Berçário II' }
+          { name: 'Pré-escola 1 - Turma A', stage: normalizeStageName('Pré-escola 1') },
+          { name: 'Pré-escola 2 - Turma A', stage: normalizeStageName('Pré-escola 2') },
+          { name: 'Creche III - Turma A', stage: normalizeStageName('Creche III') },
+          { name: 'Creche II - Turma Única', stage: normalizeStageName('Creche II') }
         ];
         defaultStages.forEach((st, idx) => {
           const autoCls = {

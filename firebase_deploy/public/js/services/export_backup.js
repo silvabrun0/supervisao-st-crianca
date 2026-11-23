@@ -520,6 +520,11 @@
         if (startInput) startInput.value = (p && p.startDate) ? p.startDate : '';
         if (endInput) endInput.value = (p && p.endDate) ? p.endDate : '';
       }
+
+      const releaseSelect = document.getElementById('modalReportReleaseStatus');
+      if (releaseSelect && typeof getReportReleaseStatus === 'function') {
+        releaseSelect.value = getReportReleaseStatus(year, 'ALL');
+      }
     }
 
     function closeBimesterPeriodsModal() {
@@ -572,6 +577,17 @@
 
       if (!appState.bimesterPeriods) appState.bimesterPeriods = {};
       appState.bimesterPeriods[activeModalBimesterConfigYear] = newPeriods;
+
+      const releaseSelect = document.getElementById('modalReportReleaseStatus');
+      const releaseStatus = (releaseSelect && releaseSelect.value === 'bloqueado') ? 'bloqueado' : 'liberado';
+      if (!appState.reportReleaseByCycle || typeof appState.reportReleaseByCycle !== 'object') {
+        appState.reportReleaseByCycle = {};
+      }
+      appState.reportReleaseByCycle[activeModalBimesterConfigYear] = releaseStatus;
+      if (activeModalBimesterConfigYear === getLatestAcademicYear()) {
+        appState.statusLiberacaoRelatorios = releaseStatus;
+      }
+
       saveState();
       closeBimesterPeriodsModal();
       showToast(`Períodos dos ciclos avaliativos do ano ${activeModalBimesterConfigYear} atualizados com sucesso na SSOT!`);
@@ -589,6 +605,15 @@
       const defaultForYear = DEFAULT_BIMESTER_PERIODS_BY_YEAR[activeModalBimesterConfigYear] || DEFAULT_BIMESTER_PERIODS_BY_YEAR['2026'];
       if (!appState.bimesterPeriods) appState.bimesterPeriods = {};
       appState.bimesterPeriods[activeModalBimesterConfigYear] = JSON.parse(JSON.stringify(defaultForYear));
+
+      if (!appState.reportReleaseByCycle || typeof appState.reportReleaseByCycle !== 'object') {
+        appState.reportReleaseByCycle = {};
+      }
+      appState.reportReleaseByCycle[activeModalBimesterConfigYear] = 'liberado';
+      if (activeModalBimesterConfigYear === getLatestAcademicYear()) {
+        appState.statusLiberacaoRelatorios = 'liberado';
+      }
+
       saveState();
       loadBimesterPeriodsForModalYear(activeModalBimesterConfigYear);
       showToast(`Padrões municipais para o ano ${activeModalBimesterConfigYear} restaurados com sucesso na SSOT!`);
@@ -849,7 +874,7 @@
     // PILAR 19: ARQUITETURA DE CARGA EM MASSA VIA PLANILHA GERAL SSOT
     // =========================================================================
 
-    // Cabeçalho Oficial Canônico da Planilha Geral Unificada (18 Colunas)
+    // Cabeçalho Oficial Canônico da Planilha Geral Unificada (22 Colunas - Suporte Integral a 4 Docentes)
     const GENERAL_NETWORK_CSV_HEADERS = [
       "Polo_Regional",
       "Unidade_Escolar",
@@ -868,7 +893,11 @@
       "Docente_1_Nome",
       "Docente_1_Email",
       "Docente_2_Nome",
-      "Docente_2_Email"
+      "Docente_2_Email",
+      "Docente_3_Nome",
+      "Docente_3_Email",
+      "Docente_4_Nome",
+      "Docente_4_Email"
     ];
 
     // Download do Modelo Padronizado da Rede (.CSV compatível com Excel e UTF-8 com BOM)
@@ -898,6 +927,10 @@
           "Ana Carolina Silva",
           "ana.silva@patos.pb.gov.br",
           "",
+          "",
+          "",
+          "",
+          "",
           ""
         ],
         [
@@ -917,6 +950,10 @@
           "0",
           "Carla Beatriz Mendes",
           "carla.mendes@patos.pb.gov.br",
+          "",
+          "",
+          "",
+          "",
           "",
           ""
         ],
@@ -938,7 +975,11 @@
           "Mariana Santos",
           "mariana.santos@patos.pb.gov.br",
           "Roberta Dias",
-          "roberta.dias@patos.pb.gov.br"
+          "roberta.dias@patos.pb.gov.br",
+          "Patricia Souza",
+          "patricia.souza@patos.pb.gov.br",
+          "Camila Vasconcelos",
+          "camila.vasconcelos@patos.pb.gov.br"
         ],
         [
           "Polo Regional 1 (Norte)",
@@ -957,6 +998,10 @@
           "1",
           "Fernanda Lima",
           "fernanda.lima@patos.pb.gov.br",
+          "",
+          "",
+          "",
+          "",
           "",
           ""
         ],
@@ -977,6 +1022,10 @@
           "2",
           "Luciana Ramos",
           "luciana.ramos@patos.pb.gov.br",
+          "",
+          "",
+          "",
+          "",
           "",
           ""
         ]
@@ -1022,7 +1071,7 @@
         const coordEmail = coord ? (coord.email || '') : '';
 
         if (uClasses.length === 0) {
-          // Linha sentinela da UE sem turma ainda
+          // Linha sentinela da UE sem turma ainda (22 colunas)
           rows.push([
             poloName,
             u.name,
@@ -1031,7 +1080,8 @@
             formadoraEmail,
             coordName,
             coordEmail,
-            "", "", "", "Tempo Parcial", "Matutino", "0", "0", "", "", "", ""
+            "", "", "", "Tempo Parcial", "Matutino", "0", "0",
+            "", "", "", "", "", "", "", ""
           ]);
         } else {
           uClasses.forEach(c => {
@@ -1040,16 +1090,27 @@
             const turno = c.shift || (isIntegral ? 'Manhã + Tarde' : 'Matutino');
             const totAlunos = typeof c.totalStudents === 'number' ? c.totalStudents : 20;
             const aeeAlunos = typeof c.inclusiveStudents === 'number' ? c.inclusiveStudents : 0;
-            
-            // Docentes
-            const teachers = Array.isArray(c.teachers) ? c.teachers : [];
-            const doc1Name = teachers[0] || '';
-            const doc2Name = teachers[1] || '';
-            const doc1 = members.find(m => m.name === doc1Name && m.school === u.name);
-            const doc2 = members.find(m => m.name === doc2Name && m.school === u.name);
-            const doc1Email = doc1 ? (doc1.email || '') : '';
-            const doc2Email = doc2 ? (doc2.email || '') : '';
 
+            let orderedTeachers = Array.isArray(c.teachers) ? [...c.teachers] : [];
+            if (isIntegral) {
+              const morning = Array.isArray(c.teachersMorning) ? c.teachersMorning : [];
+              const afternoon = Array.isArray(c.teachersAfternoon) ? c.teachersAfternoon : [];
+              const combined = [...morning, ...afternoon];
+              if (combined.length > 0) {
+                orderedTeachers = Array.from(new Set([...combined, ...orderedTeachers]));
+              }
+            }
+
+            const getTeacherEmail = (tName) => {
+              if (!tName) return '';
+              const m = members.find(x => x.name === tName && x.school === u.name) || members.find(x => x.name === tName);
+              return m ? (m.email || '') : '';
+            };
+
+            const doc1Name = orderedTeachers[0] || '';
+            const doc2Name = orderedTeachers[1] || '';
+            const doc3Name = orderedTeachers[2] || '';
+            const doc4Name = orderedTeachers[3] || '';
             const multiStagesStr = Array.isArray(c.multiStages) ? c.multiStages.join(' | ') : '';
 
             rows.push([
@@ -1068,9 +1129,13 @@
               String(totAlunos),
               String(aeeAlunos),
               doc1Name,
-              doc1Email,
+              getTeacherEmail(doc1Name),
               doc2Name,
-              doc2Email
+              getTeacherEmail(doc2Name),
+              doc3Name,
+              getTeacherEmail(doc3Name),
+              doc4Name,
+              getTeacherEmail(doc4Name)
             ]);
           });
         }
@@ -1180,6 +1245,10 @@
       const idxDoc1Email = findIdx(['docente1email']);
       const idxDoc2Nome = findIdx(['docente2nome', 'docente2', 'professora2', 'professor2']);
       const idxDoc2Email = findIdx(['docente2email']);
+      const idxDoc3Nome = findIdx(['docente3nome', 'docente3', 'professora3', 'professor3']);
+      const idxDoc3Email = findIdx(['docente3email']);
+      const idxDoc4Nome = findIdx(['docente4nome', 'docente4', 'professora4', 'professor4']);
+      const idxDoc4Email = findIdx(['docente4email']);
 
       if (idxUE === -1) {
         throw new Error('Coluna de Unidade Escolar obrigatória não identificada no cabeçalho.');
@@ -1297,67 +1366,84 @@
 
           const rawJornada = (idxJornada !== -1 && parts[idxJornada]) ? parts[idxJornada].trim() : '';
           const rawTurno = (idxTurno !== -1 && parts[idxTurno]) ? parts[idxTurno].trim() : '';
-          const isIntegral = rawJornada.toLowerCase().includes('integral') || rawTurno.toLowerCase().includes('integral') || rawTurno.toLowerCase().includes('manh');
+          const lowerJornada = rawJornada.toLowerCase();
+          const lowerTurno = rawTurno.toLowerCase();
+          const isIntegral = lowerJornada.includes('integral') ||
+            lowerTurno.includes('integral') ||
+            (lowerTurno.includes('manh') && lowerTurno.includes('tarde'));
           
           let shift = 'Tempo Parcial (Matutino)';
           if (isIntegral) {
             shift = 'Tempo Integral (Manhã + Tarde)';
-          } else if (rawTurno.toLowerCase().includes('vesp')) {
+          } else if (lowerTurno.includes('vesp') || lowerTurno.includes('tarde')) {
             shift = 'Tempo Parcial (Vespertino)';
           }
 
           const totAlunos = parseInt(idxTotAlunos !== -1 ? parts[idxTotAlunos] : '20', 10) || 20;
           const aeeAlunos = parseInt(idxAeeAlunos !== -1 ? parts[idxAeeAlunos] : '0', 10) || 0;
 
-          const doc1Name = (idxDoc1Nome !== -1 && parts[idxDoc1Nome]) ? parts[idxDoc1Nome].trim() : '';
-          const doc1Email = (idxDoc1Email !== -1 && parts[idxDoc1Email]) ? parts[idxDoc1Email].trim() : '';
-          const doc2Name = (idxDoc2Nome !== -1 && parts[idxDoc2Nome]) ? parts[idxDoc2Nome].trim() : '';
-          const doc2Email = (idxDoc2Email !== -1 && parts[idxDoc2Email]) ? parts[idxDoc2Email].trim() : '';
+          const docSlots = [
+            {
+              name: (idxDoc1Nome !== -1 && parts[idxDoc1Nome]) ? parts[idxDoc1Nome].trim() : '',
+              email: (idxDoc1Email !== -1 && parts[idxDoc1Email]) ? parts[idxDoc1Email].trim() : ''
+            },
+            {
+              name: (idxDoc2Nome !== -1 && parts[idxDoc2Nome]) ? parts[idxDoc2Nome].trim() : '',
+              email: (idxDoc2Email !== -1 && parts[idxDoc2Email]) ? parts[idxDoc2Email].trim() : ''
+            },
+            {
+              name: (idxDoc3Nome !== -1 && parts[idxDoc3Nome]) ? parts[idxDoc3Nome].trim() : '',
+              email: (idxDoc3Email !== -1 && parts[idxDoc3Email]) ? parts[idxDoc3Email].trim() : ''
+            },
+            {
+              name: (idxDoc4Nome !== -1 && parts[idxDoc4Nome]) ? parts[idxDoc4Nome].trim() : '',
+              email: (idxDoc4Email !== -1 && parts[idxDoc4Email]) ? parts[idxDoc4Email].trim() : ''
+            }
+          ];
 
-          const teachers = [doc1Name, doc2Name].filter(Boolean);
+          const teachers = Array.from(new Set(docSlots.map(d => d.name).filter(Boolean)));
 
-          // Cadastro / Atualização de Docente 1
-          if (doc1Name) {
-            let t1 = appState.teamMembers.find(m => m.name.toLowerCase() === doc1Name.toLowerCase() && m.roleKey === 'professora' && m.school === ueName);
-            if (!t1) {
-              t1 = {
-                id: 'usr-prof-' + Date.now() + '-' + i + '-1',
-                name: doc1Name,
+          docSlots.forEach((slot, slotIdx) => {
+            if (!slot.name) return;
+            let tMember = appState.teamMembers.find(
+              m => m.name.toLowerCase() === slot.name.toLowerCase() && m.roleKey === 'professora' && m.school === ueName
+            );
+            if (!tMember) {
+              tMember = {
+                id: 'usr-prof-' + Date.now() + '-' + i + '-' + (slotIdx + 1),
+                name: slot.name,
                 roleKey: 'professora',
                 roleTitle: 'Professora',
                 school: ueName,
                 supervisor: coordName || 'Mariana Ferreira',
                 classAssigned: className,
-                email: doc1Email || `${doc1Name.toLowerCase().replace(/\s+/g, '.')}@patos.pb.gov.br`
+                email: slot.email || `${slot.name.toLowerCase().replace(/\s+/g, '.')}@patos.pb.gov.br`
               };
-              appState.teamMembers.push(t1);
+              appState.teamMembers.push(tMember);
               teachersCount++;
             } else {
-              t1.classAssigned = className;
-              if (doc1Email) t1.email = doc1Email;
+              tMember.classAssigned = className;
+              if (slot.email) tMember.email = slot.email;
             }
-          }
+          });
 
-          // Cadastro / Atualização de Docente 2
-          if (doc2Name) {
-            let t2 = appState.teamMembers.find(m => m.name.toLowerCase() === doc2Name.toLowerCase() && m.roleKey === 'professora' && m.school === ueName);
-            if (!t2) {
-              t2 = {
-                id: 'usr-prof-' + Date.now() + '-' + i + '-2',
-                name: doc2Name,
-                roleKey: 'professora',
-                roleTitle: 'Professora',
-                school: ueName,
-                supervisor: coordName || 'Mariana Ferreira',
-                classAssigned: className,
-                email: doc2Email || `${doc2Name.toLowerCase().replace(/\s+/g, '.')}@patos.pb.gov.br`
-              };
-              appState.teamMembers.push(t2);
-              teachersCount++;
+          const doc1Name = docSlots[0].name;
+          const doc2Name = docSlots[1].name;
+          const doc3Name = docSlots[2].name;
+          const doc4Name = docSlots[3].name;
+          let resolvedMorning = [];
+          let resolvedAfternoon = [];
+          if (isIntegral) {
+            if (doc3Name || doc4Name) {
+              resolvedMorning = [doc1Name, doc2Name].filter(Boolean);
+              resolvedAfternoon = [doc3Name, doc4Name].filter(Boolean);
             } else {
-              t2.classAssigned = className;
-              if (doc2Email) t2.email = doc2Email;
+              resolvedMorning = doc1Name ? [doc1Name] : [];
+              resolvedAfternoon = doc2Name ? [doc2Name] : (doc1Name ? [doc1Name] : []);
             }
+          } else {
+            resolvedMorning = teachers;
+            resolvedAfternoon = [];
           }
 
           // Localiza ou Cria a Turma
@@ -1373,8 +1459,8 @@
               totalStudents: totAlunos,
               inclusiveStudents: aeeAlunos,
               teachers: teachers,
-              teachersMorning: isIntegral ? (doc1Name ? [doc1Name] : []) : teachers,
-              teachersAfternoon: isIntegral ? (doc2Name ? [doc2Name] : [doc1Name]) : []
+              teachersMorning: resolvedMorning,
+              teachersAfternoon: resolvedAfternoon
             };
             appState.classes.push(clsObj);
             classesCount++;
@@ -1386,8 +1472,8 @@
             clsObj.inclusiveStudents = aeeAlunos;
             clsObj.teachers = teachers;
             if (isIntegral) {
-              clsObj.teachersMorning = doc1Name ? [doc1Name] : [];
-              clsObj.teachersAfternoon = doc2Name ? [doc2Name] : [doc1Name];
+              clsObj.teachersMorning = resolvedMorning;
+              clsObj.teachersAfternoon = resolvedAfternoon;
             }
           }
           seenClasses.add(`${ueName}|${className}`);

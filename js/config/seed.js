@@ -8,6 +8,8 @@
       appState.teamMembers = JSON.parse(JSON.stringify(INITIAL_TEAM));
       appState.classes = JSON.parse(JSON.stringify(INITIAL_CLASSES));
       appState.deletedClassIds = [];
+      appState.statusLiberacaoRelatorios = 'liberado';
+      appState.reportReleaseByCycle = {};
       appState.notes = JSON.parse(JSON.stringify(INITIAL_NOTES));
       appState.schedules = JSON.parse(JSON.stringify(INITIAL_SCHEDULES));
       appState.observations = [
@@ -177,5 +179,22 @@
       saveState();
       renderHomeScreen();
       showToast('Banco de dados local reinicializado.');
+    }
+
+    function confirmRestoreSandboxData() {
+      if (!confirm('Deseja restaurar os dados iniciais de demonstração e homologação? Todas as alterações locais da rodada de testes serão reiniciadas para o padrão de fábrica.')) {
+        return false;
+      }
+      const activeUserKey = appState.currentUserKey;
+      seedSampleData();
+      if (activeUserKey) {
+        appState.currentUserKey = activeUserKey;
+        saveState();
+      }
+      if (typeof applyUserRoleUI === 'function') applyUserRoleUI();
+      if (typeof closeProfileModal === 'function') closeProfileModal();
+      if (typeof navigateToTab === 'function') navigateToTab('home');
+      showToast('Dados de teste e homologação restaurados ao estado inicial!');
+      return true;
     }
 

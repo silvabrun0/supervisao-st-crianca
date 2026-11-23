@@ -387,6 +387,13 @@
       document.getElementById('registerForm').reset();
     }
 
+    function fillSandboxLogin(email) {
+      const emailEl = document.getElementById('loginEmail');
+      const passEl = document.getElementById('loginPassword');
+      if (emailEl) emailEl.value = email;
+      if (passEl) passEl.value = '123456';
+    }
+
     function handleLoginSubmit(event) {
       event.preventDefault();
       const email = document.getElementById('loginEmail').value.trim().toLowerCase();
@@ -497,7 +504,7 @@
         return;
       }
       
-      document.getElementById('headerRoleText').innerText = user.roleTitle;
+      document.getElementById('headerRoleText').innerText = user.isSandbox ? `${user.roleTitle} · Sandbox` : user.roleTitle;
       document.getElementById('headerAvatarBtn').innerText = user.avatarText;
       document.getElementById('homeGreeting').innerText = `Olá, ${user.name}!`;
       document.getElementById('homeSubGreeting').innerText = `${user.roleTitle} · ${user.school}`;

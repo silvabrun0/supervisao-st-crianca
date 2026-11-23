@@ -559,16 +559,43 @@
       }
     }
 
+    function escapeHtmlAttrJsArg(str) {
+      return String(str || '')
+        .replace(/\\/g, '\\\\')
+        .replace(/'/g, "\\'")
+        .replace(/"/g, '&quot;');
+    }
+
     // Helper determinístico para formatação de enunciado enxuto no mobile
     function formatCriterionMobileDisplay(crit) {
       if (!crit || !crit.text) return { isLong: false, mainText: '', fullText: '' };
       const text = crit.text;
+
+      // Condição 1: Presença de parênteses explicativo longo (> 20 caracteres)
       const parenMatch = text.match(/\(([^)]+)\)/);
       if (parenMatch && parenMatch[1].length > 20) {
         let mainText = text.replace(/\s*\([^)]+\)/, '');
         mainText = mainText.replace(/\s+([.,?!;:])/g, '$1').trim();
         return { isLong: true, mainText: mainText, fullText: text };
       }
+
+      // Condição 2: Extensão total excessiva (> 90 caracteres) e divisível logicamente por ':' ou '—'
+      if (text.length > 90) {
+        if (text.includes(':')) {
+          const parts = text.split(':');
+          const prefix = parts[0].trim();
+          if (prefix.length > 0 && prefix.length <= 55) {
+            return { isLong: true, mainText: prefix, fullText: text };
+          }
+        } else if (text.includes('—')) {
+          const parts = text.split('—');
+          const prefix = parts[0].trim();
+          if (prefix.length > 0 && prefix.length <= 65) {
+            return { isLong: true, mainText: prefix, fullText: text };
+          }
+        }
+      }
+
       return { isLong: false, mainText: text, fullText: text };
     }
 
@@ -731,39 +758,6 @@
         dimBottomBar.appendChild(synthBtn);
       }
 
-      // Helper determinístico para formatação de enunciado enxuto no mobile
-      function formatCriterionMobileDisplay(crit) {
-        if (!crit || !crit.text) return { isLong: false, mainText: '', fullText: '' };
-        const text = crit.text;
-
-        // Condição 1: Presença de parênteses explicativo longo (> 20 caracteres)
-        const parenMatch = text.match(/\(([^)]+)\)/);
-        if (parenMatch && parenMatch[1].length > 20) {
-          let mainText = text.replace(/\s*\([^)]+\)/, '');
-          mainText = mainText.replace(/\s+([.,?!;:])/g, '$1').trim();
-          return { isLong: true, mainText: mainText, fullText: text };
-        }
-
-        // Condição 2: Extensão total excessiva (> 90 caracteres) e divisível logicamente por ':' ou '—'
-        if (text.length > 90) {
-          if (text.includes(':')) {
-            const parts = text.split(':');
-            const prefix = parts[0].trim();
-            if (prefix.length > 0 && prefix.length <= 55) {
-              return { isLong: true, mainText: prefix, fullText: text };
-            }
-          } else if (text.includes('—')) {
-            const parts = text.split('—');
-            const prefix = parts[0].trim();
-            if (prefix.length > 0 && prefix.length <= 65) {
-              return { isLong: true, mainText: prefix, fullText: text };
-            }
-          }
-        }
-
-        return { isLong: false, mainText: text, fullText: text };
-      }
-
       // Helper para renderizar os cards individuais de critérios
       function renderCriterionCard(crit, obsInstance) {
         const resp = (obsInstance.responses && obsInstance.responses[crit.id]) || null;
@@ -834,7 +828,7 @@
                   <div class="consistent-attribution-header">
                     <div class="consistent-attribution-title">
                       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--primary)" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-                      <span>Apontamento nominal da regência compartilhada (Pilar 16)</span>
+                      <span>Apontamento nominal da regência compartilhada</span>
                     </div>
                     <span style="font-size:10px; font-weight:700; color:var(--text-secondary); background:var(--surface); border:1px solid var(--border); border-radius:4px; padding:1px 6px;">
                       Opcional · Mantém nota consistente na turma
@@ -877,7 +871,7 @@
                                      value="${tName}" 
                                      ${isChecked ? 'checked' : ''} 
                                      ${appState.isReadOnly ? 'disabled' : ''}
-                                     onchange="setCriterionConsistentTeacher('${crit.id}', '${tName}', this.checked)"
+                                     onchange="setCriterionConsistentTeacher('${crit.id}', '${escapeHtmlAttrJsArg(tName)}', this.checked, this)"
                                      style="cursor:pointer;">
                               <span>${tName}</span>
                             </label>
@@ -958,7 +952,7 @@
                                  value="${tName}" 
                                  ${isChecked ? 'checked' : ''} 
                                  ${(isSingle || appState.isReadOnly) ? 'disabled' : ''} 
-                                 onchange="setCriterionPartialTeacher('${crit.id}', '${tName}', this.checked)"
+                                 onchange="setCriterionPartialTeacher('${crit.id}', '${escapeHtmlAttrJsArg(tName)}', this.checked, this)"
                                  style="cursor:pointer;">
                           <span>${tName}</span>
                           ${isSingle ? '<span style="font-size:9px; background:#FEF3C7; padding:1px 4px; border-radius:4px; margin-left:4px;">Único Regente</span>' : ''}
@@ -993,12 +987,6 @@
                 </button>
               ` : ''}
             </div>
-
-            ${(resp === 'consistent' && obsInstance.evaluatedType === 'turma') ? `
-              <div style="margin-top:8px;">
-                <span class="badge-good-practice">✨ Prática Consistente · Evidência de Boa Prática</span>
-              </div>
-            ` : ''}
 
             <div class="photo-evidence-bar" id="photo-box-${crit.id}">
         `;
@@ -1184,7 +1172,7 @@
     }
 
     // PILAR 5: Manipulação Reativa de Atribuição a Docente em Itens Parciais
-    function setCriterionPartialTeacher(critId, teacherName, isChecked) {
+    function setCriterionPartialTeacher(critId, teacherName, isChecked, inputEl = null) {
       if (appState.isReadOnly || !appState.currentObs) return;
       if (!appState.currentObs.partialAttributions) appState.currentObs.partialAttributions = {};
       if (!appState.currentObs.partialAttributions[critId]) {
@@ -1198,6 +1186,10 @@
         teachers = teachers.filter(t => t !== teacherName);
       }
       appState.currentObs.partialAttributions[critId].teachers = teachers;
+      if (inputEl && typeof inputEl.closest === 'function') {
+        const lbl = inputEl.closest('label');
+        if (lbl) lbl.classList.toggle('selected', Boolean(isChecked));
+      }
       saveState();
       // Atualiza o banner de validação e contador de pendências sem perder foco
       updateActiveObsHeaderValidationUI();
@@ -1212,7 +1204,7 @@
     }
 
     // PILAR 16: Seleção reativa de docente(s) para apontamento consistente
-    function setCriterionConsistentTeacher(critId, teacherName, isChecked) {
+    function setCriterionConsistentTeacher(critId, teacherName, isChecked, inputEl = null) {
       if (appState.isReadOnly || !appState.currentObs) return;
       if (!appState.currentObs.consistentAttributions) appState.currentObs.consistentAttributions = {};
       if (!appState.currentObs.consistentAttributions[critId]) {
@@ -1226,6 +1218,10 @@
         teachers = teachers.filter(t => t !== teacherName);
       }
       appState.currentObs.consistentAttributions[critId].teachers = teachers;
+      if (inputEl && typeof inputEl.closest === 'function') {
+        const lbl = inputEl.closest('label');
+        if (lbl) lbl.classList.toggle('selected', Boolean(isChecked));
+      }
       saveState();
     }
 
