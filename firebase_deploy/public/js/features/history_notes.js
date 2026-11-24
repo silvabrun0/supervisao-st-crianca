@@ -1041,18 +1041,26 @@
         ? obs.teachers
         : ((targetClassObj && targetClassObj.teachers) ? targetClassObj.teachers : (isIndividualConduct ? [teacherName] : []));
 
+      const resolvedNoteEscolaId = obs.escolaId || (typeof resolveUnitId === 'function' ? resolveUnitId(schoolName) : null);
+      const resolvedNoteUnit = typeof findUnitByIdOrName === 'function' ? findUnitByIdOrName(resolvedNoteEscolaId || schoolName) : null;
+      const resolvedNoteTurmaId = classId || targetClassObj?.id || (typeof resolveClassId === 'function' ? resolveClassId(className, resolvedNoteEscolaId || schoolName) : null);
+
       const newNote = {
-        id: 'not-' + Date.now(),
+        id: typeof generateCanonicalId === 'function' ? generateCanonicalId('not') : ('not-' + Date.now()),
         date: new Date().toISOString().split('T')[0],
         schoolName: schoolName,
+        escolaId: resolvedNoteEscolaId,
+        poloId: obs.poloId || (resolvedNoteUnit && resolvedNoteUnit.poloId) || null,
         className: className,
-        classId: classId || targetClassObj?.id || null,
+        classId: resolvedNoteTurmaId,
+        turmaId: resolvedNoteTurmaId,
         classShift: classShift,
         targetType: 'turma',
         isIndividualConduct: isIndividualConduct,
         teacherName: teacherName,
         teachers: teachersList,
         reportedBy: user.name,
+        reportedById: user.id || null,
         topic: isIndividualConduct ? `Ocorrência: ${teacherName}` : 'Ocorrência: Toda a Turma',
         content: content,
         resolved: false,
@@ -1066,6 +1074,9 @@
       };
 
       appState.notes.unshift(newNote);
+      if (typeof ensureRelationalIdsIntegrity === 'function') {
+        ensureRelationalIdsIntegrity();
+      }
 
       // Vinculação mandatória e imediata à observação ativa
       if (!obs.linkedNotes) {

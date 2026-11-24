@@ -288,6 +288,11 @@
               sanitizeDuplicateSchedules();
             }
 
+            // Pilar 24: Blindagem contínua de integridade relacional por IDs imutáveis
+            if (typeof ensureRelationalIdsIntegrity === 'function') {
+              if (ensureRelationalIdsIntegrity()) sanitized = true;
+            }
+
             if (sanitized) saveState();
           }
         } catch (e) {
@@ -520,5 +525,425 @@
         return false; // Coordenação do Núcleo de EI sempre tem acesso para gestão prévia
       }
       return getReportReleaseStatus(year, bimester) === 'bloqueado';
+    }
+
+    // --- PILAR 24: BLINDAGEM DE INTEGRIDADE RELACIONAL POR IDS IMUTÁVEIS ---
+    let _pilar24IdCounter = 0;
+    function generateCanonicalId(prefix = 'id') {
+      _pilar24IdCounter++;
+      if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+        return `${prefix}-${crypto.randomUUID().slice(0, 8)}`;
+      }
+      return `${prefix}-${Date.now().toString(36)}-${_pilar24IdCounter}`;
+    }
+
+    function findPoloByIdOrName(idOrName) {
+      if (!idOrName || !Array.isArray(appState?.polos)) return null;
+      const needle = String(idOrName).trim().toLowerCase();
+      return appState.polos.find(p =>
+        p && ((p.id && String(p.id).toLowerCase() === needle) || (p.name && String(p.name).trim().toLowerCase() === needle))
+      ) || null;
+    }
+
+    function resolvePoloId(idOrName) {
+      const polo = findPoloByIdOrName(idOrName);
+      return polo ? polo.id : null;
+    }
+
+    function findUnitByIdOrName(idOrName) {
+      if (!idOrName || !Array.isArray(appState?.units)) return null;
+      const needle = String(idOrName).trim().toLowerCase();
+      return appState.units.find(u =>
+        u && ((u.id && String(u.id).toLowerCase() === needle) || (u.name && String(u.name).trim().toLowerCase() === needle))
+      ) || null;
+    }
+
+    function resolveUnitId(idOrName) {
+      const unit = findUnitByIdOrName(idOrName);
+      return unit ? unit.id : null;
+    }
+
+    function findClassByIdOrName(idOrName, schoolIdOrName = null) {
+      if (!idOrName || !Array.isArray(appState?.classes)) return null;
+      const needle = String(idOrName).trim().toLowerCase();
+      const byId = appState.classes.find(c => c && c.id && String(c.id).toLowerCase() === needle);
+      if (byId) return byId;
+
+      const targetUnit = schoolIdOrName ? findUnitByIdOrName(schoolIdOrName) : null;
+      const targetUnitName = targetUnit
+        ? (targetUnit.name || '').trim().toLowerCase()
+        : (schoolIdOrName ? String(schoolIdOrName).trim().toLowerCase() : null);
+
+      return appState.classes.find(c => {
+        if (!c || !c.name || c.name.trim().toLowerCase() !== needle) return false;
+        if (!targetUnitName) return true;
+        return (targetUnit && c.escolaId === targetUnit.id) ||
+               (c.school && c.school.trim().toLowerCase() === targetUnitName);
+      }) || null;
+    }
+
+    function resolveClassId(className, schoolIdOrName = null) {
+      const cls = findClassByIdOrName(className, schoolIdOrName);
+      return cls ? cls.id : null;
+    }
+
+    function findMemberByIdOrEmailOrName(identifier, preferredSchoolIdOrName = null) {
+      if (!identifier || !Array.isArray(appState?.teamMembers)) return null;
+      const needle = String(identifier).trim().toLowerCase();
+      const targetUnit = preferredSchoolIdOrName ? findUnitByIdOrName(preferredSchoolIdOrName) : null;
+      if (targetUnit) {
+        const scopedMatch = appState.teamMembers.find(m =>
+          m &&
+          ((m.escolaId && m.escolaId === targetUnit.id) || (m.school && m.school.trim().toLowerCase() === targetUnit.name.trim().toLowerCase())) &&
+          ((m.id && String(m.id).toLowerCase() === needle) ||
+           (m.email && m.email.trim().toLowerCase() === needle) ||
+           (m.name && m.name.trim().toLowerCase() === needle))
+        );
+        if (scopedMatch) return scopedMatch;
+      }
+      return appState.teamMembers.find(m =>
+        m &&
+        ((m.id && String(m.id).toLowerCase() === needle) ||
+         (m.email && m.email.trim().toLowerCase() === needle) ||
+         (m.name && m.name.trim().toLowerCase() === needle))
+      ) || null;
+    }
+
+    function ensureRelationalIdsIntegrity() {
+      if (!appState) return false;
+      let changed = false;
+
+      // 1. Polos Regionais (id imutável)
+      if (!Array.isArray(appState.polos)) appState.polos = [];
+      appState.polos = appState.polos.map((p, idx) => {
+        if (typeof p === 'string') {
+          changed = true;
+          return { id: generateCanonicalId('polo'), name: p, region: '' };
+        }
+        if (p && !p.id) {
+          p.id = `polo-auto-${idx + 1}`;
+          changed = true;
+        }
+        return p;
+      }).filter(Boolean);
+
+      const poloById = new Map(appState.polos.map(p => [p.id, p]));
+
+      // 2. Unidades Escolares (ue.id + ue.poloId)
+      if (!Array.isArray(appState.units)) appState.units = [];
+      appState.units.forEach(u => {
+        if (!u) return;
+        if (!u.id) {
+          u.id = generateCanonicalId('ue');
+          changed = true;
+        }
+        if (!u.poloId && u.polo) {
+          const pId = resolvePoloId(u.polo);
+          if (pId) { u.poloId = pId; changed = true; }
+        } else if (u.poloId && poloById.has(u.poloId)) {
+          const canonicalPolo = poloById.get(u.poloId).name;
+          if (u.polo !== canonicalPolo) {
+            u.polo = canonicalPolo;
+            changed = true;
+          }
+        }
+      });
+
+      const unitById = new Map(appState.units.map(u => [u.id, u]));
+
+      // 3. Profissionais (member.id + member.escolaId / member.poloId)
+      if (!Array.isArray(appState.teamMembers)) appState.teamMembers = [];
+      appState.teamMembers.forEach(m => {
+        if (!m) return;
+        if (!m.id) {
+          m.id = generateCanonicalId('usr');
+          changed = true;
+        }
+        if (m.roleKey === 'formador') {
+          if (!m.poloId && m.school) {
+            const pId = resolvePoloId(m.school);
+            if (pId) { m.poloId = pId; changed = true; }
+          } else if (m.poloId && poloById.has(m.poloId)) {
+            const canonicalPolo = poloById.get(m.poloId).name;
+            if (m.school !== canonicalPolo) {
+              m.school = canonicalPolo;
+              changed = true;
+            }
+          }
+        } else if (m.roleKey === 'coordenador' || m.roleKey === 'professora' || m.roleKey === 'gestor') {
+          if (!m.escolaId && m.school) {
+            const uId = resolveUnitId(m.school);
+            if (uId) { m.escolaId = uId; changed = true; }
+          }
+          if (m.escolaId && unitById.has(m.escolaId)) {
+            const uObj = unitById.get(m.escolaId);
+            if (m.school !== uObj.name) {
+              m.school = uObj.name;
+              changed = true;
+            }
+            if (uObj.poloId && m.poloId !== uObj.poloId) {
+              m.poloId = uObj.poloId;
+              changed = true;
+            }
+          }
+        }
+      });
+
+      appState.teamMembers.forEach(m => {
+        if (!m || !m.supervisor) return;
+        const sup = findMemberByIdOrEmailOrName(m.supervisor);
+        if (sup && m.supervisorId !== sup.id) {
+          m.supervisorId = sup.id;
+          changed = true;
+        }
+      });
+
+      // 4. Sincroniza USERS_DB e customUsers com escolaId / poloId
+      if (typeof USERS_DB === 'object' && USERS_DB) {
+        Object.keys(USERS_DB).forEach(k => {
+          const rec = USERS_DB[k];
+          if (!rec) return;
+          if (!rec.id) { rec.id = k; changed = true; }
+          const member = findMemberByIdOrEmailOrName(rec.id) ||
+                         findMemberByIdOrEmailOrName(rec.email) ||
+                         findMemberByIdOrEmailOrName(rec.name);
+          if (member) {
+            if (member.escolaId && rec.escolaId !== member.escolaId) {
+              rec.escolaId = member.escolaId;
+              changed = true;
+            }
+            if (member.poloId && rec.poloId !== member.poloId) {
+              rec.poloId = member.poloId;
+              changed = true;
+            }
+          } else if (rec.roleKey === 'formador') {
+            if (!rec.poloId && rec.school) {
+              const pId = resolvePoloId(rec.school);
+              if (pId) { rec.poloId = pId; changed = true; }
+            }
+          } else if (rec.roleKey === 'coordenador' || rec.roleKey === 'professora' || rec.roleKey === 'gestor') {
+            if (!rec.escolaId && rec.school) {
+              const uId = resolveUnitId(rec.school);
+              if (uId) { rec.escolaId = uId; changed = true; }
+            }
+          }
+
+          if (rec.escolaId && unitById.has(rec.escolaId)) {
+            const uObj = unitById.get(rec.escolaId);
+            if (rec.school !== uObj.name) rec.school = uObj.name;
+            if (uObj.poloId) rec.poloId = uObj.poloId;
+          } else if (rec.roleKey === 'formador' && rec.poloId && poloById.has(rec.poloId)) {
+            const pObj = poloById.get(rec.poloId);
+            if (rec.school !== pObj.name) rec.school = pObj.name;
+          }
+
+          if (appState.customUsers && appState.customUsers[k]) {
+            if (rec.escolaId) appState.customUsers[k].escolaId = rec.escolaId;
+            if (rec.poloId) appState.customUsers[k].poloId = rec.poloId;
+            appState.customUsers[k].school = rec.school;
+          }
+        });
+      }
+
+      // 5. Turmas (cls.id + cls.escolaId + cls.teacherIds[])
+      if (!Array.isArray(appState.classes)) appState.classes = [];
+      appState.classes.forEach(c => {
+        if (!c) return;
+        if (!c.id) { c.id = generateCanonicalId('cls'); changed = true; }
+        if (!c.escolaId && c.school) {
+          const uId = resolveUnitId(c.school);
+          if (uId) { c.escolaId = uId; changed = true; }
+        } else if (c.escolaId && unitById.has(c.escolaId)) {
+          const uObj = unitById.get(c.escolaId);
+          if (c.school !== uObj.name) {
+            c.school = uObj.name;
+            changed = true;
+          }
+          if (uObj.poloId && c.poloId !== uObj.poloId) {
+            c.poloId = uObj.poloId;
+            changed = true;
+          }
+        }
+        const tIds = [];
+        (Array.isArray(c.teachers) ? c.teachers : []).forEach(tName => {
+          const m = findMemberByIdOrEmailOrName(tName, c.escolaId || c.school);
+          if (m && !tIds.includes(m.id)) tIds.push(m.id);
+        });
+        if (JSON.stringify(c.teacherIds || []) !== JSON.stringify(tIds)) {
+          c.teacherIds = tIds;
+          changed = true;
+        }
+      });
+
+      const classById = new Map(appState.classes.map(c => [c.id, c]));
+
+      // 6. Observações (observacaoId, escolaId, poloId, turmaId/classId, docenteIds, avaliadoId, avaliadorId)
+      if (Array.isArray(appState.observations)) {
+        appState.observations.forEach(o => {
+          if (!o) return;
+          if (!o.id) { o.id = generateCanonicalId('obs'); changed = true; }
+          if (o.observacaoId !== o.id) { o.observacaoId = o.id; changed = true; }
+
+          if (!o.escolaId && o.schoolName) {
+            const uId = resolveUnitId(o.schoolName);
+            if (uId) { o.escolaId = uId; changed = true; }
+          }
+          if (o.escolaId && unitById.has(o.escolaId)) {
+            const uObj = unitById.get(o.escolaId);
+            if (o.schoolName !== uObj.name) { o.schoolName = uObj.name; changed = true; }
+            if (uObj.poloId && o.poloId !== uObj.poloId) { o.poloId = uObj.poloId; changed = true; }
+          } else if (!o.poloId && o.schoolName) {
+            const pId = resolvePoloId(o.schoolName);
+            if (pId) { o.poloId = pId; changed = true; }
+          }
+
+          let tId = o.turmaId || o.classId || null;
+          if (!tId && o.className && o.evaluatedType !== 'coordenador') {
+            tId = resolveClassId(o.className, o.escolaId || o.schoolName);
+          }
+          if (tId) {
+            if (o.turmaId !== tId) { o.turmaId = tId; changed = true; }
+            if (o.classId !== tId) { o.classId = tId; changed = true; }
+            if (classById.has(tId)) {
+              const clsObj = classById.get(tId);
+              if (clsObj.name && o.className !== clsObj.name) {
+                o.className = clsObj.name;
+                changed = true;
+              }
+            }
+          }
+
+          if (o.evaluatedType === 'coordenador') {
+            if (!o.avaliadoId && o.teacherName) {
+              const av = findMemberByIdOrEmailOrName(o.teacherName, o.escolaId || o.schoolName);
+              if (av) { o.avaliadoId = av.id; changed = true; }
+            }
+          } else {
+            const dIds = [];
+            const tList = Array.isArray(o.teachers) && o.teachers.length > 0
+              ? o.teachers
+              : (o.teacherName ? o.teacherName.split(',').map(s => s.trim()).filter(Boolean) : []);
+            tList.forEach(tName => {
+              const dm = findMemberByIdOrEmailOrName(tName, o.escolaId || o.schoolName);
+              if (dm && !dIds.includes(dm.id)) dIds.push(dm.id);
+            });
+            if (dIds.length > 0 && JSON.stringify(o.docenteIds || []) !== JSON.stringify(dIds)) {
+              o.docenteIds = dIds;
+              changed = true;
+            }
+          }
+
+          if (!o.avaliadorId && o.evaluatedBy) {
+            const evalM = findMemberByIdOrEmailOrName(o.evaluatedBy);
+            if (evalM) { o.avaliadorId = evalM.id; changed = true; }
+          }
+        });
+      }
+
+      // 7. Cronograma e Registros Formativos
+      if (Array.isArray(appState.schedules)) {
+        appState.schedules.forEach(s => {
+          if (!s) return;
+          if (!s.id) { s.id = generateCanonicalId('sch'); changed = true; }
+          if (!s.escolaId && s.schoolName) {
+            const uId = resolveUnitId(s.schoolName);
+            if (uId) { s.escolaId = uId; changed = true; }
+          } else if (s.escolaId && unitById.has(s.escolaId)) {
+            const uObj = unitById.get(s.escolaId);
+            if (s.schoolName !== uObj.name) { s.schoolName = uObj.name; changed = true; }
+            if (uObj.poloId) s.poloId = uObj.poloId;
+          }
+          let sTurmaId = s.turmaId || s.classId || null;
+          if (!sTurmaId && s.className && s.targetType !== 'coordenador') {
+            sTurmaId = resolveClassId(s.className, s.escolaId || s.schoolName);
+          }
+          if (sTurmaId) {
+            if (s.turmaId !== sTurmaId) { s.turmaId = sTurmaId; changed = true; }
+            if (s.classId !== sTurmaId) { s.classId = sTurmaId; changed = true; }
+          }
+          if (!s.targetMemberId && s.targetName) {
+            const tm = findMemberByIdOrEmailOrName(s.targetName, s.escolaId || s.schoolName);
+            if (tm) { s.targetMemberId = tm.id; changed = true; }
+          }
+        });
+      }
+
+      if (Array.isArray(appState.notes)) {
+        appState.notes.forEach(n => {
+          if (!n) return;
+          if (!n.id) { n.id = generateCanonicalId('not'); changed = true; }
+          if (!n.escolaId && n.schoolName) {
+            const uId = resolveUnitId(n.schoolName);
+            if (uId) { n.escolaId = uId; changed = true; }
+          } else if (n.escolaId && unitById.has(n.escolaId)) {
+            const uObj = unitById.get(n.escolaId);
+            if (n.schoolName !== uObj.name) { n.schoolName = uObj.name; changed = true; }
+            if (uObj.poloId) n.poloId = uObj.poloId;
+          }
+          let nTurmaId = n.turmaId || n.classId || null;
+          if (!nTurmaId && n.className) {
+            nTurmaId = resolveClassId(n.className, n.escolaId || n.schoolName);
+          }
+          if (nTurmaId) {
+            if (n.turmaId !== nTurmaId) { n.turmaId = nTurmaId; changed = true; }
+            if (n.classId !== nTurmaId) { n.classId = nTurmaId; changed = true; }
+          }
+        });
+      }
+
+      return changed;
+    }
+
+    /**
+     * Pilar 24: Substituição segura de ocupante de cargo / troca de e-mail institucional
+     * mantendo intactos os IDs relacionais (escolaId / poloId) e toda a série histórica pregressa.
+     */
+    function replaceRoleHolderKeepingHistory(memberIdOrKey, newHolder = {}) {
+      ensureRelationalIdsIntegrity();
+      const member = (appState.teamMembers || []).find(m => m && m.id === memberIdOrKey) || null;
+      const dbKey = (typeof findUserDbKey === 'function')
+        ? (findUserDbKey(memberIdOrKey) || (member && (findUserDbKey(member.id) || findUserDbKey(member.name) || findUserDbKey(member.email))))
+        : null;
+      const authRecord = dbKey ? USERS_DB[dbKey] : null;
+      if (!member && !authRecord) return null;
+
+      const preservedEscolaId = newHolder.escolaId || (member && member.escolaId) || (authRecord && authRecord.escolaId) || null;
+      const preservedPoloId = newHolder.poloId || (member && member.poloId) || (authRecord && authRecord.poloId) || null;
+      const oldName = (member && member.name) || (authRecord && authRecord.name) || '';
+
+      const nextName = newHolder.name ? String(newHolder.name).trim() : oldName;
+      const nextEmail = newHolder.email ? String(newHolder.email).trim().toLowerCase() : ((member && member.email) || (authRecord && authRecord.email) || '');
+
+      if (member) {
+        member.name = nextName;
+        if (nextEmail) member.email = nextEmail;
+        if (preservedEscolaId) member.escolaId = preservedEscolaId;
+        if (preservedPoloId) member.poloId = preservedPoloId;
+        member.avatarText = nextName.split(' ').map(p => p[0]).filter(Boolean).slice(0, 2).join('').toUpperCase() || member.avatarText;
+
+        if (member.roleKey === 'coordenador' && oldName && oldName !== nextName) {
+          (appState.teamMembers || []).forEach(tm => {
+            if (tm.roleKey === 'professora' && ((preservedEscolaId && tm.escolaId === preservedEscolaId) || tm.supervisor === oldName)) {
+              tm.supervisor = nextName;
+              tm.supervisorId = member.id;
+            }
+          });
+        }
+      }
+
+      if (authRecord) {
+        authRecord.name = nextName;
+        if (nextEmail) authRecord.email = nextEmail;
+        if (newHolder.password) authRecord.password = newHolder.password;
+        if (preservedEscolaId) authRecord.escolaId = preservedEscolaId;
+        if (preservedPoloId) authRecord.poloId = preservedPoloId;
+        authRecord.avatarText = nextName.split(' ').map(p => p[0]).filter(Boolean).slice(0, 2).join('').toUpperCase() || authRecord.avatarText;
+        if (!appState.customUsers) appState.customUsers = {};
+        appState.customUsers[dbKey] = { ...authRecord };
+      }
+
+      ensureRelationalIdsIntegrity();
+      saveState();
+      return member || authRecord;
     }
 

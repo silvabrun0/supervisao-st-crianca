@@ -167,6 +167,9 @@
       if (typeof syncUnitCharacterizationFromClasses === 'function') {
         syncUnitCharacterizationFromClasses();
       }
+      if (typeof ensureRelationalIdsIntegrity === 'function') {
+        ensureRelationalIdsIntegrity();
+      }
       saveState();
       renderHomeScreen();
       showToast('Dados do SerTão Criança recarregados!');
@@ -178,6 +181,9 @@
       appState.notes = [];
       if (typeof syncUnitCharacterizationFromClasses === 'function') {
         syncUnitCharacterizationFromClasses();
+      }
+      if (typeof ensureRelationalIdsIntegrity === 'function') {
+        ensureRelationalIdsIntegrity();
       }
       saveState();
       renderHomeScreen();

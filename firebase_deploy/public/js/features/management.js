@@ -676,6 +676,9 @@
         applyUserRoleUI();
       }
 
+      if (typeof ensureRelationalIdsIntegrity === 'function') {
+        ensureRelationalIdsIntegrity();
+      }
       saveState();
       closeEditPoloModal();
       renderUnitsScreen();
@@ -802,9 +805,10 @@
       }
 
       const newUnit = {
-        id: 'ue-' + Date.now(),
+        id: typeof generateCanonicalId === 'function' ? generateCanonicalId('ue') : ('ue-' + Date.now()),
         name,
         polo,
+        poloId: typeof resolvePoloId === 'function' ? resolvePoloId(polo) : null,
         address,
         totalStudents: 120,
         inclusiveStudents: 5,
@@ -812,6 +816,9 @@
       };
 
       appState.units.push(newUnit);
+      if (typeof ensureRelationalIdsIntegrity === 'function') {
+        ensureRelationalIdsIntegrity();
+      }
       saveState();
       closeAddUnitModal();
       renderUnitsScreen();
@@ -881,71 +888,90 @@
 
       const oldName = appState.units[unitIndex].name;
 
-      // Atualiza a unidade escolar
+      // Atualiza a unidade escolar preservando id e vinculando poloId imutável
       const curAgg = getSchoolClassesAggregates(oldName);
+      const nextPoloId = (typeof resolvePoloId === 'function' ? resolvePoloId(polo) : null) || appState.units[unitIndex].poloId || null;
       appState.units[unitIndex] = {
         ...appState.units[unitIndex],
         name,
         polo,
+        poloId: nextPoloId,
         address: address || '',
         totalStudents: curAgg.totalStudents,
         inclusiveStudents: curAgg.inclusiveStudents,
         totalClasses: curAgg.totalClasses
       };
 
-      // Propagação de integridade relacional se o nome da unidade mudou
+      // Propagação de integridade relacional (por escolaId e nome anterior) se o nome da unidade mudou
       if (oldName && oldName !== name) {
         if (appState.teamMembers) {
           appState.teamMembers.forEach(m => {
-            if (m.school === oldName) {
+            if (m.escolaId === id || m.school === oldName) {
               m.school = name;
+              m.escolaId = id;
+              if (nextPoloId) m.poloId = nextPoloId;
             }
           });
         }
         if (appState.customUsers) {
           Object.values(appState.customUsers).forEach(u => {
-            if (u.school === oldName) {
+            if (u.escolaId === id || u.school === oldName) {
               u.school = name;
+              u.escolaId = id;
+              if (nextPoloId) u.poloId = nextPoloId;
             }
           });
         }
         if (typeof USERS_DB !== 'undefined') {
           Object.values(USERS_DB).forEach(u => {
-            if (u.school === oldName) {
+            if (u.escolaId === id || u.school === oldName) {
               u.school = name;
+              u.escolaId = id;
+              if (nextPoloId) u.poloId = nextPoloId;
             }
           });
         }
         if (appState.classes) {
           appState.classes.forEach(c => {
-            if (c.school === oldName) {
+            if (c.escolaId === id || c.school === oldName) {
               c.school = name;
+              c.escolaId = id;
+              if (nextPoloId) c.poloId = nextPoloId;
             }
           });
         }
         if (appState.notes) {
           appState.notes.forEach(n => {
-            if (n.schoolName === oldName) {
+            if (n.escolaId === id || n.schoolName === oldName) {
               n.schoolName = name;
+              n.escolaId = id;
+              if (nextPoloId) n.poloId = nextPoloId;
             }
           });
         }
         if (appState.schedules) {
           appState.schedules.forEach(s => {
-            if (s.schoolName === oldName) {
+            if (s.escolaId === id || s.schoolName === oldName) {
               s.schoolName = name;
+              s.escolaId = id;
+              if (nextPoloId) s.poloId = nextPoloId;
             }
           });
         }
         if (appState.observations) {
           appState.observations.forEach(o => {
-            if (o.schoolName === oldName) {
+            if (o.escolaId === id || o.schoolName === oldName) {
               o.schoolName = name;
+              o.escolaId = id;
+              if (nextPoloId) o.poloId = nextPoloId;
             }
           });
         }
       }
 
+      if (typeof ensureRelationalIdsIntegrity === 'function') {
+        ensureRelationalIdsIntegrity();
+      }
       saveState();
       closeEditUnitModal();
       renderUnitsScreen();
@@ -1958,6 +1984,13 @@
         }
       }
 
+      const resolvedClsEscolaId = typeof resolveUnitId === 'function' ? resolveUnitId(school) : null;
+      const resolvedClsUnit = typeof findUnitByIdOrName === 'function' ? findUnitByIdOrName(school) : null;
+      const resolvedClsPoloId = (resolvedClsUnit && resolvedClsUnit.poloId) || null;
+      const resolvedClsTeacherIds = (Array.isArray(finalTeachers) && typeof findMemberByIdOrEmailOrName === 'function')
+        ? finalTeachers.map(tn => findMemberByIdOrEmailOrName(tn, resolvedClsEscolaId || school)?.id).filter(Boolean)
+        : [];
+
       if (id) {
         // Modo Edição
         const idx = (appState.classes || []).findIndex(c => c.id === id);
@@ -1970,37 +2003,46 @@
           ...appState.classes[idx],
           name,
           school,
+          escolaId: resolvedClsEscolaId || appState.classes[idx].escolaId || null,
+          poloId: resolvedClsPoloId || appState.classes[idx].poloId || null,
           stage,
           multiStages: finalMultiStages,
           shift: finalShift,
           teachers: finalTeachers,
+          teacherIds: resolvedClsTeacherIds,
           teachersMorning: finalMorning,
           teachersAfternoon: finalAfternoon,
           totalStudents,
           inclusiveStudents
         };
 
-        // Propagação de integridade relacional SSOT se o nome da turma mudou
+        // Propagação de integridade relacional SSOT (por turmaId/classId e nome anterior) se o nome da turma mudou
         if (oldName && oldName !== name) {
           if (Array.isArray(appState.schedules)) {
             appState.schedules.forEach(s => {
-              if (s.className === oldName && s.schoolName === school) {
+              if (s.turmaId === id || s.classId === id || (s.className === oldName && s.schoolName === school)) {
                 s.className = name;
                 s.targetName = name;
+                s.turmaId = id;
+                s.classId = id;
               }
             });
           }
           if (Array.isArray(appState.notes)) {
             appState.notes.forEach(n => {
-              if (n.className === oldName && n.schoolName === school) {
+              if (n.turmaId === id || n.classId === id || (n.className === oldName && n.schoolName === school)) {
                 n.className = name;
+                n.turmaId = id;
+                n.classId = id;
               }
             });
           }
           if (Array.isArray(appState.observations)) {
             appState.observations.forEach(o => {
-              if (o.className === oldName && o.schoolName === school) {
+              if (o.turmaId === id || o.classId === id || (o.className === oldName && o.schoolName === school)) {
                 o.className = name;
+                o.turmaId = id;
+                o.classId = id;
               }
             });
           }
@@ -2008,16 +2050,19 @@
         showToast(`Turma "${name}" atualizada com sucesso!`);
       } else {
         // Modo Criação
-        const newId = 'cls-' + Date.now();
+        const newId = typeof generateCanonicalId === 'function' ? generateCanonicalId('cls') : ('cls-' + Date.now());
         const newClass = {
           id: newId,
           name,
           school,
+          escolaId: resolvedClsEscolaId,
+          poloId: resolvedClsPoloId,
           academicYear: appState.selectedAcademicYear || '2026',
           stage,
           multiStages: finalMultiStages,
           shift: finalShift,
           teachers: finalTeachers,
+          teacherIds: resolvedClsTeacherIds,
           teachersMorning: finalMorning,
           teachersAfternoon: finalAfternoon,
           totalStudents,
@@ -2028,6 +2073,9 @@
         showToast(`Turma "${name}" cadastrada com sucesso!`);
       }
 
+      if (typeof ensureRelationalIdsIntegrity === 'function') {
+        ensureRelationalIdsIntegrity();
+      }
       syncUnitCharacterizationFromClasses();
       saveState();
       closeClassEditorModal();
@@ -2249,6 +2297,8 @@
           roleKey: member.roleKey,
           roleTitle: member.roleTitle,
           school: member.school,
+          escolaId: member.escolaId || null,
+          poloId: member.poloId || null,
           supervisor: member.supervisor,
           email: member.email || `${dbKey}@teste.com`,
           password: '123456',
@@ -2259,6 +2309,8 @@
         USERS_DB[dbKey].roleKey = member.roleKey;
         USERS_DB[dbKey].roleTitle = member.roleTitle;
         USERS_DB[dbKey].school = member.school;
+        if (member.escolaId) USERS_DB[dbKey].escolaId = member.escolaId;
+        if (member.poloId) USERS_DB[dbKey].poloId = member.poloId;
         USERS_DB[dbKey].supervisor = member.supervisor;
         if (member.email) USERS_DB[dbKey].email = member.email;
       }
@@ -2362,13 +2414,16 @@
         supervisor = cp ? cp.name : 'Coordenação Pedagógica da Unidade';
       }
 
-      const newId = 'usr-' + Date.now();
+      const newId = typeof generateCanonicalId === 'function' ? generateCanonicalId('usr') : ('usr-' + Date.now());
+      const unitObjNewT = typeof findUnitByIdOrName === 'function' ? findUnitByIdOrName(school) : null;
       const newTeacher = {
         id: newId,
         name: name,
         roleKey: 'professora',
         roleTitle: 'Professora',
         school: school,
+        escolaId: unitObjNewT ? unitObjNewT.id : null,
+        poloId: (unitObjNewT && unitObjNewT.poloId) || null,
         supervisor: supervisor,
         email: '',
         password: '',
@@ -2380,6 +2435,9 @@
       appState.teamMembers.push(newTeacher);
 
       // Docentes não acessam o sistema: não sincronizar em USERS_DB nem em customUsers
+      if (typeof ensureRelationalIdsIntegrity === 'function') {
+        ensureRelationalIdsIntegrity();
+      }
       saveState();
       closeAddTeacherModal();
       renderTeamScreen();
@@ -2532,13 +2590,21 @@
       const schoolVal = isNucleoEI(roleKey) ? 'Sede / Gestão Geral' : ((roleKey === 'pendente') ? 'Aguardando Definição' : school);
       const supVal = (roleKey === 'pendente') ? 'Aguardando Definição' : (supervisor || 'Helena Martins');
 
-      const newId = 'usr-' + Date.now();
+      const newId = typeof generateCanonicalId === 'function' ? generateCanonicalId('usr') : ('usr-' + Date.now());
+      const resolvedUsrUnit = (roleKey === 'coordenador' || roleKey === 'professora' || roleKey === 'gestor') && typeof findUnitByIdOrName === 'function'
+        ? findUnitByIdOrName(schoolVal)
+        : null;
+      const resolvedUsrPoloId = (roleKey === 'formador' && typeof resolvePoloId === 'function')
+        ? resolvePoloId(schoolVal)
+        : ((resolvedUsrUnit && resolvedUsrUnit.poloId) || null);
       const newUser = {
         id: newId,
         name,
         roleKey,
         roleTitle,
         school: schoolVal,
+        escolaId: resolvedUsrUnit ? resolvedUsrUnit.id : null,
+        poloId: resolvedUsrPoloId,
         supervisor: supVal,
         email,
         password,
@@ -2554,6 +2620,9 @@
       appState.customUsers[newId] = newUser;
       USERS_DB[newId] = newUser;
 
+      if (typeof ensureRelationalIdsIntegrity === 'function') {
+        ensureRelationalIdsIntegrity();
+      }
       saveState();
       closeAddUserModal();
       renderTeamScreen();
@@ -2843,13 +2912,21 @@
         emailVal = oldMember.email;
       }
 
-      // 2. Atualiza os dados do próprio profissional
+      // 2. Atualiza os dados do próprio profissional preservando ou atualizando chaves relacionais imutáveis
+      const nextUnitObj = (roleKey === 'coordenador' || roleKey === 'professora' || roleKey === 'gestor') && typeof findUnitByIdOrName === 'function'
+        ? findUnitByIdOrName(schoolVal)
+        : null;
+      const nextPoloIdMember = (roleKey === 'formador' && typeof resolvePoloId === 'function')
+        ? resolvePoloId(schoolVal)
+        : ((nextUnitObj && nextUnitObj.poloId) || oldMember.poloId || null);
       appState.teamMembers[memberIndex] = {
         ...appState.teamMembers[memberIndex],
         name,
         roleKey,
         roleTitle,
         school: schoolVal,
+        escolaId: nextUnitObj ? nextUnitObj.id : ((roleKey === 'formador' || isNucleoEI(roleKey)) ? null : oldMember.escolaId || null),
+        poloId: nextPoloIdMember,
         supervisor: supVal,
         email: emailVal
       };
@@ -2968,6 +3045,9 @@
       }
 
       // 5. Se o usuário editado for o usuário logado ativo, atualiza UI da sessão imediatamente
+      if (typeof ensureRelationalIdsIntegrity === 'function') {
+        ensureRelationalIdsIntegrity();
+      }
       if (appState.currentUserKey === dbKey || appState.currentUserKey === id) {
         applyUserRoleUI();
       }

@@ -21,8 +21,8 @@
       const member = (appState.teamMembers || []).find(m => 
         m.id === appState.currentUserKey ||
         (authRecord.id && m.id === authRecord.id) ||
-        (m.name && authRecord.name && m.name.toLowerCase() === authRecord.name.toLowerCase()) ||
-        (m.email && authRecord.email && m.email.toLowerCase() === authRecord.email.toLowerCase())
+        (m.email && authRecord.email && m.email.toLowerCase() === authRecord.email.toLowerCase()) ||
+        (m.name && authRecord.name && m.name.toLowerCase() === authRecord.name.toLowerCase())
       );
 
       if (member) {
@@ -31,8 +31,22 @@
         authRecord.roleTitle = member.roleTitle;
         authRecord.school = member.school;
         authRecord.supervisor = member.supervisor;
+        if (member.escolaId) authRecord.escolaId = member.escolaId;
+        if (member.poloId) authRecord.poloId = member.poloId;
         if (member.classAssigned) authRecord.classAssigned = member.classAssigned;
         if (member.email) authRecord.email = member.email;
+      }
+
+      // Pilar 24: Resolução canônica de escola / polo por ID imutável
+      if ((authRecord.roleKey === 'coordenador' || authRecord.roleKey === 'professora' || authRecord.roleKey === 'gestor') && authRecord.escolaId && typeof findUnitByIdOrName === 'function') {
+        const unitObj = findUnitByIdOrName(authRecord.escolaId);
+        if (unitObj) {
+          authRecord.school = unitObj.name;
+          if (unitObj.poloId) authRecord.poloId = unitObj.poloId;
+        }
+      } else if (authRecord.roleKey === 'formador' && authRecord.poloId && typeof findPoloByIdOrName === 'function') {
+        const poloObj = findPoloByIdOrName(authRecord.poloId);
+        if (poloObj) authRecord.school = poloObj.name;
       }
 
       return authRecord;
@@ -52,55 +66,75 @@
       } else if (user.roleKey === 'formador') {
         const pedagTabClassesEl = document.getElementById('pedagTabClasses');
         if (pedagTabClassesEl) pedagTabClassesEl.style.display = 'inline-flex';
-        // Unidades vinculadas ao Polo Regional da Formadora ou às Coordenadoras sob sua supervisão
+        // Unidades vinculadas ao Polo Regional da Formadora (priorizando poloId imutável + fallback nome)
         const userPolo = (user.school || '').trim().toLowerCase();
-        const poloUnits = (appState.units || []).filter(u => {
+        const poloUnitObjs = (appState.units || []).filter(u => {
+          if (user.poloId && u.poloId && u.poloId === user.poloId) return true;
           if (!u.polo) return false;
           const up = u.polo.trim().toLowerCase();
           return up === userPolo || up.includes(userPolo) || userPolo.includes(up);
-        }).map(u => u.name);
+        });
+        const poloUnits = poloUnitObjs.map(u => u.name);
+        const poloUnitIds = poloUnitObjs.map(u => u.id).filter(Boolean);
         const supervisedCoords = (appState.teamMembers || []).filter(m => 
-          m.roleKey === 'coordenador' && (m.supervisor === user.name || (m.school && poloUnits.includes(m.school)))
+          m.roleKey === 'coordenador' && (
+            m.supervisor === user.name ||
+            (user.id && m.supervisorId === user.id) ||
+            (m.escolaId && poloUnitIds.includes(m.escolaId)) ||
+            (m.school && poloUnits.includes(m.school))
+          )
         );
         const formadorUnits = Array.from(new Set([...poloUnits, ...supervisedCoords.map(c => c.school)])).filter(Boolean);
+        const formadorUnitIds = Array.from(new Set([...poloUnitIds, ...supervisedCoords.map(c => c.escolaId)])).filter(Boolean);
         const effectiveUnits = formadorUnits.length > 0 ? formadorUnits : (appState.units || []).map(u => u.name);
+        const effectiveUnitIds = formadorUnitIds.length > 0 ? formadorUnitIds : (appState.units || []).map(u => u.id).filter(Boolean);
+
+        const matchesUnit = (m) => (m.escolaId && effectiveUnitIds.includes(m.escolaId)) || effectiveUnits.includes(m.school);
 
         if (type === 'coordenador') {
-          // Coordenadoras das unidades do polo ou supervisionadas pela Formadora
           return appState.teamMembers.filter(m => 
             m.roleKey === 'coordenador' && 
-            (effectiveUnits.includes(m.school) || m.supervisor === user.name) &&
-            m.name !== user.name
+            (matchesUnit(m) || m.supervisor === user.name || (user.id && m.supervisorId === user.id)) &&
+            m.name !== user.name && m.id !== user.id
           );
         } else {
-          // Professoras das unidades do polo da Formadora
           return appState.teamMembers.filter(m => 
             m.roleKey === 'professora' && 
-            effectiveUnits.includes(m.school) &&
-            m.name !== user.name
+            matchesUnit(m) &&
+            m.name !== user.name && m.id !== user.id
           );
         }
       } else if (user.roleKey === 'coordenador') {
         if (type === 'coordenador') {
           return []; // Coordenadora pedagógica não avalia outras coordenadoras
         }
-        // ISOLAMENTO ESTRITO: Apenas professoras da unidade escolar ATUAL da Coordenadora
+        // ISOLAMENTO ESTRITO: Apenas professoras da unidade escolar ATUAL da Coordenadora (escolaId + fallback nome)
         return appState.teamMembers.filter(m => 
           m.roleKey === 'professora' && 
-          m.school === user.school &&
-          m.name !== user.name
+          ((user.escolaId && m.escolaId && m.escolaId === user.escolaId) || m.school === user.school) &&
+          m.name !== user.name && m.id !== user.id
         );
       } else if (user.roleKey === 'professora') {
-        return appState.teamMembers.filter(m => m.name === user.name);
+        return appState.teamMembers.filter(m => (user.id && m.id === user.id) || m.name === user.name);
       }
       return [];
     }
 
-    // STRICT DRAFT VISIBILITY E VÍNCULO DETERMINÍSTICO DE AVALIANDOS ATIVOS (COM ESCOPO DE ANO LETIVO):
+    // STRICT DRAFT VISIBILITY E VÍNCULO DETERMINÍSTICO DE AVALIANDOS ATIVOS (COM ESCOPO DE ANO LETIVO E IDS IMUTÁVEIS):
     function getScopedObservations(targetYear = null) {
       const user = getCurrentUser();
       if (!appState.observations) return [];
       const activeYear = targetYear || (appState && appState.selectedAcademicYear) || '2026';
+
+      const matchesUnitScope = (obs, targetEscolaId, targetSchoolName) => {
+        if (targetEscolaId && obs.escolaId) return obs.escolaId === targetEscolaId;
+        return obs.schoolName === targetSchoolName;
+      };
+
+      const isCreatorDraft = (obs) => {
+        if (user.id && obs.avaliadorId) return obs.avaliadorId === user.id;
+        return obs.evaluatedBy === user.name;
+      };
 
       return appState.observations.filter(obs => {
         // Filtro estrito de Ano Letivo
@@ -109,58 +143,74 @@
         // Se a observação for da TURMA (Pilar 1), valida se a escola e turma pertencem ao escopo
         if (obs.evaluatedType === 'turma') {
           if (obs.status === 'draft') {
-            return obs.evaluatedBy === user.name;
+            return isCreatorDraft(obs);
           }
           if (isNucleoEI(user)) {
             return true;
           } else if (user.roleKey === 'formador') {
             const userPolo = (user.school || '').trim().toLowerCase();
-            const poloUnits = (appState.units || []).filter(u => u.polo && u.polo.trim().toLowerCase() === userPolo).map(u => u.name);
-            return poloUnits.includes(obs.schoolName);
+            const poloUnits = (appState.units || []).filter(u =>
+              (user.poloId && u.poloId && u.poloId === user.poloId) ||
+              (u.polo && u.polo.trim().toLowerCase() === userPolo)
+            );
+            const poloUnitIds = poloUnits.map(u => u.id).filter(Boolean);
+            const poloUnitNames = poloUnits.map(u => u.name);
+            return (obs.escolaId && poloUnitIds.includes(obs.escolaId)) || poloUnitNames.includes(obs.schoolName);
           } else if (user.roleKey === 'coordenador') {
-            return obs.schoolName === user.school;
+            return matchesUnitScope(obs, user.escolaId, user.school);
           } else if (user.roleKey === 'professora') {
             return (obs.status === 'finalized' || obs.status === 'concluida') &&
-                   obs.schoolName === user.school &&
-                   ((obs.teachers && obs.teachers.includes(user.name)) || obs.className === user.classAssigned);
+                   matchesUnitScope(obs, user.escolaId, user.school) &&
+                   ((Array.isArray(obs.docenteIds) && user.id && obs.docenteIds.includes(user.id)) ||
+                    (obs.teachers && obs.teachers.includes(user.name)) ||
+                    obs.className === user.classAssigned);
           }
           return false;
         }
 
-        // Para observações nominais legadas ou de coordenação pedagógica:
-        const targetMemberExists = (appState.teamMembers || []).some(m => m.name === obs.teacherName);
-        if (!targetMemberExists) return false;
-
         if (obs.status === 'draft') {
-          return obs.evaluatedBy === user.name;
+          return isCreatorDraft(obs);
         }
+
+        // Pilar 24: Mesmo após troca de ocupante de cargo/e-mail, séries vinculadas a escolaId permanecem acessíveis
+        const hasSchoolAnchor = Boolean(obs.escolaId && typeof findUnitByIdOrName === 'function' && findUnitByIdOrName(obs.escolaId));
+        const targetMemberExists = hasSchoolAnchor || (appState.teamMembers || []).some(m => m.name === obs.teacherName || (obs.avaliadoId && m.id === obs.avaliadoId));
+        if (!targetMemberExists) return false;
 
         if (isNucleoEI(user)) {
           return true;
         } else if (user.roleKey === 'formador') {
           const userPolo = (user.school || '').trim().toLowerCase();
-          const poloUnits = (appState.units || []).filter(u => {
+          const poloUnitObjs = (appState.units || []).filter(u => {
+            if (user.poloId && u.poloId && u.poloId === user.poloId) return true;
             if (!u.polo) return false;
             const up = u.polo.trim().toLowerCase();
             return up === userPolo || up.includes(userPolo) || userPolo.includes(up);
-          }).map(u => u.name);
+          });
+          const poloUnits = poloUnitObjs.map(u => u.name);
+          const poloUnitIds = poloUnitObjs.map(u => u.id).filter(Boolean);
           const supervisedCoords = (appState.teamMembers || []).filter(m => 
-            m.roleKey === 'coordenador' && (m.supervisor === user.name || (m.school && poloUnits.includes(m.school)))
+            m.roleKey === 'coordenador' && (m.supervisor === user.name || (user.id && m.supervisorId === user.id) || (m.escolaId && poloUnitIds.includes(m.escolaId)) || (m.school && poloUnits.includes(m.school)))
           );
           const formadorUnits = Array.from(new Set([...poloUnits, ...supervisedCoords.map(c => c.school)])).filter(Boolean);
+          const formadorUnitIds = Array.from(new Set([...poloUnitIds, ...supervisedCoords.map(c => c.escolaId)])).filter(Boolean);
           const effectiveUnits = formadorUnits.length > 0 ? formadorUnits : (appState.units || []).map(u => u.name);
+          const effectiveUnitIds = formadorUnitIds.length > 0 ? formadorUnitIds : (appState.units || []).map(u => u.id).filter(Boolean);
 
           const validTeachers = getScopedAvaliandos('professora').map(m => m.name);
           const validCoords = getScopedAvaliandos('coordenador').map(m => m.name);
-          
+          const inUnit = (obs.escolaId && effectiveUnitIds.includes(obs.escolaId)) || effectiveUnits.includes(obs.schoolName);
+
           if (obs.evaluatedType === 'coordenador') {
-            return validCoords.includes(obs.teacherName) && effectiveUnits.includes(obs.schoolName);
+            return inUnit && (hasSchoolAnchor || validCoords.includes(obs.teacherName));
           } else {
-            return validTeachers.includes(obs.teacherName) && effectiveUnits.includes(obs.schoolName);
+            return inUnit && (hasSchoolAnchor || validTeachers.includes(obs.teacherName));
           }
         } else if (user.roleKey === 'coordenador') {
+          if (obs.evaluatedType === 'coordenador') return false;
           const validTeachers = getScopedAvaliandos('professora').map(m => m.name);
-          return validTeachers.includes(obs.teacherName) && obs.schoolName === user.school;
+          return matchesUnitScope(obs, user.escolaId, user.school) &&
+                 (hasSchoolAnchor || validTeachers.includes(obs.teacherName));
         }
         return false;
       });
@@ -173,20 +223,25 @@
         return appState.notes;
       } else if (user.roleKey === 'formador') {
         const userPolo = (user.school || '').trim().toLowerCase();
-        const poloUnits = (appState.units || []).filter(u => {
+        const poloUnitObjs = (appState.units || []).filter(u => {
+          if (user.poloId && u.poloId && u.poloId === user.poloId) return true;
           if (!u.polo) return false;
           const up = u.polo.trim().toLowerCase();
           return up === userPolo || up.includes(userPolo) || userPolo.includes(up);
-        }).map(u => u.name);
+        });
+        const poloUnits = poloUnitObjs.map(u => u.name);
+        const poloUnitIds = poloUnitObjs.map(u => u.id).filter(Boolean);
         const supervisedCoords = (appState.teamMembers || []).filter(m => 
-          m.roleKey === 'coordenador' && (m.supervisor === user.name || (m.school && poloUnits.includes(m.school)))
+          m.roleKey === 'coordenador' && (m.supervisor === user.name || (user.id && m.supervisorId === user.id) || (m.escolaId && poloUnitIds.includes(m.escolaId)) || (m.school && poloUnits.includes(m.school)))
         );
         const formadorUnits = Array.from(new Set([...poloUnits, ...supervisedCoords.map(c => c.school)])).filter(Boolean);
+        const formadorUnitIds = Array.from(new Set([...poloUnitIds, ...supervisedCoords.map(c => c.escolaId)])).filter(Boolean);
         const effectiveUnits = formadorUnits.length > 0 ? formadorUnits : (appState.units || []).map(u => u.name);
-        return appState.notes.filter(n => effectiveUnits.includes(n.schoolName));
+        const effectiveUnitIds = formadorUnitIds.length > 0 ? formadorUnitIds : (appState.units || []).map(u => u.id).filter(Boolean);
+        return appState.notes.filter(n => (n.escolaId && effectiveUnitIds.includes(n.escolaId)) || effectiveUnits.includes(n.schoolName));
       } else {
         // Coordinator manages notes for teachers in their school
-        return appState.notes.filter(n => n.schoolName === user.school);
+        return appState.notes.filter(n => (user.escolaId && n.escolaId) ? n.escolaId === user.escolaId : n.schoolName === user.school);
       }
     }
 
@@ -196,25 +251,31 @@
         return appState.schedules;
       } else if (user.roleKey === 'formador') {
         // Extrai todas as escolas que pertencem ao polo da formadora
-        const supervisedSchools = appState.units
-          .filter(u => u.polo === user.school)
-          .map(u => u.name);
+        const poloUnitObjs = (appState.units || []).filter(u =>
+          (user.poloId && u.poloId && u.poloId === user.poloId) || u.polo === user.school
+        );
+        const supervisedSchools = poloUnitObjs.map(u => u.name);
         supervisedSchools.push(user.school);
+        const supervisedSchoolIds = poloUnitObjs.map(u => u.id).filter(Boolean);
 
         return appState.schedules.filter(s => {
-          if (!supervisedSchools.includes(s.schoolName)) return false;
+          const inScope = (s.escolaId && supervisedSchoolIds.includes(s.escolaId)) || supervisedSchools.includes(s.schoolName);
+          if (!inScope) return false;
           // O Formador acompanha e agenda EXCLUSIVAMENTE Coordenadoras Pedagógicas (nunca Professoras)
           const target = (appState.teamMembers || []).find(m => 
+            (s.targetMemberId && m.id === s.targetMemberId) ||
             m.name === s.targetName || 
             resolveCanonicalUserName(m.name) === resolveCanonicalUserName(s.targetName)
           );
-          return target ? target.roleKey === 'coordenador' : (s.className && s.className.toLowerCase().includes('coord'));
+          return target ? target.roleKey === 'coordenador' : (s.targetType === 'coordenador' || (s.className && s.className.toLowerCase().includes('coord')));
         });
       } else if (user.roleKey === 'coordenador') {
         // A Coordenadora acompanha e agenda EXCLUSIVAMENTE Professoras da sua unidade
         return appState.schedules.filter(s => {
-          if (s.schoolName !== user.school) return false;
+          const inSchool = (user.escolaId && s.escolaId) ? s.escolaId === user.escolaId : s.schoolName === user.school;
+          if (!inSchool) return false;
           const target = (appState.teamMembers || []).find(m => 
+            (s.targetMemberId && m.id === s.targetMemberId) ||
             m.name === s.targetName || 
             resolveCanonicalUserName(m.name) === resolveCanonicalUserName(s.targetName)
           );

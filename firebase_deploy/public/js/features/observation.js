@@ -170,13 +170,32 @@
         teacherName = teachersList.join(', ');
       }
 
+      const obsIdCanonical = typeof generateCanonicalId === 'function' ? generateCanonicalId('obs') : ('obs-' + Date.now());
+      const resolvedEscolaId = typeof resolveUnitId === 'function' ? resolveUnitId(schoolName) : null;
+      const resolvedUnitObj = typeof findUnitByIdOrName === 'function' ? findUnitByIdOrName(schoolName) : null;
+      const resolvedPoloId = (resolvedUnitObj && resolvedUnitObj.poloId) || (typeof resolvePoloId === 'function' ? resolvePoloId(resolvedUnitObj?.polo || schoolName) : null);
+      const resolvedTurmaId = targetClassObj?.id || (typeof resolveClassId === 'function' ? resolveClassId(className, resolvedEscolaId || schoolName) : null);
+      const resolvedDocenteIds = (user.roleKey === 'coordenador' && Array.isArray(teachersList) && typeof findMemberByIdOrEmailOrName === 'function')
+        ? teachersList.map(tName => findMemberByIdOrEmailOrName(tName, resolvedEscolaId || schoolName)?.id).filter(Boolean)
+        : [];
+      const resolvedAvaliadoId = (user.roleKey !== 'coordenador' && typeof findMemberByIdOrEmailOrName === 'function')
+        ? (findMemberByIdOrEmailOrName(teacherName, resolvedEscolaId || schoolName)?.id || null)
+        : null;
+
       const newObs = {
-        id: 'obs-' + Date.now(),
+        id: obsIdCanonical,
+        observacaoId: obsIdCanonical,
         scheduleId: appState.currentSetupScheduleId || null,
         academicYear: appState.selectedAcademicYear || getLatestAcademicYear(), // <-- SSOT VINCULADA
         evaluatedType: user.roleKey === 'coordenador' ? 'turma' : 'coordenador',
         unitOfAnalysis: user.roleKey === 'coordenador' ? 'turma' : 'coordenador',
-        classId: targetClassObj?.id || null,
+        escolaId: resolvedEscolaId,
+        poloId: resolvedPoloId,
+        turmaId: resolvedTurmaId,
+        classId: resolvedTurmaId || targetClassObj?.id || null,
+        docenteIds: resolvedDocenteIds,
+        avaliadoId: resolvedAvaliadoId,
+        avaliadorId: user.id || null,
         className: className,
         classShift: targetClassObj?.shift || (isIntegral ? 'Integral' : 'Parcial Matutino'),
         classStage: targetClassObj?.stage ? normalizeStageName(targetClassObj.stage) : null,

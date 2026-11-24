@@ -1165,11 +1165,18 @@
           const schedIndex = appState.schedules.findIndex(s => s.id === editingScheduleId);
           if (schedIndex !== -1) {
             const schedToUpdate = appState.schedules[schedIndex];
+            const schedUnit = typeof findUnitByIdOrName === 'function' ? findUnitByIdOrName(schoolName) : null;
+            const schedTurmaId = classId || (typeof resolveClassId === 'function' ? resolveClassId(className, schedUnit?.id || schoolName) : null);
+            const schedTargetM = typeof findMemberByIdOrEmailOrName === 'function' ? findMemberByIdOrEmailOrName(targetName, schedUnit?.id || schoolName) : null;
             schedToUpdate.schoolName = schoolName;
+            schedToUpdate.escolaId = schedUnit ? schedUnit.id : (schedToUpdate.escolaId || null);
+            schedToUpdate.poloId = (schedUnit && schedUnit.poloId) || (schedToUpdate.poloId || null);
             schedToUpdate.targetType = targetType;
             schedToUpdate.targetName = targetName;
+            schedToUpdate.targetMemberId = schedTargetM ? schedTargetM.id : (schedToUpdate.targetMemberId || null);
             schedToUpdate.className = className;
-            schedToUpdate.classId = classId;
+            schedToUpdate.classId = schedTurmaId;
+            schedToUpdate.turmaId = schedTurmaId;
             schedToUpdate.teachers = teachersList;
             schedToUpdate.bimester = bimester;
             schedToUpdate.plannedDate = plannedDate;
@@ -1194,13 +1201,20 @@
           showToast('Observação atualizada com sucesso!');
           editingScheduleId = null;
         } else {
+          const schedUnitNew = typeof findUnitByIdOrName === 'function' ? findUnitByIdOrName(schoolName) : null;
+          const schedTurmaIdNew = classId || (typeof resolveClassId === 'function' ? resolveClassId(className, schedUnitNew?.id || schoolName) : null);
+          const schedTargetNew = typeof findMemberByIdOrEmailOrName === 'function' ? findMemberByIdOrEmailOrName(targetName, schedUnitNew?.id || schoolName) : null;
           const newSched = {
-            id: 'sch-' + Date.now(),
+            id: typeof generateCanonicalId === 'function' ? generateCanonicalId('sch') : ('sch-' + Date.now()),
             schoolName: schoolName,
+            escolaId: schedUnitNew ? schedUnitNew.id : null,
+            poloId: (schedUnitNew && schedUnitNew.poloId) || null,
             targetType: targetType,
             targetName: targetName,
+            targetMemberId: schedTargetNew ? schedTargetNew.id : null,
             className: className,
-            classId: classId,
+            classId: schedTurmaIdNew,
+            turmaId: schedTurmaIdNew,
             teachers: teachersList,
             bimester: bimester,
             plannedDate: plannedDate,
@@ -1212,6 +1226,9 @@
           showToast('Observação planejada adicionada ao cronograma!');
         }
 
+        if (typeof ensureRelationalIdsIntegrity === 'function') {
+          ensureRelationalIdsIntegrity();
+        }
         saveState();
         closeAddScheduleModal();
         renderScheduleScreen();

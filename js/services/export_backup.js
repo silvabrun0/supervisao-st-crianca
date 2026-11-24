@@ -1296,9 +1296,10 @@
         let ueObj = appState.units.find(u => u.name.toLowerCase() === ueName.toLowerCase());
         if (!ueObj) {
           ueObj = {
-            id: 'ue-auto-' + Date.now() + '-' + i,
+            id: typeof generateCanonicalId === 'function' ? generateCanonicalId('ue') : ('ue-auto-' + Date.now() + '-' + i),
             name: ueName,
             polo: poloName,
+            poloId: poloObj ? poloObj.id : null,
             address: address || 'Endereço não informado',
             totalStudents: 0,
             inclusiveStudents: 0,
@@ -1307,7 +1308,10 @@
           appState.units.push(ueObj);
           unitsCount++;
         } else {
-          if (poloName) ueObj.polo = poloName;
+          if (poloName) {
+            ueObj.polo = poloName;
+            if (poloObj && poloObj.id) ueObj.poloId = poloObj.id;
+          }
           if (address) ueObj.address = address;
         }
         seenUnits.add(ueName);
@@ -1478,6 +1482,10 @@
           }
           seenClasses.add(`${ueName}|${className}`);
         }
+      }
+
+      if (typeof ensureRelationalIdsIntegrity === 'function') {
+        ensureRelationalIdsIntegrity();
       }
 
       return {

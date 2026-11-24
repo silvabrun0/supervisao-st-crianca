@@ -1018,6 +1018,45 @@
                 appState.classes = (appState.classes || []).filter(c => c.school !== 'EMEI Teste Carga SSOT');
                 appState.teamMembers = (appState.teamMembers || []).filter(m => m.school !== 'EMEI Teste Carga SSOT');
                 appState.polos = (appState.polos || []).filter(p => p.name !== 'Polo Regional 3 (Oeste)');
+
+                // PILAR 24: Blindagem de Integridade Relacional por IDs Imutáveis (Anti-Orfandade)
+                if (typeof ensureRelationalIdsIntegrity === 'function') {
+                  ensureRelationalIdsIntegrity();
+                }
+                const unitCheckP24 = (appState.units || []).find(u => u.id === 'ue-1');
+                if (!unitCheckP24 || !unitCheckP24.poloId) {
+                  throw new Error('Pilar 24: Unidade Escolar sem poloId imutável');
+                }
+                const obsWithIdP24 = (appState.observations || []).find(o => o.id === 'obs-001');
+                if (!obsWithIdP24 || !obsWithIdP24.observacaoId || obsWithIdP24.escolaId !== 'ue-1') {
+                  throw new Error('Pilar 24: Observação obs-001 sem vínculo por observacaoId/escolaId');
+                }
+                const snapMarianaP24 = JSON.parse(JSON.stringify(appState.teamMembers.find(m => m.id === 'usr-5') || {}));
+                const snapAuthP24 = JSON.parse(JSON.stringify(USERS_DB['mariana'] || {}));
+                try {
+                  appState.currentUserKey = 'mariana';
+                  const obsBeforeSwapP24 = getScopedObservations().map(o => o.id);
+                  if (typeof replaceRoleHolderKeepingHistory === 'function') {
+                    replaceRoleHolderKeepingHistory('usr-5', {
+                      name: 'Nova Coordenadora Transitória P24',
+                      email: 'nova.coord.p24@patos.pb.gov.br'
+                    });
+                  }
+                  const userAfterSwapP24 = getCurrentUser();
+                  const obsAfterSwapP24 = getScopedObservations().map(o => o.id);
+                  if (userAfterSwapP24.escolaId !== 'ue-1' || obsAfterSwapP24.length !== obsBeforeSwapP24.length) {
+                    throw new Error(`Pilar 24: Troca de e-mail/titular comprometeu série histórica (${obsBeforeSwapP24.length} vs ${obsAfterSwapP24.length})`);
+                  }
+                  logger.log('Pilar 24: Blindagem por IDs imutáveis (escolaId/poloId/turmaId/observacaoId) e anti-orfandade validada', true);
+                } finally {
+                  const idxM5 = (appState.teamMembers || []).findIndex(m => m.id === 'usr-5');
+                  if (idxM5 !== -1 && snapMarianaP24.id) appState.teamMembers[idxM5] = snapMarianaP24;
+                  if (snapAuthP24.id) {
+                    USERS_DB['mariana'] = snapAuthP24;
+                    if (appState.customUsers) appState.customUsers['mariana'] = { ...snapAuthP24 };
+                  }
+                  if (typeof ensureRelationalIdsIntegrity === 'function') ensureRelationalIdsIntegrity();
+                }
               } finally {
                 if (previousUserKey) selectUserAccount(previousUserKey);
               }
@@ -4235,13 +4274,13 @@
               logger.log('Erradicação completa de emojis na aba inicial (Rascunhos e Agendamentos) e conformidade Hallmark (Versão 1.75)', true);
 
               // Validação do rótulo atualizado do botão de changelog e card da versão atual
-              if (!/Versão 1\.(62|68|69|70|72|73|74|75|76|77|78|79)/.test(btnChangelog.textContent)) {
+              if (!/Versão 1\.(62|68|69|70|72|73|74|75|76|77|78|79|80)/.test(btnChangelog.textContent)) {
                 throw new Error(`Botão de versão desatualizado: "${btnChangelog.textContent.trim()}"`);
               }
-              if (!modalChg.innerHTML.includes('Versão 1.79')) {
-                throw new Error('#modalChangelog não contém o card descritivo da Versão 1.79');
+              if (!modalChg.innerHTML.includes('Versão 1.80')) {
+                throw new Error('#modalChangelog não contém o card descritivo da Versão 1.80');
               }
-              logger.log('Asserção de Integridade do Cabeçalho e Registro da Versão 1.79 (v8.2.45)', true);
+              logger.log('Asserção de Integridade do Cabeçalho e Registro da Versão 1.80 (v8.2.46)', true);
             } catch (e) {
               logger.log('Erro de execução no módulo navegacao_layout', false, e.message);
             }
