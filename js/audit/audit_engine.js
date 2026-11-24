@@ -499,6 +499,25 @@
                 }
                 logger.log('Subsistema de Homologação e Sandbox com contas @patos.pb (Pilar 25)', true);
 
+                // PILAR 21: Perfis Gestor Escolar e Setor de Suprimentos (SEMED)
+                const gestorKeyP21 = findUserDbKey('gestor.teste@patos.pb');
+                const supKeyP21 = findUserDbKey('suprimentos.teste@patos.pb');
+                if (!gestorKeyP21 || USERS_DB[gestorKeyP21].roleKey !== 'gestor' || !supKeyP21 || USERS_DB[supKeyP21].roleKey !== 'suprimentos') {
+                  throw new Error('Pilar 21: Contas gestor.teste@patos.pb e suprimentos.teste@patos.pb ausentes ou mal configuradas');
+                }
+                selectUserAccount('gestor_teste');
+                const tabInsumosGestor = document.getElementById('deskTabInsumos');
+                const tabHistGestor = document.getElementById('deskTabHist');
+                if (!tabInsumosGestor || tabInsumosGestor.style.display === 'none' || (tabHistGestor && tabHistGestor.style.display !== 'none')) {
+                  throw new Error('Pilar 21: Isolamento RBAC de abas do Gestor Escolar falhou');
+                }
+                selectUserAccount('mariana');
+                const tabInsumosMariana = document.getElementById('deskTabInsumos');
+                if (tabInsumosMariana && tabInsumosMariana.style.display !== 'none') {
+                  throw new Error('Pilar 21: Aba #deskTabInsumos deve ficar oculta para Coordenadora Pedagógica');
+                }
+                logger.log('Pilar 21: RBAC dos perfis Gestor Escolar e Setor de Suprimentos validado sem impacto pedagógico', true);
+
                 appState.currentUserKey = origCurrentUser;
                 applyUserRoleUI();
               })();
@@ -1056,6 +1075,40 @@
                     if (appState.customUsers) appState.customUsers['mariana'] = { ...snapAuthP24 };
                   }
                   if (typeof ensureRelationalIdsIntegrity === 'function') ensureRelationalIdsIntegrity();
+                }
+
+                // PILAR 21: Fluxo Completo Módulo do Gestor Escolar -> PDDE / SEMED -> Suprimentos -> Mapa de Calor Núcleo EI
+                const snapChecklistsP21 = JSON.parse(JSON.stringify(appState.infraChecklists || {}));
+                const snapDemandsP21 = JSON.parse(JSON.stringify(appState.semedDemands || []));
+                try {
+                  selectUserAccount('gestor_teste');
+                  setInfraItemStatus('ue-1', 'inf-areia-parque', 'pendente', false);
+                  routeInfraItemToPDDE('ue-1', 'inf-areia-parque', 'concluido', 'Areia tratada concluída P21 audit', false);
+                  if (appState.infraChecklists['ue-1']['inf-areia-parque'].status !== 'conforme') {
+                    throw new Error('Pilar 21: Conclusão via PDDE não retornou o item para conforme');
+                  }
+                  setInfraItemStatus('ue-1', 'inf-ventilacao-luz', 'pendente', false);
+                  const createdDemP21 = submitInfraDemandToSEMED('ue-1', 'inf-ventilacao-luz', '12 luminárias LED', 'alta', 'Demanda auditoria P21', false);
+                  if (!createdDemP21 || createdDemP21.status !== 'recebido') {
+                    throw new Error('Pilar 21: Submissão à SEMED não iniciou demanda em status recebido');
+                  }
+                  selectUserAccount('rafael_suprimentos');
+                  advanceSemedDemandStatus(createdDemP21.id, 'em_cotacao', 'Cotação P21', false);
+                  advanceSemedDemandStatus(createdDemP21.id, 'em_distribuicao', 'Distribuição P21', false);
+                  advanceSemedDemandStatus(createdDemP21.id, 'entregue', 'Entregue P21', false);
+                  if (appState.infraChecklists['ue-1']['inf-ventilacao-luz'].status !== 'conforme') {
+                    throw new Error('Pilar 21: Entrega concluída pela SEMED não deu baixa automática no checklist da escola');
+                  }
+                  selectUserAccount('helena');
+                  const compUe1 = calculateUnitInfraCompliance('ue-1');
+                  if (!compUe1 || typeof compUe1.compliancePct !== 'number') {
+                    throw new Error('Pilar 21: Mapa de Calor de conformidade estrutural falhou');
+                  }
+                  logger.log('Pilar 21: Esteira Gestor Escolar (PDDE/SEMED) -> Suprimentos (4 estados) -> Mapa de Calor validada E2E', true, `UE-1: ${compUe1.compliancePct}%`);
+                } finally {
+                  appState.infraChecklists = snapChecklistsP21;
+                  appState.semedDemands = snapDemandsP21;
+                  if (typeof ensureInsumosState === 'function') ensureInsumosState();
                 }
               } finally {
                 if (previousUserKey) selectUserAccount(previousUserKey);
@@ -4274,13 +4327,13 @@
               logger.log('Erradicação completa de emojis na aba inicial (Rascunhos e Agendamentos) e conformidade Hallmark (Versão 1.75)', true);
 
               // Validação do rótulo atualizado do botão de changelog e card da versão atual
-              if (!/Versão 1\.(62|68|69|70|72|73|74|75|76|77|78|79|80)/.test(btnChangelog.textContent)) {
+              if (!/Versão 1\.(62|68|69|70|72|73|74|75|76|77|78|79|80|81)/.test(btnChangelog.textContent)) {
                 throw new Error(`Botão de versão desatualizado: "${btnChangelog.textContent.trim()}"`);
               }
-              if (!modalChg.innerHTML.includes('Versão 1.80')) {
-                throw new Error('#modalChangelog não contém o card descritivo da Versão 1.80');
+              if (!modalChg.innerHTML.includes('Versão 1.81')) {
+                throw new Error('#modalChangelog não contém o card descritivo da Versão 1.81');
               }
-              logger.log('Asserção de Integridade do Cabeçalho e Registro da Versão 1.80 (v8.2.46)', true);
+              logger.log('Asserção de Integridade do Cabeçalho e Registro da Versão 1.81 (v8.2.47)', true);
             } catch (e) {
               logger.log('Erro de execução no módulo navegacao_layout', false, e.message);
             }

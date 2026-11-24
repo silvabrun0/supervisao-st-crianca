@@ -2,15 +2,22 @@
     function navigateToTab(tabName, subFilter = null) {
       const user = getCurrentUser();
 
-      if (tabName === 'schedule' && (isNucleoEI(user) || user.roleKey === 'pendente' || user.roleKey === 'professora')) {
+      if (tabName === 'home' && (user.roleKey === 'gestor' || user.roleKey === 'suprimentos')) {
+        tabName = 'insumos';
+      }
+      if (tabName === 'insumos' && !(user.roleKey === 'gestor' || user.roleKey === 'suprimentos' || user.roleKey === 'formador' || isNucleoEI(user))) {
+        showToast('Acesso restrito ao módulo de infraestrutura e insumos.');
+        return;
+      }
+      if (tabName === 'schedule' && (isNucleoEI(user) || user.roleKey === 'pendente' || user.roleKey === 'professora' || user.roleKey === 'gestor' || user.roleKey === 'suprimentos')) {
         showToast('Acesso ao cronograma restrito.');
         return;
       }
-      if (tabName === 'history' && (isNucleoEI(user) || user.roleKey === 'pendente')) {
+      if (tabName === 'history' && (isNucleoEI(user) || user.roleKey === 'pendente' || user.roleKey === 'gestor' || user.roleKey === 'suprimentos')) {
         showToast('Acesso ao histórico restrito: a Coordenadora do Núcleo de EI não realiza observações.');
         return;
       }
-      if ((tabName === 'opManagement' || tabName === 'units' || tabName === 'rubricsAdmin' || tabName === 'admin' || tabName === 'team') && (user.roleKey === 'pendente' || user.roleKey === 'professora')) {
+      if ((tabName === 'opManagement' || tabName === 'units' || tabName === 'rubricsAdmin' || tabName === 'admin' || tabName === 'team') && (user.roleKey === 'pendente' || user.roleKey === 'professora' || user.roleKey === 'gestor' || user.roleKey === 'suprimentos')) {
         showToast('Acesso restrito ao perfil docente.');
         return;
       }
@@ -30,7 +37,8 @@
         'history': 'screenHistory',
         'notes': 'screenNotes',
         'refDocs': 'screenRefDocs',
-        'rubrics': 'screenRubricsAdmin'
+        'rubrics': 'screenRubricsAdmin',
+        'insumos': 'screenInsumos'
       };
       const targetScreenId = screenMap[tabName] || 'screenHome';
       const targetScreenEl = document.getElementById(targetScreenId);
@@ -110,6 +118,13 @@
           document.getElementById('deskTabAdmin')?.classList.add('active');
           if(document.getElementById('mobTabMenu')) document.getElementById('mobTabMenu').classList.add('active');
           renderRubricsAdminScreen();
+          if (targetScreenEl) targetScreenEl.classList.add('active');
+        } else if (tabName === 'insumos') {
+          document.getElementById('deskTabInsumos')?.classList.add('active');
+          document.getElementById('mobTabInsumos')?.classList.add('active');
+          if (typeof renderInsumosScreen === 'function') {
+            renderInsumosScreen();
+          }
           if (targetScreenEl) targetScreenEl.classList.add('active');
         }
       } catch (errRender) {

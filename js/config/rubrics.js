@@ -421,6 +421,31 @@ const ANTI_MECHANISM_GUIDANCE = {
         school: 'Secretaria Municipal de Educação',
         supervisor: 'Secretário de Educação',
         isSandbox: true
+      },
+      gestor_teste: {
+        id: 'gestor_teste',
+        email: 'gestor.teste@patos.pb',
+        password: '123456',
+        name: 'Gestor Escolar Teste (Homologação)',
+        roleKey: 'gestor',
+        roleTitle: 'Gestor(a) Escolar',
+        avatarText: 'GE',
+        escolaId: 'ue-1',
+        school: 'CEI Professora Maria de Lourdes',
+        supervisor: 'Secretaria Municipal de Educação',
+        isSandbox: true
+      },
+      rafael_suprimentos: {
+        id: 'rafael_suprimentos',
+        email: 'suprimentos.teste@patos.pb',
+        password: '123456',
+        name: 'Rafael · Suprimentos SEMED',
+        roleKey: 'suprimentos',
+        roleTitle: 'Setor de Suprimentos (SEMED)',
+        avatarText: 'RS',
+        school: 'Secretaria Municipal de Educação (SEMED)',
+        supervisor: 'Helena Martins',
+        isSandbox: true
       }
     };
 

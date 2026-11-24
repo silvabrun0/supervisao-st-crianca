@@ -21,6 +21,13 @@
       indicatorsCompareMode: 'standard', // 'standard' | 'class_vs_class' (Pilar 20)
       indicatorsCompareClassA: '',
       indicatorsCompareClassB: '',
+      infraChecklists: {}, // Pilar 21: Matriz de infraestrutura por escolaId
+      semedDemands: [], // Pilar 21: Esteira centralizada SEMED
+      activeInsumosSubTab: 'heatmap',
+      insumosSemedStatusFilter: 'ALL',
+      insumosPoloFilter: 'ALL',
+      insumosExpandedSchools: {},
+      insumosSelectedSchoolId: '',
       activeTabIndex: 0,
       isReadOnly: false,
       historyFilter: 'drafts',
@@ -292,6 +299,10 @@
             if (typeof ensureRelationalIdsIntegrity === 'function') {
               if (ensureRelationalIdsIntegrity()) sanitized = true;
             }
+            // Pilar 21: Saneamento do Módulo do Gestor / Insumos / SEMED
+            if (typeof ensureInsumosState === 'function') {
+              if (ensureInsumosState()) sanitized = true;
+            }
 
             if (sanitized) saveState();
           }
@@ -309,8 +320,13 @@
         dateEl.value = todayStr;
         dateEl.max = todayStr;
       }
-      
-      navigateToTab('home');
+
+      const loadedUserNav = typeof getCurrentUser === 'function' ? getCurrentUser() : {};
+      if (loadedUserNav && (loadedUserNav.roleKey === 'gestor' || loadedUserNav.roleKey === 'suprimentos')) {
+        navigateToTab('insumos');
+      } else {
+        navigateToTab('home');
+      }
     }
 
     // Rotina central de auto-arquivamento após 4 dias de registro

@@ -2617,3 +2617,272 @@
       }
     }
 
+    /* =========================================================================
+       PILAR 21 — MÓDULO DO GESTOR ESCOLAR, INFRAESTRUTURA E ESTEIRA SEMED
+       ========================================================================= */
+    .insumos-kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
+      margin-bottom: 18px;
+    }
+    .insumos-kpi-grid-4 {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+    .insumos-filters-row {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+    .insumo-item-card {
+      background: var(--bg-ground);
+      border: 1px solid var(--border-rule);
+      border-radius: var(--radius-md);
+      padding: 12px 14px;
+    }
+    .insumo-item-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .insumo-status-actions {
+      display: inline-flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .insumo-state-btn {
+      min-height: var(--touch-target-min);
+      padding: 6px 12px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-rule);
+      background: var(--bg-surface);
+      color: var(--ink-body);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background-color var(--dur-fast) var(--ease-standard),
+                  border-color var(--dur-fast) var(--ease-standard),
+                  color var(--dur-fast) var(--ease-standard);
+    }
+    .insumo-state-btn.active-conforme {
+      background: var(--sem-green-bg);
+      color: var(--sem-green-ink);
+      border-color: var(--sem-green-border);
+      font-weight: 700;
+    }
+    .insumo-state-btn.active-pendente {
+      background: var(--sem-red-bg);
+      color: var(--sem-red-ink);
+      border-color: var(--sem-red-border);
+      font-weight: 700;
+    }
+    .insumo-state-btn.active-na {
+      background: var(--sem-neutral-bg);
+      color: var(--sem-neutral-ink);
+      border-color: var(--sem-neutral-rule);
+      font-weight: 700;
+    }
+    .insumo-status-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 3px 9px;
+      border-radius: var(--radius-full);
+      font-size: 11px;
+      font-weight: 700;
+      border: 1px solid var(--border-rule);
+    }
+    .insumo-status-pill.is-green {
+      background: var(--sem-green-bg);
+      color: var(--sem-green-ink);
+      border-color: var(--sem-green-border);
+    }
+    .insumo-status-pill.is-amber {
+      background: var(--sem-amber-bg);
+      color: var(--sem-amber-ink);
+      border-color: var(--sem-amber-border);
+    }
+    .insumo-status-pill.is-red {
+      background: var(--sem-red-bg);
+      color: var(--sem-red-ink);
+      border-color: var(--sem-red-border);
+    }
+    .insumo-status-pill.is-neutral {
+      background: var(--sem-neutral-bg);
+      color: var(--sem-neutral-ink);
+      border-color: var(--sem-neutral-rule);
+    }
+    .insumo-bifurcation-box {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+      margin-top: 12px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border-rule);
+    }
+    .insumo-bifurcation-col {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-rule);
+      border-radius: var(--radius-md);
+      padding: 12px;
+    }
+    .insumo-bifurcation-col.is-selected {
+      border-color: var(--brand-primary);
+      border-left: 4px solid var(--brand-primary);
+    }
+    .insumo-bifurcation-title {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--ink-primary);
+      margin-bottom: 4px;
+    }
+    .insumo-bifurcation-desc {
+      margin: 0 0 10px 0;
+      font-size: 12px;
+      color: var(--ink-muted);
+      line-height: 1.45;
+    }
+    .insumo-demand-row {
+      background: var(--bg-ground);
+      border: 1px solid var(--border-rule);
+      border-radius: var(--radius-md);
+      padding: 12px;
+    }
+    .semed-stepper {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 8px;
+      margin-top: 6px;
+    }
+    .semed-step {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 8px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-rule);
+      background: var(--bg-surface);
+      color: var(--ink-muted);
+      font-size: 11.5px;
+      font-weight: 600;
+    }
+    .semed-step-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: var(--radius-full);
+      background: var(--border-rule);
+      flex-shrink: 0;
+    }
+    .semed-step.is-done {
+      background: var(--sem-green-bg);
+      color: var(--sem-green-ink);
+      border-color: var(--sem-green-border);
+    }
+    .semed-step.is-done .semed-step-dot {
+      background: var(--green);
+    }
+    .semed-step.is-current {
+      background: var(--brand-accent-tint);
+      color: var(--brand-accent-ink);
+      border-color: #BFDBFE;
+      font-weight: 700;
+    }
+    .semed-step.is-current .semed-step-dot {
+      background: var(--brand-primary);
+    }
+    .heatmap-units-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+    }
+    .heatmap-unit-card {
+      margin: 0;
+      border-left: 4px solid var(--green);
+    }
+    .heatmap-unit-card.is-amber {
+      border-left-color: var(--yellow);
+    }
+    .heatmap-unit-card.is-red {
+      border-left-color: var(--red);
+    }
+    .heatmap-unit-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+    .heatmap-pct-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 4px 10px;
+      border-radius: var(--radius-full);
+      font-size: 14px;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      background: var(--sem-green-bg);
+      color: var(--sem-green-ink);
+    }
+    .heatmap-pct-badge.is-amber {
+      background: var(--sem-amber-bg);
+      color: var(--sem-amber-ink);
+    }
+    .heatmap-pct-badge.is-red {
+      background: var(--sem-red-bg);
+      color: var(--sem-red-ink);
+    }
+    .heatmap-bar-track {
+      height: 8px;
+      background: var(--bg-surface-subtle);
+      border-radius: var(--radius-full);
+      overflow: hidden;
+    }
+    .heatmap-bar-fill {
+      height: 100%;
+      background: var(--green);
+      border-radius: var(--radius-full);
+    }
+    .heatmap-bar-fill.is-amber {
+      background: var(--yellow);
+    }
+    .heatmap-bar-fill.is-red {
+      background: var(--red);
+    }
+    .heatmap-pending-drawer {
+      margin-top: 12px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border-subtle);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .heatmap-pending-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      font-size: 12px;
+      background: var(--bg-ground);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      padding: 8px 10px;
+    }
+    @media (max-width: 768px) {
+      .insumos-kpi-grid,
+      .insumos-kpi-grid-4,
+      .insumos-filters-row,
+      .insumo-bifurcation-box,
+      .heatmap-units-grid {
+        grid-template-columns: 1fr;
+      }
+      .semed-stepper {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+

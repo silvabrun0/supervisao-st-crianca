@@ -290,9 +290,11 @@
       document.getElementById('modalRole').classList.add('active');
       document.querySelectorAll('#modalRole .level-box').forEach(b => b.classList.remove('selected'));
       const u = getCurrentUser();
-      if (u.roleKey === 'coordenador') document.getElementById('roleBoxCoord').classList.add('selected');
-      if (u.roleKey === 'formador') document.getElementById('roleBoxFormador').classList.add('selected');
-      if (isNucleoEI(u)) document.getElementById('roleBoxTecnico').classList.add('selected');
+      if (u.roleKey === 'coordenador') document.getElementById('roleBoxCoord')?.classList.add('selected');
+      if (u.roleKey === 'formador') document.getElementById('roleBoxFormador')?.classList.add('selected');
+      if (isNucleoEI(u)) document.getElementById('roleBoxTecnico')?.classList.add('selected');
+      if (u.roleKey === 'gestor') document.getElementById('roleBoxGestor')?.classList.add('selected');
+      if (u.roleKey === 'suprimentos') document.getElementById('roleBoxSuprimentos')?.classList.add('selected');
     }
     function closeRoleModal() {
       document.getElementById('modalRole').classList.remove('active');
@@ -323,9 +325,17 @@
       if (document.getElementById('screenSchedule')?.classList.contains('active')) {
         renderScheduleScreen();
       }
-      
-      navigateToTab('home');
-      showToast(`Sessão ativa: ${getCurrentUser().name} (${getCurrentUser().roleTitle})`);
+      if (document.getElementById('screenInsumos')?.classList.contains('active') && typeof renderInsumosScreen === 'function') {
+        renderInsumosScreen();
+      }
+
+      const activeUsr = getCurrentUser();
+      if (activeUsr && (activeUsr.roleKey === 'gestor' || activeUsr.roleKey === 'suprimentos')) {
+        navigateToTab('insumos');
+      } else {
+        navigateToTab('home');
+      }
+      showToast(`Sessão ativa: ${activeUsr.name} (${activeUsr.roleTitle})`);
     }
 
     function openProfileModal() {
@@ -493,8 +503,13 @@
 
       document.getElementById('modalLoginScreen').classList.remove('active');
       applyUserRoleUI();
-      navigateToTab('home');
-      showToast(`Bem-vindo(a), ${getCurrentUser().name}!`);
+      const loggedAuthUser = getCurrentUser();
+      if (loggedAuthUser && (loggedAuthUser.roleKey === 'gestor' || loggedAuthUser.roleKey === 'suprimentos')) {
+        navigateToTab('insumos');
+      } else {
+        navigateToTab('home');
+      }
+      showToast(`Bem-vindo(a), ${loggedAuthUser.name}!`);
     }
 
     function openChangePasswordModal() {
@@ -554,8 +569,13 @@
       // Fechar modal e prosseguir com o fluxo normal de autenticação
       document.getElementById('modalChangePassword').classList.remove('active');
       applyUserRoleUI();
-      navigateToTab('home');
-      showToast(`Senha redefinida com sucesso! Bem-vindo(a), ${getCurrentUser().name}!`);
+      const pwChangedUser = getCurrentUser();
+      if (pwChangedUser && (pwChangedUser.roleKey === 'gestor' || pwChangedUser.roleKey === 'suprimentos')) {
+        navigateToTab('insumos');
+      } else {
+        navigateToTab('home');
+      }
+      showToast(`Senha redefinida com sucesso! Bem-vindo(a), ${pwChangedUser.name}!`);
     }
 
     function applyUserRoleUI() {
@@ -573,7 +593,16 @@
       const unitsNavTab = document.getElementById('deskTabUnits');
       const teamNavTab = document.getElementById('deskTabTeam');
       const adminNavTab = document.getElementById('deskTabAdmin');
+      const deskTabHome = document.getElementById('deskTabHome');
       const deskTabHomeLabel = document.getElementById('deskTabHomeLabel');
+      const deskTabDiag = document.getElementById('deskTabDiag');
+      const deskTabNotes = document.getElementById('deskTabNotes');
+      const deskTabRefDocs = document.getElementById('deskTabRefDocs');
+      const deskTabInsumos = document.getElementById('deskTabInsumos');
+      const mobTabHome = document.getElementById('mobTabHome');
+      const mobTabDiag = document.getElementById('mobTabDiag');
+      const mobTabInsumos = document.getElementById('mobTabInsumos');
+      const mobMenuInsumosBtn = document.getElementById('mobMenuInsumosBtn');
       const heroBtn = document.getElementById('btnNewObsHero');
       const heroBtnText = document.getElementById('btnNewObsText');
       const roleFilterGroup = document.getElementById('histFilterRoleGroup');
@@ -593,6 +622,15 @@
       if (unitsNavTab) unitsNavTab.style.display = 'none';
       if (teamNavTab) teamNavTab.style.display = 'none';
       if (adminNavTab) adminNavTab.style.display = 'none';
+      if (deskTabHome) deskTabHome.style.display = 'flex';
+      if (deskTabDiag) deskTabDiag.style.display = 'flex';
+      if (deskTabNotes) deskTabNotes.style.display = 'flex';
+      if (deskTabRefDocs) deskTabRefDocs.style.display = 'flex';
+      if (deskTabInsumos) deskTabInsumos.style.display = 'none';
+      if (mobTabHome) mobTabHome.style.display = 'flex';
+      if (mobTabDiag) mobTabDiag.style.display = 'flex';
+      if (mobTabInsumos) mobTabInsumos.style.display = 'none';
+      if (mobMenuInsumosBtn) mobMenuInsumosBtn.style.display = 'none';
       if (heroBtn) heroBtn.style.display = 'none';
       if (roleFilterGroup) roleFilterGroup.style.display = 'none';
       if (indicatorsTargetFilter) indicatorsTargetFilter.style.display = 'inline-block';
@@ -637,6 +675,8 @@
         if (unitsNavTab) unitsNavTab.style.display = 'none';
         if (teamNavTab) teamNavTab.style.display = 'none';
         if (adminNavTab) adminNavTab.style.display = 'none';
+        if (deskTabInsumos) deskTabInsumos.style.display = 'flex';
+        if (mobMenuInsumosBtn) mobMenuInsumosBtn.style.display = 'flex';
         roleFilterGroup.style.display = 'block';
         const targetTypeWrapper = document.getElementById('indicatorsTargetTypeWrapper');
         if (targetTypeWrapper) targetTypeWrapper.style.display = 'flex';
@@ -658,6 +698,8 @@
         if (unitsNavTab) unitsNavTab.style.display = 'none';
         if (teamNavTab) teamNavTab.style.display = 'none';
         if (adminNavTab) adminNavTab.style.display = 'flex';
+        if (deskTabInsumos) deskTabInsumos.style.display = 'flex';
+        if (mobMenuInsumosBtn) mobMenuInsumosBtn.style.display = 'flex';
 
         // Ocultação da aba Histórico no cabeçalho desktop e no menu drawer mobile
         if (histNavTab) histNavTab.style.display = 'none';
@@ -677,6 +719,32 @@
         if (document.getElementById('screenHistory')?.classList.contains('active')) {
           navigateToTab('home');
         }
+      } else if (user.roleKey === 'gestor' || user.roleKey === 'suprimentos') {
+        if (scopeTitle) scopeTitle.innerText = user.roleKey === 'gestor' ? 'Gestor(a) Escolar:' : 'Setor de Suprimentos (SEMED):';
+        if (scopeDesc) scopeDesc.innerText = user.roleKey === 'gestor'
+          ? `Diagnóstico de infraestrutura, resolução via PDDE e solicitações centralizadas de ${user.school}.`
+          : 'Atendimento centralizado das demandas de infraestrutura e insumos das Unidades Escolares.';
+        if (deskTabHome) deskTabHome.style.display = 'none';
+        if (deskTabDiag) deskTabDiag.style.display = 'none';
+        if (deskTabNotes) deskTabNotes.style.display = 'none';
+        if (deskTabRefDocs) deskTabRefDocs.style.display = 'none';
+        if (deskTabInsumos) deskTabInsumos.style.display = 'flex';
+        if (mobTabHome) mobTabHome.style.display = 'none';
+        if (mobTabDiag) mobTabDiag.style.display = 'none';
+        if (mobTabInsumos) mobTabInsumos.style.display = 'flex';
+        if (unitsNavTab) unitsNavTab.style.display = 'none';
+        if (teamNavTab) teamNavTab.style.display = 'none';
+        if (adminNavTab) adminNavTab.style.display = 'none';
+        if (histNavTab) histNavTab.style.display = 'none';
+        if (mobMenuHistBtn) mobMenuHistBtn.style.display = 'none';
+        if (roleFilterGroup) roleFilterGroup.style.display = 'none';
+        if (indicatorsTargetFilter) indicatorsTargetFilter.style.display = 'none';
+        if (indicatorsTargetBadge) indicatorsTargetBadge.style.display = 'none';
+        if (heroBtn) heroBtn.style.display = 'none';
+        if (scheduleNavTab) scheduleNavTab.style.display = 'none';
+        if (homeScheduleBanner) homeScheduleBanner.style.display = 'none';
+        if (homeDraftsHeader) homeDraftsHeader.style.display = 'none';
+        if (homeDraftsContainer) homeDraftsContainer.style.display = 'none';
       } else if (user.roleKey === 'pendente') {
         if (scopeTitle) scopeTitle.innerText = 'Acesso Pendente:';
         if (scopeDesc) scopeDesc.innerText = 'Sua conta foi criada e está aguardando liberação de acesso pela Coordenadora do Núcleo de EI.';
@@ -828,7 +896,7 @@
 
       const mobTabSchedule = document.getElementById('mobTabSchedule');
       if (mobTabSchedule) {
-        mobTabSchedule.style.display = (isNucleoEI(user) || user.roleKey === 'pendente' || user.roleKey === 'professora') ? 'none' : 'flex';
+        mobTabSchedule.style.display = (isNucleoEI(user) || user.roleKey === 'pendente' || user.roleKey === 'professora' || user.roleKey === 'gestor' || user.roleKey === 'suprimentos') ? 'none' : 'flex';
       }
 
       const notes = getScopedNotes();
