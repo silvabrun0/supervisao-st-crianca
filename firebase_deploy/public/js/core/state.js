@@ -18,6 +18,9 @@
       observations: [],
       currentObs: null,
       bottlenecksSortMode: 'absolute',
+      indicatorsCompareMode: 'standard', // 'standard' | 'class_vs_class' (Pilar 20)
+      indicatorsCompareClassA: '',
+      indicatorsCompareClassB: '',
       activeTabIndex: 0,
       isReadOnly: false,
       historyFilter: 'drafts',
@@ -148,10 +151,27 @@
           if (!appState.currentPedagSubTab) {
             appState.currentPedagSubTab = 'units';
           }
+          if (appState.indicatorsCompareMode !== 'class_vs_class') {
+            appState.indicatorsCompareMode = 'standard';
+          }
+          if (typeof appState.indicatorsCompareClassA !== 'string') appState.indicatorsCompareClassA = '';
+          if (typeof appState.indicatorsCompareClassB !== 'string') appState.indicatorsCompareClassB = '';
           if (!appState.teamMembers || appState.teamMembers.length === 0) appState.teamMembers = JSON.parse(JSON.stringify(INITIAL_TEAM));
           if (!appState.notes) appState.notes = JSON.parse(JSON.stringify(INITIAL_NOTES));
           if (!appState.schedules) appState.schedules = JSON.parse(JSON.stringify(INITIAL_SCHEDULES));
-          if (!appState.activeSectionsTeacher) appState.activeSectionsTeacher = appState.customDefaultTeacher ? JSON.parse(JSON.stringify(appState.customDefaultTeacher)) : JSON.parse(JSON.stringify(DEFAULT_SECTIONS_TEACHER)); if (!appState.activeSectionsCoordinator) appState.activeSectionsCoordinator = appState.customDefaultCoordinator ? JSON.parse(JSON.stringify(appState.customDefaultCoordinator)) : JSON.parse(JSON.stringify(DEFAULT_SECTIONS_COORDINATOR));
+          if (!appState.activeSectionsTeacher) appState.activeSectionsTeacher = appState.customDefaultTeacher ? JSON.parse(JSON.stringify(appState.customDefaultTeacher)) : JSON.parse(JSON.stringify(DEFAULT_SECTIONS_TEACHER));
+          if (!appState.activeSectionsCoordinator) {
+            appState.activeSectionsCoordinator = appState.customDefaultCoordinator
+              ? JSON.parse(JSON.stringify(appState.customDefaultCoordinator))
+              : JSON.parse(JSON.stringify(DEFAULT_SECTIONS_COORDINATOR));
+          } else if (!appState.customDefaultCoordinator && Array.isArray(appState.activeSectionsCoordinator)) {
+            const hasDim8 = appState.activeSectionsCoordinator.some(s => s && s.key === 'superacao_mecanicismo');
+            const defaultDim8 = DEFAULT_SECTIONS_COORDINATOR.find(s => s && s.key === 'superacao_mecanicismo');
+            if (!hasDim8 && defaultDim8) {
+              appState.activeSectionsCoordinator.push(JSON.parse(JSON.stringify(defaultDim8)));
+              sanitized = true;
+            }
+          }
           
           if (!appState.customUsers) appState.customUsers = {};
           Object.assign(USERS_DB, appState.customUsers);

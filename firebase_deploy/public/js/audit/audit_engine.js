@@ -1715,8 +1715,27 @@
               if (!fullTextEl.textContent.includes('organiza previamente materiais, tempos e espaços')) {
                 throw new Error('Enunciado canônico integral do critério 1.2.1 ausente no #criterionDetailFullText');
               }
+              const guidanceBox121 = document.getElementById('criterionDetailGuidanceBox');
+              if (guidanceBox121 && guidanceBox121.style.display !== 'none') {
+                throw new Error('Pilar 23: Critério 1.2.1 não deve exibir foco formativo antimecanicismo');
+              }
               closeCriterionDetailModal();
               logger.log('Enxugamento mobile determinístico com subtítulo e abertura oficial', true, 'Critério 1.2.1');
+
+              // --- PILAR 23: FOCO FORMATIVO ANTIMECANICISMO EM CRITÉRIOS-CHAVE ---
+              openCriterionDetailModal('1.3.1');
+              const guidanceBox131 = document.getElementById('criterionDetailGuidanceBox');
+              if (!guidanceBox131 || guidanceBox131.style.display === 'none' || !guidanceBox131.textContent.toLowerCase().includes('escrita espontânea')) {
+                throw new Error('Pilar 23: Foco formativo de escrita espontânea vs. cópia mecânica ausente no critério 1.3.1');
+              }
+              closeCriterionDetailModal();
+              openCriterionDetailModal('2.1.4');
+              const guidanceBox214 = document.getElementById('criterionDetailGuidanceBox');
+              if (!guidanceBox214 || guidanceBox214.style.display === 'none' || !guidanceBox214.textContent.toLowerCase().includes('espera')) {
+                throw new Error('Pilar 23: Foco formativo de redução de tempo de espera ausente no critério 2.1.4');
+              }
+              closeCriterionDetailModal();
+              logger.log('Pilar 23: Orientações formativas antimecanicismo integradas ao #modalCriterionDetail', true);
 
               // --- PILAR 16: VALIDAÇÃO DE APONTAMENTO OPCIONAL EM REGÊNCIA DUPLA ---
               if (appState.currentObs) {
@@ -2417,7 +2436,12 @@
               const mockCoordObs = { evaluatedType: 'coordenador', responses: {} };
               const coordSections = getActiveSections(mockCoordObs);
               if (!Array.isArray(coordSections) || coordSections.length === 0) throw new Error('Matriz da coordenação vazia');
-              logger.log('Carregamento da Matriz de Acompanhamento da Coordenação Pedagógica', true, `${coordSections.length} dimensões`);
+              const dimAntiMec = coordSections.find(s => s && s.key === 'superacao_mecanicismo');
+              const dimAntiMecCrits = (dimAntiMec && dimAntiMec.subSections && dimAntiMec.subSections[0] && dimAntiMec.subSections[0].criteria) || [];
+              if (!dimAntiMec || !dimAntiMecCrits.some(c => c.id === '8.1') || !dimAntiMecCrits.some(c => c.id === '8.2') || !dimAntiMecCrits.some(c => c.id === '8.3')) {
+                throw new Error('Pilar 23: Dimensão superacao_mecanicismo (8.1 a 8.3) ausente na matriz da coordenação');
+              }
+              logger.log('Carregamento da Matriz de Acompanhamento da Coordenação Pedagógica (incl. Dimensão 8 Antimecanicismo)', true, `${coordSections.length} dimensões`);
 
               // Validação de Escopo Onisciente e Bloqueio de Avaliação Direta para o Núcleo de EI
               appState.currentUserKey = 'helena';
@@ -3445,6 +3469,60 @@
                   appState.statusLiberacaoRelatorios = prevReleaseStatus || 'liberado';
                   appState.reportReleaseByCycle = prevReleaseMap || {};
                 }
+
+                // PILAR 20: Benchmark Seletivo "Turma contra Turma"
+                try {
+                  appState.currentUserKey = 'helena';
+                  const indTargetP20 = document.getElementById('indicatorsTargetTypeFilter');
+                  if (indTargetP20) {
+                    indTargetP20.value = 'coordenador';
+                    onIndicatorsTargetTypeChange();
+                  }
+                  const switcherCoord = document.getElementById('indicatorsModeSwitcher');
+                  if (switcherCoord && switcherCoord.style.display !== 'none') {
+                    throw new Error('Pilar 20: Seletor Turma contra Turma deve ficar oculto no público Coordenadores');
+                  }
+                  if (indTargetP20) {
+                    indTargetP20.value = 'professora';
+                    onIndicatorsTargetTypeChange();
+                  }
+                  const switcherProf = document.getElementById('indicatorsModeSwitcher');
+                  if (!switcherProf || switcherProf.style.display === 'none') {
+                    throw new Error('Pilar 20: Seletor Turma contra Turma ausente no público Professores');
+                  }
+                  // Garante 2 turmas com observações na unidade foco para o teste determinístico
+                  appState.observations.push({
+                    id: 'obs-p20-audit-turma-b',
+                    evaluatedType: 'professora',
+                    teacherName: 'Juliana Roberta Rocha',
+                    className: 'Infantil II - Turma B',
+                    schoolName: 'CEI Professora Maria de Lourdes',
+                    bimester: '1º Bimestre',
+                    academicYear: '2026',
+                    status: 'finalized',
+                    responses: { '1.1.1': 'consistent', '1.1.2': 'consistent', '1.3.1': 'consistent', '2.1.4': 'consistent' }
+                  });
+                  const unitSelP20 = document.getElementById('indicatorsUnitFilter');
+                  if (unitSelP20) unitSelP20.value = 'CEI Professora Maria de Lourdes';
+                  appState.indicatorsCompareClassA = 'CEI Professora Maria de Lourdes::Infantil I - Turma A';
+                  appState.indicatorsCompareClassB = 'CEI Professora Maria de Lourdes::Infantil II - Turma B';
+                  setIndicatorsCompareMode('class_vs_class');
+                  const cmpContainer = document.getElementById('classCompareContainer');
+                  const cmpDeltaEl = document.getElementById('classCompareOverallDeltaValue');
+                  if (!cmpContainer || !document.getElementById('classCompareDimensionsPanel') || !document.getElementById('classCompareAsymmetryPanel') || !cmpDeltaEl) {
+                    throw new Error('Pilar 20: Painel comparativo Turma contra Turma não renderizou completamente');
+                  }
+                  const deltaBeforeSwap = cmpDeltaEl.textContent.trim();
+                  swapIndicatorsCompareClasses();
+                  const deltaAfterSwap = document.getElementById('classCompareOverallDeltaValue')?.textContent.trim();
+                  if (!deltaBeforeSwap || !deltaAfterSwap || deltaBeforeSwap === deltaAfterSwap) {
+                    throw new Error(`Pilar 20: swapIndicatorsCompareClasses não inverteu o delta (${deltaBeforeSwap} vs ${deltaAfterSwap})`);
+                  }
+                  logger.log('Pilar 20: Benchmark Turma contra Turma, troca de pares e assimetria validados', true, `${deltaBeforeSwap} ➔ ${deltaAfterSwap}`);
+                } finally {
+                  appState.observations = (appState.observations || []).filter(o => o.id !== 'obs-p20-audit-turma-b');
+                  setIndicatorsCompareMode('standard');
+                }
               } finally {
                 appState.currentUserKey = previousUserIndTerritorial || 'mariana';
                 const indTargetSelect = document.getElementById('indicatorsTargetTypeFilter');
@@ -4157,13 +4235,13 @@
               logger.log('Erradicação completa de emojis na aba inicial (Rascunhos e Agendamentos) e conformidade Hallmark (Versão 1.75)', true);
 
               // Validação do rótulo atualizado do botão de changelog e card da versão atual
-              if (!/Versão 1\.(62|68|69|70|72|73|74|75|76|77|78)/.test(btnChangelog.textContent)) {
+              if (!/Versão 1\.(62|68|69|70|72|73|74|75|76|77|78|79)/.test(btnChangelog.textContent)) {
                 throw new Error(`Botão de versão desatualizado: "${btnChangelog.textContent.trim()}"`);
               }
-              if (!modalChg.innerHTML.includes('Versão 1.78')) {
-                throw new Error('#modalChangelog não contém o card descritivo da Versão 1.78');
+              if (!modalChg.innerHTML.includes('Versão 1.79')) {
+                throw new Error('#modalChangelog não contém o card descritivo da Versão 1.79');
               }
-              logger.log('Asserção de Integridade do Cabeçalho e Registro da Versão 1.78 (v8.2.44)', true);
+              logger.log('Asserção de Integridade do Cabeçalho e Registro da Versão 1.79 (v8.2.45)', true);
             } catch (e) {
               logger.log('Erro de execução no módulo navegacao_layout', false, e.message);
             }

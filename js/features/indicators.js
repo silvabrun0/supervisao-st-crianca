@@ -1658,10 +1658,14 @@
       const selectedBim = (bimesterFilterEl && bimesterFilterEl.value) ? bimesterFilterEl.value : 'ALL';
       const btnExportView = document.getElementById('btnExportIndicatorsView');
       const subTabsNav = document.getElementById('indicatorsSubTabsNav');
+      const modeSwitcher = document.getElementById('indicatorsModeSwitcher');
+      const classCompareBar = document.getElementById('indicatorsClassCompareBar');
 
       if (typeof isReportEmbargoedForUser === 'function' && isReportEmbargoedForUser(user, activeYear, selectedBim)) {
         if (btnExportView) btnExportView.style.display = 'none';
         if (subTabsNav) subTabsNav.style.display = 'none';
+        if (modeSwitcher) modeSwitcher.style.display = 'none';
+        if (classCompareBar) classCompareBar.style.display = 'none';
         container.innerHTML = `
           <div class="card" id="indicatorsEmbargoNoticeCard" style="border-left:4px solid var(--sem-amber-ink); background:var(--bg-surface); padding:24px; margin-top:8px;">
             <div style="display:flex; align-items:flex-start; gap:14px;">
@@ -2046,6 +2050,33 @@
       const activeSections = targetType === 'coordenador' 
         ? (appState.activeSectionsCoordinator || DEFAULT_SECTIONS_COORDINATOR)
         : (appState.activeSectionsTeacher || DEFAULT_SECTIONS_TEACHER);
+
+      // PILAR 20: Controle do Modo de Comparação "Turma contra Turma"
+      const isCompareModeActive = (targetType === 'professora' && appState.indicatorsCompareMode === 'class_vs_class');
+      if (modeSwitcher) {
+        modeSwitcher.style.display = (targetType === 'professora') ? 'grid' : 'none';
+      }
+      const btnModeStd = document.getElementById('btnIndModeStandard');
+      const btnModeCmp = document.getElementById('btnIndModeClassCompare');
+      if (btnModeStd) btnModeStd.classList.toggle('active', !isCompareModeActive);
+      if (btnModeCmp) btnModeCmp.classList.toggle('active', isCompareModeActive);
+
+      if (isCompareModeActive) {
+        if (subTabsNav) subTabsNav.style.display = 'none';
+        if (classCompareBar) classCompareBar.style.display = 'block';
+        renderClassVsClassComparison(container, scopedObs, activeSections, user, {
+          targetSchoolsInFocus,
+          scopeLabelText,
+          activeBimesterFilter
+        });
+        if (typeof updateMobileIndicatorsActiveBadge === 'function') {
+          updateMobileIndicatorsActiveBadge();
+        }
+        return;
+      } else {
+        if (classCompareBar) classCompareBar.style.display = 'none';
+        if (subTabsNav) subTabsNav.style.display = 'flex';
+      }
 
       // 5. Computação Hierárquica Dupla: Escopo em Foco vs. Benchmark Ativo
       const scopeHierarchy = calculateHierarchyStats(scopedObs, activeSections);
@@ -4449,6 +4480,13 @@
         return;
       }
 
+      const targetTypeSelExp = document.getElementById('indicatorsTargetTypeFilter');
+      const targetTypeExp = targetTypeSelExp ? targetTypeSelExp.value : 'professora';
+      if (targetTypeExp === 'professora' && appState.indicatorsCompareMode === 'class_vs_class') {
+        window.print();
+        return;
+      }
+
       const memberSelect = document.getElementById('indicatorsMemberFilter');
       const activeMember = (memberSelect && memberSelect.value) ? memberSelect.value : 'ALL';
 
@@ -5777,5 +5815,386 @@
       saveState();
       renderRubricsAdminScreen();
       showToast('Rubricas restauradas para o padrão original de fábrica.');
+    }
+
+    // =========================================================================
+    // PILAR 20: BENCHMARK SELETIVO "TURMA CONTRA TURMA"
+    // =========================================================================
+
+    function setIndicatorsCompareMode(mode) {
+      appState.indicatorsCompareMode = (mode === 'class_vs_class') ? 'class_vs_class' : 'standard';
+      saveState();
+      renderIndicatorsScreen();
+    }
+
+    function onIndicatorsCompareClassChange() {
+      const selA = document.getElementById('indicatorsCompareClassA');
+      const selB = document.getElementById('indicatorsCompareClassB');
+      if (selA) appState.indicatorsCompareClassA = selA.value || '';
+      if (selB) appState.indicatorsCompareClassB = selB.value || '';
+      saveState();
+      renderIndicatorsScreen();
+    }
+
+    function swapIndicatorsCompareClasses() {
+      const prevA = appState.indicatorsCompareClassA || '';
+      const prevB = appState.indicatorsCompareClassB || '';
+      appState.indicatorsCompareClassA = prevB;
+      appState.indicatorsCompareClassB = prevA;
+      saveState();
+      renderIndicatorsScreen();
+    }
+
+    function escapeCompareHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function getComparableClassesForScope(scopedObs, targetSchoolsInFocus) {
+      const schools = Array.isArray(targetSchoolsInFocus) ? targetSchoolsInFocus : [];
+      const activeYear = (appState && appState.selectedAcademicYear) || '2026';
+      const classMap = new Map();
+
+      schools.forEach(schoolName => {
+        const clsList = typeof getClassesForSchool === 'function' ? getClassesForSchool(schoolName) : [];
+        clsList.forEach(cls => {
+          if (cls.academicYear && String(cls.academicYear) !== String(activeYear)) return;
+          const cleanName = (cls.name || '').trim();
+          if (!cleanName) return;
+          const key = `${schoolName}::${cleanName}`;
+          if (!classMap.has(key)) {
+            classMap.set(key, {
+              key,
+              id: cls.id || '',
+              name: cleanName,
+              school: schoolName,
+              stage: cls.stage || '',
+              shift: cls.shift || '',
+              teachers: Array.isArray(cls.teachers) ? cls.teachers : [],
+              obsCount: 0
+            });
+          }
+        });
+      });
+
+      // Garante presença de turmas oriundas de observações finalizadas que possam não constar no catálogo
+      (scopedObs || []).forEach(obs => {
+        const sName = (obs.schoolName || '').trim();
+        const cName = (obs.className || '').trim();
+        if (!sName || !cName) return;
+        const key = `${sName}::${cName}`;
+        if (!classMap.has(key)) {
+          classMap.set(key, {
+            key,
+            id: obs.classId || '',
+            name: cName,
+            school: sName,
+            stage: obs.classStage || '',
+            shift: obs.classShift || '',
+            teachers: Array.isArray(obs.teachers) ? obs.teachers : (obs.teacherName ? [obs.teacherName] : []),
+            obsCount: 0
+          });
+        }
+      });
+
+      classMap.forEach(item => {
+        const targetLower = item.name.toLowerCase();
+        item.obsCount = (scopedObs || []).filter(o =>
+          (o.schoolName === item.school) &&
+          ((item.id && o.classId && o.classId === item.id) || (o.className || '').trim().toLowerCase() === targetLower)
+        ).length;
+      });
+
+      return Array.from(classMap.values()).sort((a, b) => {
+        if (b.obsCount !== a.obsCount) return b.obsCount - a.obsCount;
+        const sc = a.school.localeCompare(b.school);
+        return sc !== 0 ? sc : a.name.localeCompare(b.name);
+      });
+    }
+
+    function getObservationsForComparableClass(scopedObs, classItem) {
+      if (!classItem) return [];
+      const targetLower = (classItem.name || '').trim().toLowerCase();
+      return (scopedObs || []).filter(o =>
+        o.schoolName === classItem.school &&
+        ((classItem.id && o.classId && o.classId === classItem.id) || (o.className || '').trim().toLowerCase() === targetLower)
+      );
+    }
+
+    function renderClassVsClassComparison(container, scopedObs, activeSections, user, scopeMeta) {
+      const selA = document.getElementById('indicatorsCompareClassA');
+      const selB = document.getElementById('indicatorsCompareClassB');
+      const comparableClasses = getComparableClassesForScope(scopedObs, scopeMeta.targetSchoolsInFocus);
+
+      if (comparableClasses.length < 2) {
+        if (selA) selA.innerHTML = '<option value="">Turmas insuficientes no escopo</option>';
+        if (selB) selB.innerHTML = '<option value="">Turmas insuficientes no escopo</option>';
+        container.innerHTML = `
+          <div id="classCompareContainer" class="card" style="padding:24px; text-align:center;">
+            <h3 style="margin:0 0 8px 0; font-size:16px; color:var(--ink-primary);">Comparativo Turma contra Turma indisponível</h3>
+            <p style="margin:0; font-size:13px; color:var(--ink-muted); max-width:520px; margin-left:auto; margin-right:auto;">
+              São necessárias ao menos 2 turmas no escopo selecionado (${escapeCompareHtml(scopeMeta.scopeLabelText || 'Rede')}) para realizar o confronto comparativo.
+            </p>
+          </div>
+        `;
+        return;
+      }
+
+      const validKeys = comparableClasses.map(c => c.key);
+      let keyA = appState.indicatorsCompareClassA;
+      let keyB = appState.indicatorsCompareClassB;
+
+      if (!keyA || !validKeys.includes(keyA)) {
+        keyA = comparableClasses[0].key;
+      }
+      if (!keyB || !validKeys.includes(keyB) || keyB === keyA) {
+        const second = comparableClasses.find(c => c.key !== keyA) || comparableClasses[1] || comparableClasses[0];
+        keyB = second.key;
+      }
+
+      appState.indicatorsCompareClassA = keyA;
+      appState.indicatorsCompareClassB = keyB;
+
+      const buildOptionsHtml = (selectedKey) => {
+        const multipleSchools = new Set(comparableClasses.map(c => c.school)).size > 1;
+        return comparableClasses.map(c => {
+          const obsTag = c.obsCount === 1 ? '1 observação' : `${c.obsCount} observações`;
+          const schoolPrefix = multipleSchools ? `${c.school} · ` : '';
+          const stageShort = c.stage ? ` · ${c.stage.split('(')[0].trim()}` : '';
+          const selected = c.key === selectedKey ? 'selected' : '';
+          return `<option value="${escapeCompareHtml(c.key)}" ${selected}>${escapeCompareHtml(schoolPrefix + c.name + stageShort)} (${obsTag})</option>`;
+        }).join('');
+      };
+
+      if (selA) {
+        selA.innerHTML = buildOptionsHtml(keyA);
+        selA.value = keyA;
+      }
+      if (selB) {
+        selB.innerHTML = buildOptionsHtml(keyB);
+        selB.value = keyB;
+      }
+
+      const itemA = comparableClasses.find(c => c.key === keyA);
+      const itemB = comparableClasses.find(c => c.key === keyB);
+
+      if (!itemA || !itemB || itemA.key === itemB.key) {
+        container.innerHTML = `
+          <div id="classCompareContainer" class="card" style="padding:24px; text-align:center;">
+            <h3 style="margin:0 0 8px 0; font-size:16px; color:var(--ink-primary);">Selecione duas turmas distintas</h3>
+            <p style="margin:0; font-size:13px; color:var(--ink-muted);">Escolha uma Turma 1 e uma Turma 2 diferentes acima para gerar o comparativo.</p>
+          </div>
+        `;
+        return;
+      }
+
+      const obsA = getObservationsForComparableClass(scopedObs, itemA);
+      const obsB = getObservationsForComparableClass(scopedObs, itemB);
+
+      if (obsA.length === 0 || obsB.length === 0) {
+        const missingList = [];
+        if (obsA.length === 0) missingList.push(itemA.name);
+        if (obsB.length === 0) missingList.push(itemB.name);
+        container.innerHTML = `
+          <div id="classCompareContainer" class="card" style="padding:24px; border-left:4px solid var(--brand-primary);">
+            <h3 style="margin:0 0 8px 0; font-size:16px; color:var(--ink-primary);">Observações pendentes para comparação direta</h3>
+            <p style="margin:0 0 8px 0; font-size:13px; color:var(--ink-body); line-height:1.5;">
+              Ainda não há observações finalizadas no recorte selecionado (<strong>${escapeCompareHtml(scopeMeta.activeBimesterFilter === 'ALL' ? 'Ano Completo' : scopeMeta.activeBimesterFilter)}</strong>) para: <strong>${escapeCompareHtml(missingList.join(' e '))}</strong>.
+            </p>
+            <p style="margin:0; font-size:12px; color:var(--ink-muted);">
+              Altere o bimestre acima ou selecione outras turmas com observações concluídas para visualizar o comparativo nas 5 dimensões.
+            </p>
+          </div>
+        `;
+        return;
+      }
+
+      const statsA = calculateHierarchyStats(obsA, activeSections);
+      const statsB = calculateHierarchyStats(obsB, activeSections);
+
+      const overallA = statsA.totalValid > 0 ? Math.round((statsA.totalPts / statsA.totalValid) * 100) : null;
+      const overallB = statsB.totalValid > 0 ? Math.round((statsB.totalPts / statsB.totalValid) * 100) : null;
+      const overallDelta = (overallA !== null && overallB !== null) ? (overallA - overallB) : null;
+
+      let deltaText = '—';
+      let deltaDesc = 'Aguardando base válida nas duas turmas';
+      let deltaClass = '';
+      if (overallDelta !== null) {
+        if (overallDelta > 0) {
+          deltaText = `+${overallDelta} p.p.`;
+          deltaDesc = `${itemA.name} à frente por ${overallDelta} p.p.`;
+          deltaClass = 'is-positive';
+        } else if (overallDelta < 0) {
+          deltaText = `${overallDelta} p.p.`;
+          deltaDesc = `${itemB.name} à frente por ${Math.abs(overallDelta)} p.p.`;
+          deltaClass = 'is-teal';
+        } else {
+          deltaText = '0 p.p.';
+          deltaDesc = 'Equivalência exata de consistência geral';
+        }
+      }
+
+      const dimsRows = (statsA.dims || []).map((dimA, idx) => {
+        const dimB = statsB.dims && statsB.dims[idx];
+        const cleanTitle = (dimA.title || '').replace(/^Dimens[aã]o\s*\d*\s*[:\.\-]?\s*/i, '').trim();
+        const pctA = dimA.validTotal > 0 ? Math.round(((dimA.consistent * 1.0 + dimA.partial * 0.5) / dimA.validTotal) * 100) : null;
+        const pctB = (dimB && dimB.validTotal > 0) ? Math.round(((dimB.consistent * 1.0 + dimB.partial * 0.5) / dimB.validTotal) * 100) : null;
+        const dDiff = (pctA !== null && pctB !== null) ? (pctA - pctB) : null;
+        const dStr = dDiff === null ? '—' : (dDiff > 0 ? `+${dDiff} p.p.` : (dDiff < 0 ? `${dDiff} p.p.` : '0 p.p.'));
+        const pillCls = dDiff === null ? '' : (dDiff > 0 ? 'is-positive' : (dDiff < 0 ? 'is-teal' : ''));
+
+        return `
+          <div class="class-compare-dim-row">
+            <div class="class-compare-dim-head">
+              <strong style="font-size:13px; color:var(--ink-primary);">${idx + 1}. ${escapeCompareHtml(cleanTitle)}</strong>
+              <span class="class-compare-delta-pill ${pillCls}">Diferença: ${dStr}</span>
+            </div>
+            <div class="class-compare-bars">
+              <div class="class-compare-bar-line">
+                <span style="font-weight:600; color:#0066CC;">Turma 1</span>
+                <div class="class-compare-bar-track"><div class="class-compare-bar-a" style="width:${pctA !== null ? pctA : 0}%;"></div></div>
+                <strong style="text-align:right; font-variant-numeric:tabular-nums; color:var(--ink-primary);">${pctA !== null ? pctA + '%' : '—'}</strong>
+              </div>
+              <div class="class-compare-bar-line">
+                <span style="font-weight:600; color:#0D9488;">Turma 2</span>
+                <div class="class-compare-bar-track"><div class="class-compare-bar-b" style="width:${pctB !== null ? pctB : 0}%;"></div></div>
+                <strong style="text-align:right; font-variant-numeric:tabular-nums; color:var(--ink-primary);">${pctB !== null ? pctB + '%' : '—'}</strong>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      // Extração dos critérios com maior assimetria pedagógica (Pilar 20)
+      const asymmetries = [];
+      (statsA.dims || []).forEach((dimA, dIdx) => {
+        const dimB = statsB.dims && statsB.dims[dIdx];
+        const cleanDim = (dimA.title || '').replace(/^Dimens[aã]o\s*\d*\s*[:\.\-]?\s*/i, '').trim();
+        (dimA.subSections || []).forEach((subA, sIdx) => {
+          const subB = dimB && dimB.subSections && dimB.subSections[sIdx];
+          (subA.criteria || []).forEach((cA, cIdx) => {
+            const cB = subB && subB.criteria && subB.criteria[cIdx];
+            if (cA && cB && cA.validTotal > 0 && cB.validTotal > 0) {
+              const pctA = Math.round(((cA.consistent * 1.0 + cA.partial * 0.5) / cA.validTotal) * 100);
+              const pctB = Math.round(((cB.consistent * 1.0 + cB.partial * 0.5) / cB.validTotal) * 100);
+              const gap = Math.abs(pctA - pctB);
+              if (gap > 0) {
+                asymmetries.push({
+                  critId: cA.id,
+                  critText: cA.text,
+                  dimTitle: `${dIdx + 1}. ${cleanDim}`,
+                  pctA,
+                  pctB,
+                  delta: pctA - pctB,
+                  absGap: gap
+                });
+              }
+            }
+          });
+        });
+      });
+
+      asymmetries.sort((a, b) => b.absGap - a.absGap || a.critId.localeCompare(b.critId));
+      const topAsymmetries = asymmetries.slice(0, 8);
+
+      const asymmetryRowsHtml = topAsymmetries.length > 0 ? topAsymmetries.map(row => {
+        const dStr = row.delta > 0 ? `+${row.delta} p.p.` : `${row.delta} p.p.`;
+        const dCls = row.delta > 0 ? 'is-positive' : 'is-teal';
+        return `
+          <tr>
+            <td>
+              <div style="font-weight:700; color:var(--ink-primary); margin-bottom:2px;">Item ${escapeCompareHtml(row.critId)} · <span style="font-weight:600; color:var(--ink-muted);">${escapeCompareHtml(row.dimTitle)}</span></div>
+              <div style="font-size:12px; color:var(--ink-body); line-height:1.4;">${escapeCompareHtml(row.critText)}</div>
+              <button type="button" class="btn btn-secondary" onclick="openCriterionDetailModal('${escapeCompareHtml(row.critId)}')" style="margin-top:6px; min-height:32px; padding:4px 10px; font-size:11px; font-weight:700;">Ver enunciado e foco</button>
+            </td>
+            <td style="text-align:center; font-weight:700; color:#0066CC; font-variant-numeric:tabular-nums;">${row.pctA}%</td>
+            <td style="text-align:center; font-weight:700; color:#0D9488; font-variant-numeric:tabular-nums;">${row.pctB}%</td>
+            <td style="text-align:center;"><span class="class-compare-delta-pill ${dCls}">${dStr}</span></td>
+          </tr>
+        `;
+      }).join('') : `
+        <tr>
+          <td colspan="4" style="text-align:center; padding:18px; color:var(--ink-muted);">
+            As duas turmas obtiveram o mesmo percentual em todos os critérios avaliados em comum.
+          </td>
+        </tr>
+      `;
+
+      const metaA = [itemA.school, itemA.stage ? itemA.stage.split('(')[0].trim() : ''].filter(Boolean).join(' · ');
+      const metaB = [itemB.school, itemB.stage ? itemB.stage.split('(')[0].trim() : ''].filter(Boolean).join(' · ');
+
+      container.innerHTML = `
+        <div id="classCompareContainer">
+          <div class="benchmark-info-bar" style="background:var(--brand-accent-tint); border:1px solid #BFDBFE; border-radius:8px; padding:10px 14px; margin-bottom:16px; display:flex; align-items:center; gap:8px; font-size:12px; color:var(--brand-accent-ink);">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="flex-shrink:0;"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+            <span><strong>Comparativo Turma contra Turma:</strong> Confrontando <strong>${escapeCompareHtml(itemA.name)}</strong> e <strong>${escapeCompareHtml(itemB.name)}</strong> (${escapeCompareHtml(scopeMeta.activeBimesterFilter === 'ALL' ? 'Ano Completo' : scopeMeta.activeBimesterFilter)}) para apoiar a mediação pedagógica entre salas.</span>
+          </div>
+
+          <div class="class-compare-kpi-grid" id="classCompareSummaryCards">
+            <div class="class-compare-kpi-card is-a">
+              <div style="font-size:12px; font-weight:700; color:#0066CC; margin-bottom:4px;">Turma 1 · Referência</div>
+              <div style="font-size:15px; font-weight:800; color:var(--ink-primary); margin-bottom:2px;">${escapeCompareHtml(itemA.name)}</div>
+              <div style="font-size:12px; color:var(--ink-muted); margin-bottom:10px;">${escapeCompareHtml(metaA)}</div>
+              <div style="font-size:28px; font-weight:800; color:#0066CC; font-variant-numeric:tabular-nums;">${overallA !== null ? overallA + '%' : '—'}</div>
+              <div style="font-size:12px; color:var(--ink-muted);">${obsA.length} observação(ões) finalizada(s)</div>
+            </div>
+
+            <div class="class-compare-kpi-card is-delta">
+              <div style="font-size:12px; font-weight:700; color:var(--ink-muted); margin-bottom:4px;">Diferença Geral (Turma 1 − Turma 2)</div>
+              <div style="margin:12px 0 8px 0;">
+                <span id="classCompareOverallDeltaValue" style="font-size:28px; font-weight:800; color:var(--ink-primary); font-variant-numeric:tabular-nums;">${deltaText}</span>
+              </div>
+              <span class="class-compare-delta-pill ${deltaClass}">${escapeCompareHtml(deltaDesc)}</span>
+            </div>
+
+            <div class="class-compare-kpi-card is-b">
+              <div style="font-size:12px; font-weight:700; color:#0D9488; margin-bottom:4px;">Turma 2 · Comparada</div>
+              <div style="font-size:15px; font-weight:800; color:var(--ink-primary); margin-bottom:2px;">${escapeCompareHtml(itemB.name)}</div>
+              <div style="font-size:12px; color:var(--ink-muted); margin-bottom:10px;">${escapeCompareHtml(metaB)}</div>
+              <div style="font-size:28px; font-weight:800; color:#0D9488; font-variant-numeric:tabular-nums;">${overallB !== null ? overallB + '%' : '—'}</div>
+              <div style="font-size:12px; color:var(--ink-muted);">${obsB.length} observação(ões) finalizada(s)</div>
+            </div>
+          </div>
+
+          <div class="card" id="classCompareDimensionsPanel" style="margin-bottom:18px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+              <div>
+                <h3 style="margin:0; font-size:16px; font-weight:800; color:var(--ink-primary);">Comparativo nas 5 Grandes Dimensões</h3>
+                <p style="margin:2px 0 0 0; font-size:12px; color:var(--ink-muted);">Leitura pareada do índice de consistência por dimensão pedagógica</p>
+              </div>
+              <div style="display:flex; align-items:center; gap:12px; font-size:12px; font-weight:600;">
+                <span style="display:inline-flex; align-items:center; gap:5px; color:#0066CC;"><span class="class-compare-dot-a"></span> ${escapeCompareHtml(itemA.name)}</span>
+                <span style="display:inline-flex; align-items:center; gap:5px; color:#0D9488;"><span class="class-compare-dot-b"></span> ${escapeCompareHtml(itemB.name)}</span>
+              </div>
+            </div>
+            ${dimsRows}
+          </div>
+
+          <div class="card" id="classCompareAsymmetryPanel">
+            <div style="margin-bottom:12px;">
+              <h3 style="margin:0; font-size:16px; font-weight:800; color:var(--ink-primary);">Critérios com Maior Assimetria Pedagógica</h3>
+              <p style="margin:2px 0 0 0; font-size:12px; color:var(--ink-muted);">Ordenados pela maior diferença absoluta em pontos percentuais (p.p.) para troca formativa entre pares</p>
+            </div>
+            <div style="overflow-x:auto;">
+              <table class="class-compare-asymmetry-table">
+                <thead>
+                  <tr>
+                    <th style="min-width:240px;">Critério Avaliativo</th>
+                    <th style="text-align:center; width:90px;">Turma 1</th>
+                    <th style="text-align:center; width:90px;">Turma 2</th>
+                    <th style="text-align:center; width:110px;">Desvio (Δ)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${asymmetryRowsHtml}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      `;
     }
 

@@ -10,6 +10,9 @@
       appState.deletedClassIds = [];
       appState.statusLiberacaoRelatorios = 'liberado';
       appState.reportReleaseByCycle = {};
+      appState.indicatorsCompareMode = 'standard';
+      appState.indicatorsCompareClassA = '';
+      appState.indicatorsCompareClassB = '';
       appState.notes = JSON.parse(JSON.stringify(INITIAL_NOTES));
       appState.schedules = JSON.parse(JSON.stringify(INITIAL_SCHEDULES));
       appState.observations = [

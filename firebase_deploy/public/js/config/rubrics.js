@@ -257,12 +257,56 @@ const DEFAULT_SECTIONS_COORDINATOR = [
         ]
       }
     ]
+  },
+  {
+    key: 'superacao_mecanicismo',
+    title: 'Alinhamento Pedagógico e Superação do Mecanicismo',
+    subSections: [
+      {
+        id: '8',
+        title: 'Enfrentamento ao Mecanicismo',
+        criteria: [
+          { id: '8.1', text: 'Diagnostica e desestimula práticas mecanicistas na UE (ex.: cópia mecânica do quadro, treino repetitivo do nome ou folhas descontextualizadas)?' },
+          { id: '8.2', text: 'Orienta os docentes a promoverem escrita espontânea, oralidade, perguntas abertas e criação autoral em vez de exercícios de repetição?' },
+          { id: '8.3', text: 'Acompanha a organização de cantos diversificados e a redução de tempos ociosos de espera nas rotinas das turmas?' }
+        ]
+      }
+    ]
   }
 ];
 function getActiveSections(obs) {
   if (!obs) return appState.activeSectionsTeacher || DEFAULT_SECTIONS_TEACHER;
   return obs.evaluatedType === "coordenador" ? (appState.activeSectionsCoordinator || DEFAULT_SECTIONS_COORDINATOR) : (appState.activeSectionsTeacher || DEFAULT_SECTIONS_TEACHER);
 }
+
+// Orientações formativas contextuais para superação do mecanicismo ("Ficha Denise" - Pilar 23)
+// Mantém 100% intactos os enunciados canônicos da matriz docente.
+const ANTI_MECHANISM_GUIDANCE = {
+  '1.3.1': {
+    badge: 'Escrita espontânea vs. cópia mecânica',
+    title: 'Diferencie elaboração infantil de treino repetitivo',
+    observePractice: 'Observe se as crianças elaboram hipóteses próprias sobre a escrita (desenhos, garatujas, letras móveis, listas e textos coletivos com sentido social) e expressam suas ideias oralmente.',
+    avoidMechanism: 'Sinal de alerta ("Ficha Denise"): cópia mecânica do quadro, treino isolado e repetitivo do próprio nome em folha xerocada ou leitura artificial de palavras soltas sem contexto.'
+  },
+  '1.1.2': {
+    badge: 'Escuta e perguntas abertas',
+    title: 'Instigue curiosidade e formulação de hipóteses',
+    observePractice: 'Priorize perguntas que abrem múltiplas respostas ("Por que você acha que aconteceu isso?", "Como podemos testar?") e dê tempo para a criança argumentar e ouvir os colegas.',
+    avoidMechanism: 'Evite perguntas fechadas em coro ou testes mecânicos de memorização que reduzem a roda a respostas únicas de "sim/não" ou repetição automática.'
+  },
+  '2.1.4': {
+    badge: 'Fluidez da rotina e tempos de espera',
+    title: 'Elimine filas e tempos ociosos prolongados',
+    observePractice: 'Verifique se há propostas paralelas significativas (cantos de livros, desenho livre, jogos exploratórios) disponíveis enquanto o docente media pequenos grupos ou momentos individuais.',
+    avoidMechanism: 'Tempo ocioso passivo (crianças aguardando sentadas em fila ou de braços cruzados nas mesas até a próxima tarefa coletiva padronizada).'
+  },
+  '2.3.4': {
+    badge: 'Cantos diversificados e autoria',
+    title: 'Garanta acesso ativo a materiais variados',
+    observePractice: 'Confirme se cantos temáticos e riscadores, tintas, blocos lógicos, alfabetos móveis e materiais não estruturados estão na altura das crianças para criação e investigação autônoma.',
+    avoidMechanism: 'Substituição sistemática de materiais expressivos e cantos por folhas padronizadas de pontilhado, treino motor ou colorir com modelo único.'
+  }
+};
 
     const SYNTHESIS_LEVELS = [
       { level: 1, title: 'Nível 1: Uso exclusivo de folhas pré-prontas (xerox)', desc: 'Atividades totalmente estruturadas (ligue, pinte, complete) sem variação ou escolha de materiais pelas crianças.' },

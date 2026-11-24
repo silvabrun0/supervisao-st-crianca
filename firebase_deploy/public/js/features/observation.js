@@ -359,6 +359,9 @@
       if (normalized.includes('família') || normalized.includes('familia') || normalized.includes('comunidade')) {
         return `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>`;
       }
+      if (normalized.includes('mecanic') || normalized.includes('alinhamento')) {
+        return `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>`;
+      }
 
       // Ícones alternativos numerados
       const fallbacks = [
@@ -568,15 +571,16 @@
 
     // Helper determinístico para formatação de enunciado enxuto no mobile
     function formatCriterionMobileDisplay(crit) {
-      if (!crit || !crit.text) return { isLong: false, mainText: '', fullText: '' };
+      if (!crit || !crit.text) return { isLong: false, hasGuidance: false, mainText: '', fullText: '' };
       const text = crit.text;
+      const hasGuidance = Boolean(typeof ANTI_MECHANISM_GUIDANCE !== 'undefined' && ANTI_MECHANISM_GUIDANCE[crit.id]);
 
       // Condição 1: Presença de parênteses explicativo longo (> 20 caracteres)
       const parenMatch = text.match(/\(([^)]+)\)/);
       if (parenMatch && parenMatch[1].length > 20) {
         let mainText = text.replace(/\s*\([^)]+\)/, '');
         mainText = mainText.replace(/\s+([.,?!;:])/g, '$1').trim();
-        return { isLong: true, mainText: mainText, fullText: text };
+        return { isLong: true, hasGuidance, mainText: mainText, fullText: text };
       }
 
       // Condição 2: Extensão total excessiva (> 90 caracteres) e divisível logicamente por ':' ou '—'
@@ -585,18 +589,18 @@
           const parts = text.split(':');
           const prefix = parts[0].trim();
           if (prefix.length > 0 && prefix.length <= 55) {
-            return { isLong: true, mainText: prefix, fullText: text };
+            return { isLong: true, hasGuidance, mainText: prefix, fullText: text };
           }
         } else if (text.includes('—')) {
           const parts = text.split('—');
           const prefix = parts[0].trim();
           if (prefix.length > 0 && prefix.length <= 65) {
-            return { isLong: true, mainText: prefix, fullText: text };
+            return { isLong: true, hasGuidance, mainText: prefix, fullText: text };
           }
         }
       }
 
-      return { isLong: false, mainText: text, fullText: text };
+      return { isLong: false, hasGuidance, mainText: text, fullText: text };
     }
 
     function renderActiveObservation(preserveScroll = false) {
@@ -775,9 +779,13 @@
             <div class="crit-text">
               <span class="crit-text-desktop">${crit.text}</span>
               <span class="crit-text-mobile">${mobileFormat.mainText}</span>
-              ${mobileFormat.isLong ? `
-                <button type="button" class="btn-crit-detail-trigger" onclick="openCriterionDetailModal('${crit.id}')" title="Ver enunciado canônico oficial completo">
-                  <span>ℹ️</span> Detalhes
+              ${(mobileFormat.isLong || mobileFormat.hasGuidance) ? `
+                <button type="button"
+                        class="btn-crit-detail-trigger ${mobileFormat.hasGuidance ? 'btn-crit-detail-has-guidance' : ''}"
+                        onclick="openCriterionDetailModal('${crit.id}')"
+                        title="${mobileFormat.hasGuidance ? 'Abrir enunciado oficial e foco formativo antimecanicismo' : 'Ver enunciado canônico oficial completo'}">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+                  <span>${mobileFormat.hasGuidance && !mobileFormat.isLong ? 'Foco formativo' : 'Detalhes'}</span>
                 </button>
               ` : ''}
             </div>

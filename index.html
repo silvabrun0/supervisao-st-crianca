@@ -9,12 +9,12 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
   <!-- CSS Modular Desacoplado -->
-  <link rel="stylesheet" href="css/01_variables.css?v=1.58">
-  <link rel="stylesheet" href="css/02_layout.css?v=1.75">
-  <link rel="stylesheet" href="css/03_components.css?v=1.58">
-  <link rel="stylesheet" href="css/04_screens.css?v=1.58">
-  <link rel="stylesheet" href="css/05_modals.css?v=1.58">
-  <link rel="stylesheet" href="css/06_print.css?v=1.58">
+  <link rel="stylesheet" href="css/01_variables.css?v=1.79">
+  <link rel="stylesheet" href="css/02_layout.css?v=1.79">
+  <link rel="stylesheet" href="css/03_components.css?v=1.79">
+  <link rel="stylesheet" href="css/04_screens.css?v=1.79">
+  <link rel="stylesheet" href="css/05_modals.css?v=1.79">
+  <link rel="stylesheet" href="css/06_print.css?v=1.79">
 </head>
 <body>
 
@@ -81,7 +81,7 @@
 
         <button class="btn-changelog" onclick="openChangelogModal()" title="Histórico Integral de Modificações e Diretrizes">
           <svg class="btn-icon-sm" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
-          <span>Versão 1.78 (v8.2.44)</span>
+          <span>Versão 1.79 (v8.2.45)</span>
         </button>
 
         <!-- Qualitative Notes Counter Button (Oculto conforme solicitação) -->
@@ -1195,6 +1195,44 @@
         </div>
       </div>
 
+      <!-- PILAR 20: Seletor de Modo de Análise (Escopo vs. Referencial | Comparativo Turma contra Turma) -->
+      <div id="indicatorsModeSwitcher" class="indicators-mode-switcher no-print">
+        <button type="button" class="indicators-mode-btn active" id="btnIndModeStandard" onclick="setIndicatorsCompareMode('standard')">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+          <span>Minha UE / Escopo vs. Referencial</span>
+        </button>
+        <button type="button" class="indicators-mode-btn" id="btnIndModeClassCompare" onclick="setIndicatorsCompareMode('class_vs_class')">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          <span>Comparativo Turma contra Turma</span>
+        </button>
+      </div>
+
+      <!-- PILAR 20: Barra Seletora de Turma 1 vs. Turma 2 -->
+      <div id="indicatorsClassCompareBar" class="indicators-class-compare-bar no-print" style="display:none;">
+        <div class="class-compare-controls-grid">
+          <div class="class-compare-field">
+            <label for="indicatorsCompareClassA" class="class-compare-label">
+              <span class="class-compare-dot-a"></span>
+              <span>Turma 1 (Referência)</span>
+            </label>
+            <select id="indicatorsCompareClassA" class="form-select form-control" onchange="onIndicatorsCompareClassChange()"></select>
+          </div>
+          <div style="display:flex; align-items:flex-end; justify-content:center;">
+            <button type="button" id="btnSwapCompareClasses" class="btn btn-secondary class-compare-swap-btn" onclick="swapIndicatorsCompareClasses()" title="Inverter turmas comparadas">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+              <span>Inverter</span>
+            </button>
+          </div>
+          <div class="class-compare-field">
+            <label for="indicatorsCompareClassB" class="class-compare-label">
+              <span class="class-compare-dot-b"></span>
+              <span>Turma 2 (Comparada)</span>
+            </label>
+            <select id="indicatorsCompareClassB" class="form-select form-control" onchange="onIndicatorsCompareClassChange()"></select>
+          </div>
+        </div>
+      </div>
+
       <!-- Segmented Navigation (Sub-abas Humanizadas do Painel de Indicadores) -->
       <div class="indicators-subtabs-nav" id="indicatorsSubTabsNav">
         <button type="button" class="indicators-icon-tab-btn indicators-subtab-pill active" id="pillIndKpis" onclick="switchIndicatorsSubTab('kpis')" title="Visão Geral & Prioridades Formativas" aria-label="Visão Geral">
@@ -1860,6 +1898,22 @@
           <div style="font-size:12px; color:var(--text-secondary); margin-top:2px;">Consolidação cronológica e técnica integral (Convenção unificada 0.1 a 0.15)</div>
         </div>
         <button class="btn btn-secondary" style="padding:6px 10px;" onclick="closeChangelogModal()">✕</button>
+      </div>
+
+      <!-- VERSÃO 1.79 - ONDA 2: BENCHMARK TURMA CONTRA TURMA (PILAR 20) E ENFRENTAMENTO AO MECANICISMO (PILAR 23) -->
+      <div style="margin-bottom:20px; border-left:3px solid var(--primary); padding-left:14px;">
+        <div style="display:flex; align-items:center; gap:8px;">
+          <span style="font-size:14px; font-weight:800; color:var(--primary-dark);">Versão 1.79 · v8.2.45</span>
+          <span style="font-size:11px; background:#EFF6FF; color:var(--primary); padding:2px 8px; border-radius:12px; font-weight:700;">23/11/2026</span>
+        </div>
+        <div style="font-size:12px; color:var(--text-secondary); margin-top:4px;">
+          Onda 2 · Benchmark Seletivo Turma contra Turma (Pilar 20) e Enfrentamento ao Mecanicismo Pedagógico (Pilar 23):
+        </div>
+        <ul style="font-size:12px; color:var(--text-primary); margin-top:8px; line-height:1.6; padding-left:16px;">
+          <li><strong>Benchmark Seletivo "Turma contra Turma" (Pilar 20):</strong> Seletor dedicado no Painel de Indicadores (<code>Minha UE / Escopo vs. Referencial</code> | <code>Comparativo Turma contra Turma</code>) com comparação emparelhada nas 5 dimensões, delta de desempenho e ranking dos critérios com maior assimetria pedagógica entre turmas.</li>
+          <li><strong>Foco Formativo Antimecanicismo (Pilar 23):</strong> Orientações integradas no modal canônico do critério (<code>#modalCriterionDetail</code>) destacando escrita espontânea vs. cópia mecânica (1.3.1), perguntas abertas (1.1.2), tempos de espera (2.1.4) e cantos/materiais variados (2.3.4), preservando 100% intactos os enunciados oficiais.</li>
+          <li><strong>Tutoria da Coordenação (Dimensão 8):</strong> Inclusão da dimensão estruturada <em>Alinhamento Pedagógico e Superação do Mecanicismo</em> (itens 8.1 a 8.3) na matriz das coordenadoras com migração não-destrutiva no estado salvo.</li>
+        </ul>
       </div>
 
       <!-- VERSÃO 1.78 - ONDA 1: ESTABILIZAÇÃO CRÍTICA, EMBARGO DE RELATÓRIOS (PILAR 22) E SANDBOX DE HOMOLOGAÇÃO (PILAR 25) -->
@@ -5311,6 +5365,7 @@
       <div class="mobile-bottom-sheet-body" style="background:#F8FAFC; border:1px solid #E2E8F0; border-radius:10px; padding:14px; margin-bottom:16px; max-height:55vh; overflow-y:auto;">
         <p id="criterionDetailFullText" style="font-size:13px; color:var(--text-primary); line-height:1.6; margin:0; font-weight:500;">
         </p>
+        <div id="criterionDetailGuidanceBox" class="criterion-guidance-box" style="display:none; margin-top:14px;"></div>
       </div>
 
       <!-- Rodapé do Modal -->
