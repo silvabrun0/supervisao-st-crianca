@@ -286,7 +286,108 @@
       }
     }
 
+    function isDesktopViewport() {
+      return typeof window === 'undefined' ? true : window.innerWidth >= 900;
+    }
+
+    function areSecondaryModulesActive() {
+      return isDesktopViewport() && Boolean(appState && appState.desktopSecondaryModulesEnabled === true);
+    }
+
+    function syncSecondaryModulesToggleUI() {
+      const desktop = isDesktopViewport();
+      const active = areSecondaryModulesActive();
+
+      const toggleBox = document.getElementById('desktopSecondaryModulesToggleBox');
+      if (toggleBox) {
+        toggleBox.style.display = desktop ? 'flex' : 'none';
+      }
+
+      const toggleBtn = document.getElementById('btnToggleDesktopSecondaryModules');
+      if (toggleBtn) {
+        toggleBtn.setAttribute('aria-pressed', active ? 'true' : 'false');
+        toggleBtn.classList.toggle('is-active', active);
+        toggleBtn.innerText = active ? 'Ativado' : 'Desativado';
+      }
+
+      const gestorBox = document.getElementById('roleBoxGestor');
+      const supBox = document.getElementById('roleBoxSuprimentos');
+      if (gestorBox) gestorBox.style.display = active ? 'block' : 'none';
+      if (supBox) supBox.style.display = active ? 'block' : 'none';
+
+      const formadorDesc = document.getElementById('roleBoxFormadorDesc');
+      if (formadorDesc) {
+        formadorDesc.innerText = active
+          ? 'Acompanhamento comparativo do polo e avaliação direta das Coordenadoras sob sua supervisão.'
+          : 'Painel comparativo das escolas e coordenadoras do seu polo, evolução longitudinal e encaminhamentos formativos.';
+      }
+
+      document.querySelectorAll('#modalLoginScreen [data-secondary-module="true"]').forEach(btn => {
+        btn.style.display = active ? 'flex' : 'none';
+      });
+    }
+
+    function toggleDesktopSecondaryModules(forceState = null) {
+      if (!isDesktopViewport()) {
+        appState.desktopSecondaryModulesEnabled = false;
+        syncSecondaryModulesToggleUI();
+        if (typeof showToast === 'function') {
+          showToast('Módulos secundários ficam disponíveis apenas no computador.');
+        }
+        return false;
+      }
+
+      const nextState = (typeof forceState === 'boolean')
+        ? forceState
+        : !(appState.desktopSecondaryModulesEnabled === true);
+      appState.desktopSecondaryModulesEnabled = nextState;
+
+      const curUser = getCurrentUser();
+      if (!nextState && curUser && (curUser.roleKey === 'gestor' || curUser.roleKey === 'suprimentos')) {
+        appState.currentUserKey = 'helena';
+      }
+
+      saveState();
+      syncSecondaryModulesToggleUI();
+      applyUserRoleUI();
+
+      if (!nextState && document.getElementById('screenInsumos')?.classList.contains('active')) {
+        navigateToTab('home');
+      } else if (document.getElementById('screenIndicators')?.classList.contains('active') && typeof renderIndicatorsScreen === 'function') {
+        renderIndicatorsScreen();
+      } else if (document.getElementById('screenHome')?.classList.contains('active') && typeof renderHomeScreen === 'function') {
+        renderHomeScreen();
+      } else if (document.getElementById('screenRefDocs')?.classList.contains('active') && typeof renderRefDocsScreen === 'function') {
+        renderRefDocsScreen();
+      }
+
+      if (typeof showToast === 'function' && forceState === null) {
+        showToast(nextState
+          ? 'Módulos secundários liberados nesta sessão de computador.'
+          : 'Módulos secundários ocultos. Interface focada no instrumento único.');
+      }
+      return nextState;
+    }
+
+    if (typeof window !== 'undefined' && !window.__sertaoViewportListenerAdded) {
+      window.__sertaoViewportListenerAdded = true;
+      let resizeTimer = null;
+      window.addEventListener('resize', () => {
+        clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(() => {
+          syncSecondaryModulesToggleUI();
+          const u = getCurrentUser();
+          if (u && !areSecondaryModulesActive() && (u.roleKey === 'gestor' || u.roleKey === 'suprimentos')) {
+            appState.currentUserKey = 'helena';
+            applyUserRoleUI();
+            navigateToTab('home');
+          }
+        }, 200);
+      });
+    }
+
     function openRoleModal() {
+      syncSecondaryModulesToggleUI();
       document.getElementById('modalRole').classList.add('active');
       document.querySelectorAll('#modalRole .level-box').forEach(b => b.classList.remove('selected'));
       const u = getCurrentUser();
@@ -584,11 +685,33 @@
         executeLogout();
         return;
       }
+
+      const secondaryOn = areSecondaryModulesActive();
+      if (!secondaryOn && (user.roleKey === 'gestor' || user.roleKey === 'suprimentos')) {
+        appState.currentUserKey = 'helena';
+        return applyUserRoleUI();
+      }
       
       document.getElementById('headerRoleText').innerText = user.isSandbox ? `${user.roleTitle} · Sandbox` : user.roleTitle;
       document.getElementById('headerAvatarBtn').innerText = user.avatarText;
-      document.getElementById('homeGreeting').innerText = `Olá, ${user.name}!`;
-      document.getElementById('homeSubGreeting').innerText = `${user.roleTitle} · ${user.school}`;
+      const firstName = (user.name || '').trim().split(/\s+/)[0] || user.name || 'Educador(a)';
+      const homeGreetingEl = document.getElementById('homeGreeting');
+      if (homeGreetingEl) homeGreetingEl.innerText = `Olá, ${firstName}!`;
+      const homeSubGreetingEl = document.getElementById('homeSubGreeting');
+      if (homeSubGreetingEl) {
+        const showUnitInNavbar = ['coordenador', 'formador', 'professora', 'gestor'].includes(user.roleKey);
+        homeSubGreetingEl.innerText = (showUnitInNavbar && user.school) ? user.school : 'Supervisão Pedagógica';
+      }
+      const homeCyclePillEl = document.getElementById('homeCyclePill');
+      if (homeCyclePillEl) {
+        const curBim = (typeof getCurrentSchoolBimester === 'function')
+          ? getCurrentSchoolBimester().replace(' Bimestre', ' Bim').replace('ºº', 'º')
+          : '';
+        const curYear = (appState && appState.selectedAcademicYear) || (typeof getLatestAcademicYear === 'function' ? getLatestAcademicYear() : '2026');
+        const pillText = curBim ? `${curBim} · ${curYear}` : `${curYear}`;
+        homeCyclePillEl.innerText = pillText;
+        homeCyclePillEl.style.display = 'inline-flex';
+      }
 
       const unitsNavTab = document.getElementById('deskTabUnits');
       const teamNavTab = document.getElementById('deskTabTeam');
@@ -596,7 +719,9 @@
       const deskTabHome = document.getElementById('deskTabHome');
       const deskTabHomeLabel = document.getElementById('deskTabHomeLabel');
       const deskTabDiag = document.getElementById('deskTabDiag');
+      const deskTabDiagLabel = document.getElementById('deskTabDiagLabel');
       const deskTabNotes = document.getElementById('deskTabNotes');
+      const deskTabNotesLabel = document.getElementById('deskTabNotesLabel');
       const deskTabRefDocs = document.getElementById('deskTabRefDocs');
       const deskTabInsumos = document.getElementById('deskTabInsumos');
       const mobTabHome = document.getElementById('mobTabHome');
@@ -624,7 +749,9 @@
       if (adminNavTab) adminNavTab.style.display = 'none';
       if (deskTabHome) deskTabHome.style.display = 'flex';
       if (deskTabDiag) deskTabDiag.style.display = 'flex';
+      if (deskTabDiagLabel) deskTabDiagLabel.innerText = 'Painel & Indicadores';
       if (deskTabNotes) deskTabNotes.style.display = 'flex';
+      if (deskTabNotesLabel) deskTabNotesLabel.innerText = 'Registros Formativos';
       if (deskTabRefDocs) deskTabRefDocs.style.display = 'flex';
       if (deskTabInsumos) deskTabInsumos.style.display = 'none';
       if (mobTabHome) mobTabHome.style.display = 'flex';
@@ -656,6 +783,11 @@
         if (unitsNavTab) unitsNavTab.style.display = 'none';
         if (teamNavTab) teamNavTab.style.display = 'none';
         if (adminNavTab) adminNavTab.style.display = 'none';
+        if (scheduleNavTab) scheduleNavTab.style.display = 'none';
+        if (deskTabNotes) deskTabNotes.style.display = 'none';
+        if (deskTabRefDocs) deskTabRefDocs.style.display = 'none';
+        if (deskTabDiagLabel) deskTabDiagLabel.innerText = 'Dados';
+        if (deskTabNotesLabel) deskTabNotesLabel.innerText = 'Ocorrências';
         roleFilterGroup.style.display = 'none';
         const targetTypeWrapper = document.getElementById('indicatorsTargetTypeWrapper');
         if (targetTypeWrapper) targetTypeWrapper.style.display = 'none';
@@ -671,26 +803,36 @@
         heroBtnText.innerText = 'Nova observação';
       } else if (user.roleKey === 'formador') {
         if (scopeTitle) scopeTitle.innerText = 'Formadora Pedagógica:';
-        if (scopeDesc) scopeDesc.innerText = `Acompanhamento formativo e supervisão pedagógica do seu polo.`;
+        if (scopeDesc) {
+          scopeDesc.innerText = secondaryOn
+            ? 'Acompanhamento formativo, comparativos do polo e supervisão pedagógica.'
+            : 'Acompanhamento comparativo das escolas e coordenadoras do polo e encaminhamentos formativos.';
+        }
         if (unitsNavTab) unitsNavTab.style.display = 'none';
         if (teamNavTab) teamNavTab.style.display = 'none';
         if (adminNavTab) adminNavTab.style.display = 'none';
-        if (deskTabInsumos) deskTabInsumos.style.display = 'flex';
-        if (mobMenuInsumosBtn) mobMenuInsumosBtn.style.display = 'flex';
-        roleFilterGroup.style.display = 'block';
+        if (deskTabInsumos) deskTabInsumos.style.display = secondaryOn ? 'flex' : 'none';
+        if (mobMenuInsumosBtn) mobMenuInsumosBtn.style.display = secondaryOn ? 'flex' : 'none';
+        if (scheduleNavTab) scheduleNavTab.style.display = secondaryOn ? 'flex' : 'none';
+        if (histNavTab) histNavTab.style.display = secondaryOn ? 'flex' : 'none';
+        if (mobMenuHistBtn) mobMenuHistBtn.style.display = secondaryOn ? 'flex' : 'none';
+        if (deskTabNotesLabel) deskTabNotesLabel.innerText = secondaryOn ? 'Registros Formativos' : 'Encaminhamentos';
+        if (roleFilterGroup) roleFilterGroup.style.display = secondaryOn ? 'block' : 'none';
         const targetTypeWrapper = document.getElementById('indicatorsTargetTypeWrapper');
-        if (targetTypeWrapper) targetTypeWrapper.style.display = 'flex';
+        if (targetTypeWrapper) targetTypeWrapper.style.display = secondaryOn ? 'flex' : 'none';
         if (indicatorsTargetFilter) {
-          indicatorsTargetFilter.style.display = 'inline-block';
-          if (!indicatorsTargetFilter.dataset.userSelectedRole || indicatorsTargetFilter.dataset.userSelectedRole !== user.email) {
+          indicatorsTargetFilter.style.display = secondaryOn ? 'inline-block' : 'none';
+          if (!secondaryOn) {
+            indicatorsTargetFilter.value = 'professora';
+          } else if (!indicatorsTargetFilter.dataset.userSelectedRole || indicatorsTargetFilter.dataset.userSelectedRole !== user.email) {
             indicatorsTargetFilter.value = 'professora';
             indicatorsTargetFilter.dataset.userSelectedRole = user.email;
           }
         }
         if (indicatorsTargetBadge) indicatorsTargetBadge.style.display = 'none';
-        if (deskTabHomeLabel) deskTabHomeLabel.innerText = "Início";
-        heroBtn.style.display = 'inline-flex';
-        heroBtnText.innerText = 'Avaliar coordenação';
+        if (deskTabHomeLabel) deskTabHomeLabel.innerText = secondaryOn ? "Início" : "Meu Polo";
+        if (heroBtn) heroBtn.style.display = secondaryOn ? 'inline-flex' : 'none';
+        if (heroBtnText) heroBtnText.innerText = 'Avaliar coordenação';
       } else if (isNucleoEI(user)) {
         if (scopeTitle) scopeTitle.innerText = 'Coordenadora do Núcleo de EI:';
         if (scopeDesc) scopeDesc.innerText = `Governança global da rede municipal SerTão Criança. Acesso onisciente a todas as 32 UEs, consolidados municipais, gestão de polos, atribuição de formadores e rubricas.`;
@@ -698,15 +840,20 @@
         if (unitsNavTab) unitsNavTab.style.display = 'none';
         if (teamNavTab) teamNavTab.style.display = 'none';
         if (adminNavTab) adminNavTab.style.display = 'flex';
-        if (deskTabInsumos) deskTabInsumos.style.display = 'flex';
-        if (mobMenuInsumosBtn) mobMenuInsumosBtn.style.display = 'flex';
+        if (deskTabInsumos) deskTabInsumos.style.display = secondaryOn ? 'flex' : 'none';
+        if (mobMenuInsumosBtn) mobMenuInsumosBtn.style.display = secondaryOn ? 'flex' : 'none';
 
         // Ocultação da aba Histórico no cabeçalho desktop e no menu drawer mobile
         if (histNavTab) histNavTab.style.display = 'none';
         if (mobMenuHistBtn) mobMenuHistBtn.style.display = 'none';
 
-        roleFilterGroup.style.display = 'block';
-        if (indicatorsTargetFilter) indicatorsTargetFilter.style.display = 'inline-block';
+        const targetTypeWrapper = document.getElementById('indicatorsTargetTypeWrapper');
+        if (targetTypeWrapper) targetTypeWrapper.style.display = secondaryOn ? 'flex' : 'none';
+        roleFilterGroup.style.display = secondaryOn ? 'block' : 'none';
+        if (indicatorsTargetFilter) {
+          indicatorsTargetFilter.style.display = secondaryOn ? 'inline-block' : 'none';
+          if (!secondaryOn) indicatorsTargetFilter.value = 'professora';
+        }
         if (indicatorsTargetBadge) indicatorsTargetBadge.style.display = 'none';
         heroBtn.style.display = 'none';
         
@@ -813,13 +960,10 @@
       if (user.roleKey === 'coordenador') {
         if (opNavTab) {
           opNavTab.style.display = 'flex';
-          if (opNavLabel) opNavLabel.innerText = 'Minha Escola';
+          if (opNavLabel) opNavLabel.innerText = 'Escola';
         }
         if (homeOpCard) {
-          homeOpCard.style.display = 'block';
-          if (homeOpTitle) homeOpTitle.innerText = 'Gestão da Minha Escola';
-          if (homeOpSubtitle) homeOpSubtitle.innerText = `Gerencie as turmas, docentes regentes titulares e caracterização de ${user.school}.`;
-          if (homeOpBtn) homeOpBtn.innerText = 'Acessar Gestão da Escola';
+          homeOpCard.style.display = 'none';
         }
         if (mobMenuOpBtn) {
           mobMenuOpBtn.style.display = 'flex';
@@ -894,6 +1038,11 @@
         if (mobMenuOpBtn) mobMenuOpBtn.style.display = 'none';
       }
 
+      const schoolShortcutsEl = document.getElementById('schoolQuickShortcuts');
+      if (schoolShortcutsEl) {
+        schoolShortcutsEl.style.display = user.roleKey === 'coordenador' ? 'flex' : 'none';
+      }
+
       const mobTabSchedule = document.getElementById('mobTabSchedule');
       if (mobTabSchedule) {
         mobTabSchedule.style.display = (isNucleoEI(user) || user.roleKey === 'pendente' || user.roleKey === 'professora' || user.roleKey === 'gestor' || user.roleKey === 'suprimentos') ? 'none' : 'flex';
@@ -915,12 +1064,22 @@
       if (adminTeacherModal) adminTeacherModal.style.display = isTecnico ? 'flex' : 'none';
       if (adminCoordModal) adminCoordModal.style.display = isTecnico ? 'flex' : 'none';
 
+      // Ocultamento visual do instrumento secundário de Coordenadores em Matrizes PDF quando desabilitado
+      const refDocCoordCard = document.getElementById('refDocCoordinatorCard');
+      const refDocCoordModalCard = document.getElementById('refDocCoordinatorModalCard');
+      const btnQuickRefCoord = document.getElementById('btnQuickRefCoordinator');
+      if (refDocCoordCard) refDocCoordCard.style.display = secondaryOn ? 'flex' : 'none';
+      if (refDocCoordModalCard) refDocCoordModalCard.style.display = secondaryOn ? 'flex' : 'none';
+      if (btnQuickRefCoord) btnQuickRefCoord.style.display = secondaryOn ? 'inline-flex' : 'none';
+
       // Governança RBAC para criação de profissionais/usuários
       const btnNewTeacher = document.getElementById('btnNewTeacher');
       const btnNewUser = document.getElementById('btnNewUser');
 
       // Governança RBAC da Planilha Geral SSOT e Bloqueio de Importação Descentralizada
       const cardSSOT = document.getElementById('cardGeneralNetworkSSOT');
+      const btnExportTeamCsv = document.getElementById('btnExportTeamCsv');
+      const btnExportTeamJson = document.getElementById('btnExportTeamJson');
       const btnDownloadTeamCsv = document.getElementById('btnDownloadTeamCsv');
       const btnImportTeamCsv = document.getElementById('btnImportTeamCsv');
       const btnDownloadUnitsCsv = document.getElementById('btnDownloadUnitsCsv');
@@ -930,6 +1089,8 @@
         if (btnNewTeacher) btnNewTeacher.style.display = 'inline-flex';
         if (btnNewUser) btnNewUser.style.display = 'none'; // Coordenadora gerencia unicamente o corpo docente da escola
         if (cardSSOT) cardSSOT.style.display = 'none';
+        if (btnExportTeamCsv) btnExportTeamCsv.style.display = 'none';
+        if (btnExportTeamJson) btnExportTeamJson.style.display = 'none';
         if (btnDownloadTeamCsv) btnDownloadTeamCsv.style.display = 'none';
         if (btnImportTeamCsv) btnImportTeamCsv.style.display = 'none';
         if (btnDownloadUnitsCsv) btnDownloadUnitsCsv.style.display = 'none';
@@ -938,6 +1099,8 @@
         if (btnNewTeacher) btnNewTeacher.style.display = 'inline-flex';
         if (btnNewUser) btnNewUser.style.display = 'inline-flex';
         if (cardSSOT) cardSSOT.style.display = 'none';
+        if (btnExportTeamCsv) btnExportTeamCsv.style.display = 'none';
+        if (btnExportTeamJson) btnExportTeamJson.style.display = 'none';
         if (btnDownloadTeamCsv) btnDownloadTeamCsv.style.display = 'none';
         if (btnImportTeamCsv) btnImportTeamCsv.style.display = 'none';
         if (btnDownloadUnitsCsv) btnDownloadUnitsCsv.style.display = 'none';
@@ -947,6 +1110,8 @@
         if (btnNewTeacher) btnNewTeacher.style.display = 'inline-flex';
         if (btnNewUser) btnNewUser.style.display = 'inline-flex';
         if (cardSSOT) cardSSOT.style.display = 'block';
+        if (btnExportTeamCsv) btnExportTeamCsv.style.display = 'inline-flex';
+        if (btnExportTeamJson) btnExportTeamJson.style.display = 'inline-flex';
         if (btnDownloadTeamCsv) btnDownloadTeamCsv.style.display = 'inline-flex';
         if (btnImportTeamCsv) btnImportTeamCsv.style.display = 'inline-flex';
         if (btnDownloadUnitsCsv) btnDownloadUnitsCsv.style.display = 'inline-flex';
@@ -955,6 +1120,8 @@
         if (btnNewTeacher) btnNewTeacher.style.display = 'none';
         if (btnNewUser) btnNewUser.style.display = 'none';
         if (cardSSOT) cardSSOT.style.display = 'none';
+        if (btnExportTeamCsv) btnExportTeamCsv.style.display = 'none';
+        if (btnExportTeamJson) btnExportTeamJson.style.display = 'none';
         if (btnDownloadTeamCsv) btnDownloadTeamCsv.style.display = 'none';
         if (btnImportTeamCsv) btnImportTeamCsv.style.display = 'none';
         if (btnDownloadUnitsCsv) btnDownloadUnitsCsv.style.display = 'none';
@@ -966,6 +1133,11 @@
         renderGlobalAcademicYearSelector();
       } catch (errYearSel) {
         console.warn('Proteção de inicialização: renderGlobalAcademicYearSelector ignorado defensivamente:', errYearSel);
+      }
+
+      syncSecondaryModulesToggleUI();
+      if (typeof updateMobileTabbarForRole === 'function') {
+        updateMobileTabbarForRole(user);
       }
     }
 

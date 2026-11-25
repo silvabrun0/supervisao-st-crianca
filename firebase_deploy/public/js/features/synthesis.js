@@ -3,6 +3,7 @@
       const obs = appState.currentObs;
       if (!obs) return;
 
+      document.body.classList.remove('obs-active-mode');
       document.querySelectorAll('.app-screen').forEach(s => s.classList.remove('active'));
       document.getElementById('screenSynthesis').classList.add('active');
       
@@ -55,6 +56,7 @@
       if (obs.evaluatedType === 'coordenador') {
         if (metaTarget) metaTarget.innerText = obs.teacherName || '--';
         if (roleBadge) {
+          roleBadge.style.display = 'inline-flex';
           roleBadge.innerText = 'Coordenação Pedagógica';
           roleBadge.style.background = '#FEF3C7';
           roleBadge.style.color = '#92400E';
@@ -66,10 +68,8 @@
         const regentsText = obs.teachers && obs.teachers.length > 0 ? obs.teachers.join(', ') : obs.teacherName;
         if (metaTarget) metaTarget.innerHTML = `<strong>Turma:</strong> ${obs.className} <br><span style="font-size:12px; font-weight:600; color:var(--text-secondary);">Regência Titular: ${regentsText}</span>`;
         if (roleBadge) {
-          roleBadge.innerText = 'Observação da Turma (Educação Infantil)';
-          roleBadge.style.background = '#EFF6FF';
-          roleBadge.style.color = '#1E40AF';
-          roleBadge.style.borderColor = '#BFDBFE';
+          roleBadge.style.display = 'none';
+          roleBadge.innerText = '';
         }
         if (metaClassBox) {
           metaClassBox.style.display = 'block';
@@ -258,12 +258,15 @@
             startInput.disabled = false;
           }
           if (endInput) {
-            endInput.style.display = 'block';
+            endInput.style.display = 'none';
             endInput.disabled = false;
           }
           if (sDateDisp) sDateDisp.style.display = 'none';
           if (sStartDisp) sStartDisp.style.display = 'none';
-          if (sEndDisp) sEndDisp.style.display = 'none';
+          if (sEndDisp) {
+            sEndDisp.style.display = 'block';
+            sEndDisp.innerText = effectiveEnd ? effectiveEnd : 'Automático ao finalizar';
+          }
         }
 
         recalculateSynthesisDuration();
@@ -721,30 +724,44 @@
         const returnTab = appState.returnTab || 'history';
         const returnLabel = returnTab === 'schedule' ? 'Voltar à Agenda' : 'Voltar ao Histórico';
         actions.innerHTML = `
-          <button class="btn btn-secondary" onclick="exportSynthesisToPdf()">
-            <svg class="btn-icon" viewBox="0 0 24 24"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
-            Exportar em PDF
-          </button>
-          <button class="btn btn-primary" onclick="navigateToTab('${returnTab}')">${returnLabel}</button>
+          <div class="synthesis-actions-secondary-row">
+            <button class="btn btn-secondary" onclick="exportSynthesisToPdf()">
+              <svg class="btn-icon" viewBox="0 0 24 24"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+              Exportar PDF
+            </button>
+            <button class="btn btn-primary" onclick="navigateToTab('${returnTab}')">${returnLabel}</button>
+          </div>
         `;
       } else if (obs.isIntegral && obs.integralStage === 'matutino') {
         // PILAR 4: Na Etapa 1 (Matutino), o formulário prioriza salvar a etapa matutina para aguardar a tarde
         actions.innerHTML = `
-          <button class="btn btn-secondary" onclick="saveDraftAndExit()">Salvar Rascunho Simples</button>
-          <button class="btn btn-primary" style="background:#7C3AED; border-color:#6D28D9; font-weight:700; display:inline-flex; align-items:center; gap:6px;" onclick="saveMorningStageAndExit()">
+          <div class="synthesis-actions-secondary-row">
+            <button class="btn btn-secondary" onclick="exportSynthesisToPdf()">
+              <svg class="btn-icon" viewBox="0 0 24 24"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+              Exportar PDF
+            </button>
+            <button class="btn btn-secondary" onclick="saveDraftAndExit()">Salvar rascunho</button>
+          </div>
+          <button class="btn btn-primary synthesis-btn-main" style="background:#7C3AED; border-color:#6D28D9; font-weight:700; display:inline-flex; align-items:center; justify-content:center; gap:6px;" onclick="saveMorningStageAndExit()">
             <svg class="btn-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
-            SALVAR TURNO MATUTINO E AGUARDAR TARDE
+            Salvar turno matutino e aguardar tarde
           </button>
         `;
       } else {
         const canFinalize = pendencies.length === 0;
-        const finalizeText = obs.isIntegral 
-          ? (canFinalize ? 'FINALIZAR OBSERVAÇÃO INTEGRAL COMPLETA (MANHÃ + TARDE) ✓' : `PREENCHIMENTO INCOMPLETO (${pendencies.length} RESTANTES)`)
-          : (canFinalize ? 'FINALIZAR E SINCRONIZAR (READ-ONLY)' : `PREENCHIMENTO INCOMPLETO (${pendencies.length} RESTANTES)`);
+        const finalizeText = obs.isIntegral
+          ? (canFinalize ? 'Finalizar observação integral (Manhã + Tarde)' : `Preenchimento incompleto (${pendencies.length} restantes)`)
+          : (canFinalize ? 'Finalizar observação' : `Preenchimento incompleto (${pendencies.length} restantes)`);
         actions.innerHTML = `
-          <button class="btn btn-secondary" onclick="saveDraftAndExit()">Salvar Rascunho</button>
-          <button class="btn ${canFinalize ? 'btn-primary' : 'btn-secondary'}" 
-                  style="${!canFinalize ? 'opacity:0.6;' : (obs.isIntegral ? 'background:#16A34A; border-color:#15803D;' : '')}" 
+          <div class="synthesis-actions-secondary-row">
+            <button class="btn btn-secondary" onclick="exportSynthesisToPdf()">
+              <svg class="btn-icon" viewBox="0 0 24 24"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+              Exportar PDF
+            </button>
+            <button class="btn btn-secondary" onclick="saveDraftAndExit()">Salvar rascunho</button>
+          </div>
+          <button class="btn ${canFinalize ? 'btn-primary' : 'btn-secondary'} synthesis-btn-main"
+                  style="${!canFinalize ? 'opacity:0.6;' : (obs.isIntegral ? 'background:#16A34A; border-color:#15803D;' : '')}"
                   onclick="finalizeObservation()">
             ${finalizeText}
           </button>
@@ -772,13 +789,13 @@
         }
 
         if (photosTitle) {
-          photosTitle.innerHTML = `📷 Evidências Fotográficas Anexadas (${allPhotos.length})`;
+          photosTitle.textContent = `Evidências fotográficas (${allPhotos.length})`;
         }
 
         if (photosActionBox) {
           photosActionBox.innerHTML = !appState.isReadOnly ? `
             <button class="btn btn-secondary no-print" style="font-size:11px; padding:6px 10px;" onclick="triggerPhotoUpload('geral')">
-              + Anexar Foto da Síntese / Geral
+              + Adicionar foto
             </button>
           ` : '';
         }
@@ -1008,7 +1025,7 @@
       const eTime = (endEl && endEl.value) ? endEl.value : obs.endTime;
 
       if (!sTime || !eTime) {
-        durText.innerText = 'Aguardando horário de término';
+        durText.innerText = 'Calculado ao finalizar';
         return;
       }
 
@@ -1112,7 +1129,7 @@
       const todayStr = getTodayDateString();
       const mDate = obs.startDate || obs.date || todayStr;
       const mStart = (mStartEl && mStartEl.value) ? mStartEl.value : (obs.morningObs?.startTime || '08:00');
-      const mEnd = (mEndEl && mEndEl.value) ? mEndEl.value : (obs.morningObs?.endTime || '11:30');
+      let mEnd = (mEndEl && mEndEl.value) ? mEndEl.value : (obs.morningObs?.endTime || '');
 
       if (!mStart) {
         showToast('Informe o horário de início da observação matutina.');
@@ -1120,9 +1137,9 @@
         return;
       }
       if (!mEnd) {
-        showToast('Informe o horário de término da observação matutina.');
-        if (mEndEl) mEndEl.focus();
-        return;
+        const nowTime = getNowTimeString();
+        mEnd = (nowTime > mStart) ? nowTime : addMinutesToTime(mStart, 1);
+        if (mEndEl) mEndEl.value = mEnd;
       }
       if (mEnd <= mStart) {
         showToast('Horário matutino inválido: o término deve ser posterior ao início da manhã.');
@@ -1307,7 +1324,7 @@
         const todayStr = getTodayDateString();
         const aDate = obs.endDate || obs.startDate || obs.date || todayStr;
         const aStart = (aStartEl && aStartEl.value) ? aStartEl.value : (obs.afternoonObs?.startTime || '13:30');
-        const aEnd = (aEndEl && aEndEl.value) ? aEndEl.value : (obs.afternoonObs?.endTime || '16:30');
+        let aEnd = (aEndEl && aEndEl.value) ? aEndEl.value : (obs.afternoonObs?.endTime || '');
 
         if (!aStart) {
           showToast('Informe o horário de início do turno vespertino (tarde).');
@@ -1315,9 +1332,9 @@
           return;
         }
         if (!aEnd) {
-          showToast('Informe o horário de término do turno vespertino antes de finalizar.');
-          if (aEndEl) aEndEl.focus();
-          return;
+          const nowTime = getNowTimeString();
+          aEnd = (nowTime > aStart) ? nowTime : addMinutesToTime(aStart, 1);
+          if (aEndEl) aEndEl.value = aEnd;
         }
         if (aEnd <= aStart) {
           showToast('Ação bloqueada: O horário de término da tarde deve ser posterior ao horário de início da tarde.');
@@ -1348,8 +1365,8 @@
       const todayStr = getTodayDateString();
 
       const finalDate = (dateEl && dateEl.value) ? dateEl.value : (obs.startDate || obs.date || todayStr);
-      const finalStart = (startEl && startEl.value) ? startEl.value : obs.startTime;
-      const finalEnd = (endEl && endEl.value) ? endEl.value : obs.endTime;
+      const finalStart = (startEl && startEl.value) ? startEl.value : (obs.startTime || getNowTimeString());
+      let finalEnd = (endEl && endEl.value) ? endEl.value : obs.endTime;
 
       if (!finalDate) {
         showToast('Informe a data da observação antes de finalizar.');
@@ -1364,9 +1381,9 @@
         return;
       }
       if (!finalEnd) {
-        showToast('Informe o horário de término da observação antes de concluir.');
-        if (endEl) endEl.focus();
-        return;
+        const nowTime = getNowTimeString();
+        finalEnd = (nowTime > finalStart) ? nowTime : addMinutesToTime(finalStart, 1);
+        if (endEl) endEl.value = finalEnd;
       }
       if (finalEnd <= finalStart) {
         showToast('Ação bloqueada: O horário de término deve ser posterior ao horário de início.');
@@ -1459,6 +1476,15 @@
       navigateToTab('history', 'finalized');
     }
 
+    function clearIndividualTeacherPrintState() {
+      document.body.classList.remove('printing-teacher-devolutiva');
+      const printContainer = document.getElementById('teacherIndividualDevolutivaPrintSection');
+      if (printContainer) {
+        printContainer.innerHTML = '';
+        printContainer.style.display = 'none';
+      }
+    }
+
     // PILAR 5: Exportação Parametrizada de PDF Segregado
     function exportSynthesisToPdf() {
       const obs = appState.currentObs;
@@ -1473,6 +1499,7 @@
         openExportPdfModal();
       } else {
         // Observação de coordenação: dispara impressão direta padrão
+        clearIndividualTeacherPrintState();
         renderSynthesisScreen(true);
         setTimeout(() => {
           window.print();
@@ -1497,7 +1524,7 @@
         const btn = document.createElement('button');
         btn.className = 'btn btn-primary';
         btn.style.cssText = 'width:100%; justify-content:center; padding:10px 14px; font-weight:700; font-size:13px; display:inline-flex; align-items:center; gap:8px;';
-        btn.innerHTML = `🖨️ Imprimir Ficha Devolutiva: ${tName}`;
+        btn.textContent = `Imprimir Ficha Devolutiva: ${tName}`;
         btn.onclick = () => {
           closeExportPdfModal();
           printIndividualTeacherDevolutiva(tName);
@@ -1515,6 +1542,7 @@
 
     function printIntegratedClassReport() {
       closeExportPdfModal();
+      clearIndividualTeacherPrintState();
       if (appState.currentObs) {
         renderSynthesisScreen(true);
       }
@@ -1767,13 +1795,28 @@
         return;
       }
 
-      // Dispara impressão isolada via classe no body
+      // Dispara impressão isolada via classe no body; remove apenas após encerramento do diálogo (afterprint/retorno)
       document.body.classList.add('printing-teacher-devolutiva');
+
+      let cleaned = false;
+      const cleanupPrintState = () => {
+        if (cleaned) return;
+        cleaned = true;
+        clearIndividualTeacherPrintState();
+        window.removeEventListener('afterprint', cleanupPrintState);
+        window.removeEventListener('focus', onReturnFocus);
+      };
+      const onReturnFocus = () => {
+        setTimeout(cleanupPrintState, 600);
+      };
+
+      window.addEventListener('afterprint', cleanupPrintState, { once: true });
+
       setTimeout(() => {
         window.print();
-        setTimeout(() => {
-          document.body.classList.remove('printing-teacher-devolutiva');
-        }, 1000);
-      }, 150);
+        window.addEventListener('focus', onReturnFocus, { once: true });
+        // Failsafe longo para WebViews móveis que não disparam afterprint nem blur/focus
+        setTimeout(cleanupPrintState, 45000);
+      }, 180);
     }
 

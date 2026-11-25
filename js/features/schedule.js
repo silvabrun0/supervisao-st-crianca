@@ -642,14 +642,15 @@
       showToast(`${completedActive.length} observação(ões) arquivada(s) com sucesso!`);
     }
 
-    function openAddScheduleModal() {
+    function openAddScheduleModal(prefillDate = null) {
       if (isHistoricalAcademicYear()) {
         showToast('Ação bloqueada: Neste ano letivo não é possível agendar novas observações. Alterne para o ano vigente.');
         return;
       }
       editingScheduleId = null;
-      document.getElementById('scheduleModalTitle').innerText = 'Planejar Observação no Cronograma';
+      document.getElementById('scheduleModalTitle').innerText = 'Agendar observação';
       const user = getCurrentUser();
+      const groupSchool = document.getElementById('groupScheduleSchool');
       const schoolSelect = document.getElementById('scheduleSchool');
       schoolSelect.innerHTML = '';
 
@@ -668,19 +669,24 @@
       if (user.roleKey === 'coordenador') {
         schoolSelect.value = user.school;
         schoolSelect.disabled = true;
+        if (groupSchool) groupSchool.style.display = 'none';
       } else {
         schoolSelect.disabled = false;
+        if (groupSchool) groupSchool.style.display = 'block';
       }
 
       const targetLabel = document.getElementById('scheduleTargetLabel');
       if (targetLabel) {
-        targetLabel.innerText = user.roleKey === 'formador' 
-          ? 'Coordenadora Pedagógica a ser Acompanhada' 
-          : 'Turma da Educação Infantil a ser Observada';
+        targetLabel.innerText = user.roleKey === 'formador'
+          ? 'Coordenadora pedagógica'
+          : 'Turma a ser observada';
       }
 
       onScheduleSchoolChange();
-      document.getElementById('scheduleDate').value = getTodayDateString();
+      const defaultDate = (typeof prefillDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(prefillDate))
+        ? prefillDate
+        : getTodayDateString();
+      document.getElementById('scheduleDate').value = defaultDate;
       document.getElementById('scheduleTime').value = '08:00';
       const btnDeleteModal = document.getElementById('btnDeleteScheduleModal');
       if (btnDeleteModal) btnDeleteModal.style.display = 'none';
@@ -693,12 +699,13 @@
       const sched = appState.schedules.find(s => s.id === scheduleId);
       if (!sched) return;
 
-      document.getElementById('scheduleModalTitle').innerText = 'Editar Observação no Cronograma';
-      
+      document.getElementById('scheduleModalTitle').innerText = 'Editar agendamento';
+
       const user = getCurrentUser();
+      const groupSchool = document.getElementById('groupScheduleSchool');
       const schoolSelect = document.getElementById('scheduleSchool');
       schoolSelect.innerHTML = '';
-      
+
       let allowedUnits = appState.units;
       if (user.roleKey === 'formador') {
         allowedUnits = appState.units.filter(u => u.polo === user.school || u.name === user.school);
@@ -714,20 +721,22 @@
       if (user.roleKey === 'coordenador') {
         schoolSelect.value = user.school;
         schoolSelect.disabled = true;
+        if (groupSchool) groupSchool.style.display = 'none';
       } else {
         schoolSelect.disabled = false;
+        if (groupSchool) groupSchool.style.display = 'block';
         schoolSelect.value = sched.schoolName;
       }
 
       const targetLabel = document.getElementById('scheduleTargetLabel');
       if (targetLabel) {
-        targetLabel.innerText = user.roleKey === 'formador' 
-          ? 'Coordenadora Pedagógica a ser Acompanhada' 
-          : 'Turma da Educação Infantil a ser Observada';
+        targetLabel.innerText = user.roleKey === 'formador'
+          ? 'Coordenadora pedagógica'
+          : 'Turma a ser observada';
       }
 
       onScheduleSchoolChange();
-      
+
       const targetSelect = document.getElementById('scheduleTarget');
       if (targetSelect) {
         targetSelect.value = sched.className || sched.targetName;
@@ -765,7 +774,7 @@
         if (schoolClasses.length === 0) {
           const opt = document.createElement('option');
           opt.value = '';
-          opt.text = 'Nenhuma turma cadastrada nesta unidade escolar';
+          opt.text = 'Nenhuma turma cadastrada nesta unidade';
           targetSelect.appendChild(opt);
           if (teachersCard) teachersCard.style.display = 'none';
           return;
@@ -774,9 +783,7 @@
         schoolClasses.forEach(cls => {
           const opt = document.createElement('option');
           opt.value = cls.name;
-          const count = cls.teachers ? cls.teachers.length : 0;
-          const regText = count > 0 ? (" (" + count + " regente" + (count > 1 ? "s" : "") + ")") : ' (Sem regente atribuída)';
-          opt.text = cls.name + " · " + formatMECShift(cls.shift) + regText;
+          opt.text = cls.name;
           targetSelect.appendChild(opt);
         });
 
@@ -823,18 +830,25 @@
 
         if (targetClass && listEl && teachersCard) {
           teachersCard.style.display = 'block';
-          if (shiftBadge) shiftBadge.innerText = targetClass.shift || 'Parcial Matutino';
+          if (shiftBadge) {
+            shiftBadge.innerText = typeof formatMECShift === 'function'
+              ? formatMECShift(targetClass.shift)
+              : (targetClass.shift || 'Tempo Parcial (Matutino)');
+          }
           listEl.innerHTML = '';
 
           const teachers = targetClass.teachers || [];
           if (teachers.length === 0) {
-            listEl.innerHTML = '<span style="font-size:12px; color:#DC2626; font-style:italic;">⚠️ Nenhuma professora regente vinculada nesta turma.</span>';
+            const emptyMsg = document.createElement('div');
+            emptyMsg.className = 'schedule-teachers-empty';
+            emptyMsg.innerText = 'Nenhuma professora regente vinculada a esta turma.';
+            listEl.appendChild(emptyMsg);
           } else {
             teachers.forEach(tName => {
-              const pill = document.createElement('div');
-              pill.style.cssText = 'background:#FFFFFF; border:1px solid #BFDBFE; border-radius:20px; padding:3px 10px; font-size:11px; font-weight:700; color:#1E40AF; display:inline-flex; align-items:center; gap:5px;';
-              pill.innerHTML = "<span>👩‍🏫</span> <span>" + tName + "</span>";
-              listEl.appendChild(pill);
+              const row = document.createElement('div');
+              row.className = 'schedule-teacher-item';
+              row.innerText = tName;
+              listEl.appendChild(row);
             });
           }
         }

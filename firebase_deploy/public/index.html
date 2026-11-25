@@ -1,20 +1,23 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
   <title>SerTão Criança · Supervisão Pedagógica</title>
   <!-- Google Fonts: Inter -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
   <!-- CSS Modular Desacoplado -->
-  <link rel="stylesheet" href="css/01_variables.css?v=1.81">
-  <link rel="stylesheet" href="css/02_layout.css?v=1.81">
-  <link rel="stylesheet" href="css/03_components.css?v=1.81">
-  <link rel="stylesheet" href="css/04_screens.css?v=1.81">
-  <link rel="stylesheet" href="css/05_modals.css?v=1.81">
-  <link rel="stylesheet" href="css/06_print.css?v=1.81">
+  <link rel="stylesheet" href="css/01_variables.css?v=2.01">
+  <link rel="stylesheet" href="css/02_layout.css?v=2.01">
+  <link rel="stylesheet" href="css/03_components.css?v=2.01">
+  <link rel="stylesheet" href="css/04_screens.css?v=2.01">
+  <link rel="stylesheet" href="css/05_modals.css?v=2.01">
+  <link rel="stylesheet" href="css/06_print.css?v=2.01">
 </head>
 <body>
 
@@ -24,7 +27,7 @@
       <div class="navbar-brand" onclick="navigateToTab('home')" title="Ir para a página inicial">
         <img src="assets/logo_sertao_crianca.png" alt="SerTão Criança" class="brand-logo-img" onerror="if(!this.dataset.tried){this.dataset.tried=1;this.src='../assets/logo_sertao_crianca.png';}">
         <div class="brand-text">
-          <span>Supervisão Pedagógica</span>
+          <span id="homeSubGreeting">Supervisão Pedagógica</span>
         </div>
       </div>
 
@@ -34,25 +37,25 @@
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
           <span id="deskTabHomeLabel">Início</span>
         </button>
-        <button class="nav-link" id="deskTabOpManagement" onclick="navigateToTab('opManagement')" style="display:none;">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg>
-          <span id="deskTabOpManagementLabel">Gestão Operacional</span>
-        </button>
         <button class="nav-link" id="deskTabSchedule" onclick="navigateToTab('schedule')">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
           Cronograma
         </button>
         <button class="nav-link" id="deskTabDiag" onclick="navigateToTab('indicators')">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
-          Painel & Indicadores
+          <span id="deskTabDiagLabel">Painel &amp; Indicadores</span>
         </button>
         <button class="nav-link" id="deskTabHist" onclick="navigateToTab('history')">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
           Histórico
         </button>
+        <button class="nav-link" id="deskTabOpManagement" onclick="navigateToTab('opManagement')" style="display:none;">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18M3 7l9-4 9 4v14M9 21V9h6v12"/></svg>
+          <span id="deskTabOpManagementLabel">Gestão Operacional</span>
+        </button>
         <button class="nav-link" id="deskTabNotes" onclick="navigateToTab('notes')">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
-          Registros Formativos
+          <span id="deskTabNotesLabel">Registros Formativos</span>
         </button>
         <button class="nav-link" id="deskTabRefDocs" onclick="navigateToTab('refDocs')">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
@@ -81,11 +84,6 @@
         <button class="btn-ref-docs" onclick="navigateToTab('refDocs')" id="headerRefDocsBtn" style="display:none;" title="Arquivos de Referência das Rubricas Oficiais (PDF)">
           <svg class="btn-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
           <span class="btn-ref-docs-text">Matrizes (PDF)</span>
-        </button>
-
-        <button class="btn-changelog" onclick="openChangelogModal()" title="Histórico Integral de Modificações e Diretrizes">
-          <svg class="btn-icon-sm" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
-          <span>Versão 1.81 (v8.2.47)</span>
         </button>
 
         <!-- Qualitative Notes Counter Button (Oculto conforme solicitação) -->
@@ -150,45 +148,46 @@
     <section id="screenHome" class="app-screen active">
       <div id="homeStandardView">
         
-      <div class="hero-banner">
-        <div class="hero-text">
-          <h2 id="homeGreeting">Olá, Mariana Ferreira!</h2>
-          <p id="homeSubGreeting">Coordenação Pedagógica · CEI Professora Maria de Lourdes</p>
+      <div class="hero-banner home-welcome-strip" id="homeWelcomeStrip">
+        <div class="home-welcome-identity">
+          <div class="home-welcome-top-row">
+            <h2 class="home-welcome-greeting-main" id="homeGreeting">Olá, Mariana!</h2>
+            <span class="home-welcome-cycle-pill" id="homeCyclePill" style="display:none;"></span>
+          </div>
         </div>
-        <button class="btn hero-btn" id="btnNewObsHero" onclick="handleNewObsButtonClick()">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-          <span id="btnNewObsText">Nova observação</span>
-        </button>
+        <div class="home-welcome-cta-wrap">
+          <button class="btn hero-btn home-primary-cta" id="btnNewObsHero" onclick="handleNewObsButtonClick()">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            <span id="btnNewObsText">Nova observação</span>
+          </button>
+        </div>
       </div>
+
+      <!-- Dashboard Executivo do Polo (Formadora) -->
+      <div id="formadoraHomeDashboard" style="display:none; margin-bottom:24px;"></div>
 
       <!-- Seção de Rascunhos em Andamento (Full-Width) -->
       <div id="homeDraftsSection" style="margin-bottom:24px;">
-        <div class="page-title-row" style="margin-bottom:12px;">
-          <h3 style="font-size:16px; font-weight:700;" id="homeDraftsHeader">Meus rascunhos em andamento (0)</h3>
-          <span style="font-size:11px; color:var(--text-secondary); font-weight:600;">Exclusivo do autor</span>
+        <div class="home-section-header">
+          <h3 class="home-section-title" id="homeDraftsHeader">Meus rascunhos (0)</h3>
         </div>
         <div id="homeDraftsContainer" style="display:flex; flex-direction:column; gap:10px;"></div>
       </div>
 
       <!-- Seção Dinâmica de Observações Agendadas no Cronograma da Tela Inicial -->
       <div id="homeScheduledSection" style="display:none; margin-bottom:24px;">
-        <div class="page-title-row" style="margin-bottom:12px;">
-          <div>
-            <h3 style="font-size:16px; font-weight:700; color:var(--primary-dark); display:flex; align-items:center;" id="homeScheduledHeader">
-              <span>Minhas próximas observações agendadas</span>
-              <button type="button" class="btn-platform-info" onclick="openPlatformInfoModal('Próximas Observações Agendadas', 'Inicie diretamente as observações planejadas no cronograma longitudinal')" aria-label="Informações sobre próximas observações">
-                <svg class="info-pictogram" viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
-              </button>
-            </h3>
-            <p class="platform-info-text" style="font-size:12px; color:var(--text-secondary); margin-top:2px;">Inicie diretamente as observações planejadas no cronograma longitudinal</p>
-          </div>
-          <button class="btn btn-secondary" style="font-size:11px; padding:5px 10px;" onclick="navigateToTab('schedule')">Ver cronograma completo</button>
+        <div class="home-section-header home-section-header-nowrap">
+          <h3 class="home-section-title home-section-title-with-pill" id="homeScheduledHeader">
+            <span>Próximas observações</span>
+            <span id="homeScheduledCountPill" class="home-count-pill">0</span>
+          </h3>
+          <button type="button" class="btn btn-primary home-section-btn" id="btnQuickScheduleFromHome" onclick="openAddScheduleModal()">+ Agendar</button>
         </div>
-        <div id="homeScheduledCardsList" style="display:grid; grid-template-columns:repeat(auto-fill, minmax(280px, 1fr)); gap:12px;"></div>
+        <div id="homeScheduledCardsList" class="home-timeline-container"></div>
       </div>
 
       <!-- Card Dinâmico de Gestão Operacional Descentralizada (Pilar 14) -->
-      <div id="homeOpManagementCard" style="display:none; margin-bottom:24px;">
+      <div id="homeOpManagementCard" class="desktop-only-home-card" style="display:none; margin-bottom:24px;">
         <div class="card" style="border-left: 4px solid var(--primary); background: linear-gradient(135deg, #F8FAFC 0%, #EFF6FF 100%);">
           <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
             <div style="display:flex; align-items:center; gap:12px;">
@@ -409,11 +408,11 @@
             <p style="font-size:12px; color:var(--text-secondary);">Gestão de docentes, coordenadoras pedagógicas e formadoras</p>
           </div>
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
-            <button class="btn btn-secondary" onclick="exportTeamMembersCSV()">
+            <button class="btn btn-secondary" id="btnExportTeamCsv" onclick="exportTeamMembersCSV()">
               <svg class="btn-icon" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
               Exportar Servidores (CSV)
             </button>
-            <button class="btn btn-secondary" onclick="exportTeamMembersJSON()">
+            <button class="btn btn-secondary" id="btnExportTeamJson" onclick="exportTeamMembersJSON()">
               <svg class="btn-icon" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
               Exportar Servidores (JSON)
             </button>
@@ -425,7 +424,7 @@
               <svg class="btn-icon" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
               Importar CSV
             </button>
-            <button class="btn btn-primary" id="btnNewTeacher" onclick="openAddTeacherModal()">+ Novo Professor</button>
+            <button class="btn btn-primary" id="btnNewTeacher" onclick="openAddTeacherModal()">+ Novo Docente</button>
             <button class="btn btn-secondary" id="btnNewUser" onclick="openAddUserModal()">+ Novo Usuário</button>
           </div>
         </div>
@@ -450,6 +449,9 @@
               <select id="teamFilterSchoolOrPolo" class="form-select" style="width:auto; padding:6px 12px; font-size:12px;" onchange="renderTeamScreen()">
                 <option value="ALL">Todas as UEs / Polos</option>
                 <!-- Dynamically populated -->
+              </select>
+              <select id="teamFilterClass" class="form-select" style="display:none; width:auto; padding:6px 12px; font-size:12px;" onchange="renderTeamScreen()">
+                <option value="ALL">Todas as turmas</option>
               </select>
               <input type="text" id="teamFilterSearch" class="form-input" placeholder="Buscar por nome…" style="width:170px; padding:6px 12px; font-size:12px;" oninput="renderTeamScreen()">
             </div>
@@ -643,13 +645,23 @@
         </div>
       </div>
     
+      <div id="schoolQuickShortcuts" class="school-quick-shortcuts no-print" style="display:none;">
+        <button type="button" class="btn btn-secondary" style="flex:1; min-height:44px;" onclick="navigateToTab('refDocs')">Matrizes de Referência (PDF)</button>
+        <button type="button" class="btn btn-secondary mobile-only-role-switch-btn" style="flex:1; min-height:44px;" onclick="openRoleModal()">Trocar Perfil</button>
+      </div>
       </div>
 </section>
 
     <!-- ================= SCREEN 2: CRONOGRAMA LONGITUDINAL ================= -->
+    <!-- ================= SCREEN 2: SCHEDULE (CRONOGRAMA) ================= -->
     <section id="screenSchedule" class="app-screen">
       <div class="page-title-row schedule-header-row">
-        <div class="page-title">Cronograma de Acompanhamento</div>
+        <div class="subscreen-header-left">
+          <button type="button" class="btn-back-arrow" onclick="navigateBack('home')" aria-label="Voltar" title="Voltar">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+          </button>
+          <div class="page-title">Cronograma de Acompanhamento</div>
+        </div>
         <button class="btn btn-primary btn-add-schedule" onclick="openAddScheduleModal()">
           + Agendar Nova Observação
         </button>
@@ -712,33 +724,34 @@
     <!-- ================= SCREEN 3: SETUP (NOVA OBSERVAÇÃO) ================= -->
     <section id="screenSetup" class="app-screen">
       <div style="max-width:680px; margin:0 auto;">
-        <div class="page-title-row">
-          <div>
-            <div class="page-title" id="setupScreenTitle">Nova Avaliação Pedagógica</div>
-            <div class="page-subtitle" id="setupScreenSubtitle">Preencha os metadados da observação para iniciar o instrumento</div>
+        <div class="subscreen-header">
+          <button type="button" class="btn-back-arrow" onclick="navigateBack('home')" aria-label="Voltar" title="Voltar">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+          </button>
+          <div class="subscreen-header-titles">
+            <div class="page-title" id="setupScreenTitle">Configurar observação</div>
+            <div class="page-subtitle" id="setupScreenSubtitle">Selecione a turma para iniciar</div>
           </div>
-          <button class="btn btn-secondary" onclick="navigateToTab('home')">Voltar</button>
         </div>
 
         <div class="card">
           <!-- setupRoleHint removido para maior clareza visual (Pilar 4 / Versão 0.96) -->
           <div id="setupRoleHint" style="display:none !important;"></div>
 
-          <!-- Seletor Rápido de Agendamento do Cronograma -->
-          <div id="setupScheduleSelectorGroup" class="form-group" style="display:none; background:#F0FDF4; border:1px solid #BBF7D0; padding:14px; border-radius:10px; margin-bottom:18px;">
-            <label class="form-label" style="color:#166534; font-weight:700; margin-bottom:4px; display:flex; align-items:center; gap:6px;">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#166534" stroke-width="2.5"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-              Vincular a uma Observação Agendada no Cronograma:
-            </label>
-            <select id="setupLinkedSchedule" class="form-select" onchange="onSetupLinkedScheduleChange()" style="border-color:#86EFAC; font-weight:600;">
-              <option value="">-- Observação Avulsa (Não vinculada ao cronograma) --</option>
-            </select>
-            <div style="font-size:11px; color:#15803D; margin-top:5px; line-height:1.4;">
-              Selecionar uma observação preenche automaticamente a escola, o profissional, a turma, o bimestre e o horário previsto.
-            </div>
+          <!-- Mensagem sutil exibida apenas quando a observação foi iniciada fora da agenda -->
+          <div id="setupUnscheduledNotice" class="setup-unscheduled-notice" style="display:none;">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+            <span>Observação fora da agenda</span>
           </div>
 
-          <div class="form-group" id="groupSetupSchool">
+          <!-- Seletor legado oculto (vinculação ocorre na escolha prévia da tela anterior) -->
+          <div id="setupScheduleSelectorGroup" class="form-group" style="display:none !important;">
+            <select id="setupLinkedSchedule" class="form-select" onchange="onSetupLinkedScheduleChange()">
+              <option value="">-- Observação Avulsa --</option>
+            </select>
+          </div>
+
+          <div class="form-group" id="groupSetupSchool" style="display:none;">
             <label class="form-label">Unidade Escolar / Polo</label>
             <select id="setupSchool" class="form-select" onchange="onSetupSchoolChange()">
               <!-- Dynamic options -->
@@ -747,29 +760,26 @@
 
           <!-- Bloco do Alvo da Observação Pedagógica (Turma vs Coordenadora) -->
           <div class="form-group" id="groupSetupClass">
-            <label class="form-label" style="font-weight:700; color:var(--primary-dark);">
-              Turma / Agrupamento de Educação Infantil Observada
+            <label class="form-label" style="font-weight:700; color:var(--ink-primary);">
+              Turma a ser observada
             </label>
-            <select id="setupClass" class="form-select" onchange="onSetupClassChange()" style="font-weight:600; font-size:14px; border-color:var(--primary);">
+            <select id="setupClass" class="form-select" onchange="onSetupClassChange()" style="font-weight:600; font-size:14px;">
               <!-- Preenchido dinamicamente com as turmas da Unidade Escolar -->
             </select>
           </div>
 
-          <!-- Card Dinâmico com a Equipe de Docentes Regentes Titulares da Turma (Pilar 1) -->
-          <div id="groupSetupTeachersCard" style="display:none; background:#F0F7FF; border:1px solid #BFDBFE; border-left:5px solid #2563EB; border-radius:10px; padding:14px; margin-bottom:18px;">
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; flex-wrap:wrap; gap:6px;">
-              <span style="font-size:11px; font-weight:800; text-transform:uppercase; color:#1D4ED8; letter-spacing:0.5px;">
-                Equipe de regência titular da turma
-              </span>
-              <div style="display:flex; align-items:center; gap:6px;">
-                <span id="setupClassStageBadge" class="badge-hallmark-neutral" style="font-size:10px; display:none;">
-                  <!-- Etapa padronizada -->
-                </span>
-                <span id="setupClassShiftBadge" style="font-size:10px; font-weight:700; background:#DBEAFE; color:#1E40AF; padding:2px 8px; border-radius:12px;">
-                  Parcial Matutino
-                </span>
+          <!-- Card Dinâmico com Etapa, Tempo e Equipe de Docentes Regentes Titulares da Turma -->
+          <div id="groupSetupTeachersCard" class="setup-info-card" style="display:none;">
+            <div class="setup-info-stack">
+              <div id="setupClassStageBadge" class="setup-info-stage" style="display:none;">
+                <!-- Etapa padronizada -->
+              </div>
+              <div id="setupClassShiftBadge" class="setup-info-shift">
+                Tempo Parcial (Matutino)
               </div>
             </div>
+            <div class="setup-teachers-divider"></div>
+            <div class="setup-teachers-section-label">Equipe de regência titular</div>
             <div id="setupClassTeachersList" style="display:flex; flex-wrap:wrap; gap:8px; margin-top:8px;">
               <!-- Badges dinâmicos das docentes -->
             </div>
@@ -791,7 +801,8 @@
             </select>
           </div>
 
-          <div class="form-group">
+          <!-- Bimestre automático (oculto visualmente, selecionado automaticamente pelo ciclo longitudinal) -->
+          <div class="form-group" id="groupSetupBimester" style="display:none;">
             <label class="form-label">Bimestre do Ciclo Longitudinal</label>
             <select id="setupBimester" class="form-select" onchange="updateSetupBimesterValidationUI()">
               <option value="1º Bimestre" selected>1º Bimestre (Diagnóstico Inicial)</option>
@@ -799,37 +810,18 @@
               <option value="3º Bimestre">3º Bimestre</option>
               <option value="4º Bimestre">4º Bimestre (Consolidação Anual)</option>
             </select>
-            <div id="setupBimesterValidationHint" style="font-size:12px; margin-top:6px; font-weight:600; display:none;"></div>
+          </div>
+          <div id="setupBimesterValidationHint" style="font-size:12px; margin-bottom:12px; font-weight:600; display:none;"></div>
+
+          <!-- Registro Temporal automático (oculto visualmente, capturado no início da observação) -->
+          <div id="groupSetupDateTime" style="display:none;">
+            <input type="date" id="setupDate" class="form-control" onchange="validateSetupDateUI()">
+            <input type="time" id="setupStartTime" class="form-control" onchange="validateSetupDateUI()">
+            <input type="time" id="setupEndTime" class="form-control" onchange="validateSetupDateUI()">
+            <div id="setupDateValidationHint" style="display:none;"></div>
           </div>
 
-          <!-- Bloco de Registro Temporal Real da Observação Pedagógica -->
-          <div style="background:#F8FAFC; border:1px solid #E2E8F0; border-radius:10px; padding:16px; margin-bottom:18px;">
-            <div style="display:flex; align-items:center; gap:8px; font-size:13px; font-weight:700; color:var(--primary-dark); margin-bottom:4px;">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0284C7" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-              Data e Horários da Observação Pedagógica
-            </div>
-            <div style="font-size:12px; color:#475569; line-height:1.4; margin-bottom:12px;">
-              Informe os horários reais em que o acompanhamento ocorreu ou está ocorrendo. Se for enviar o formulário depois, seus horários anotados serão mantidos.
-            </div>
-
-            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(130px, 1fr)); gap:10px;">
-              <div>
-                <label class="form-label" style="font-weight:600; font-size:11px;">Data da Observação</label>
-                <input type="date" id="setupDate" class="form-control" onchange="validateSetupDateUI()" style="font-size:12px; font-weight:600; padding:8px 10px;">
-              </div>
-              <div>
-                <label class="form-label" style="font-weight:600; font-size:11px;">Horário de Início</label>
-                <input type="time" id="setupStartTime" class="form-control" onchange="validateSetupDateUI()" style="font-size:12px; font-weight:600; padding:8px 10px;">
-              </div>
-              <div>
-                <label class="form-label" style="font-weight:600; font-size:11px;">Horário de Término (Real ou Previsto)</label>
-                <input type="time" id="setupEndTime" class="form-control" onchange="validateSetupDateUI()" style="font-size:12px; font-weight:600; padding:8px 10px;">
-              </div>
-            </div>
-            <div id="setupDateValidationHint" style="font-size:12px; margin-top:8px; font-weight:600; display:none;"></div>
-          </div>
-
-          <button id="btnStartObservation" class="btn btn-primary btn-full" onclick="startNewObservation()" style="margin-top:10px;">
+          <button id="btnStartObservation" class="btn btn-primary btn-full" onclick="startNewObservation()" style="margin-top:6px; min-height:46px;">
             Iniciar instrumento de observação
           </button>
         </div>
@@ -838,22 +830,54 @@
 
     <!-- ================= SCREEN 4: ACTIVE OBSERVATION ================= -->
     <section id="screenActiveObs" class="app-screen">
-      <!-- Bloco Inicial: Apenas Informações do Docente/Coordenador -->
-      <div class="obs-header-bar" style="margin-bottom:12px;">
-        <div>
-          <div style="font-size:18px; font-weight:800; color:var(--primary-dark);" id="activeObsTeacher">Professora Ana Silva</div>
-          <div style="font-size:12px; color:var(--text-secondary); margin-top:2px;" id="activeObsMeta">Turma: Infantil I · 06/10/2026</div>
+      <!-- Bloco Superior Estático Compacto (3 blocos de informação + progresso) -->
+      <div id="obsStickyTopbar" class="obs-sticky-topbar no-print">
+        <!-- Bloco 1: Voltar + Nome da Turma + Expandir Info -->
+        <div class="obs-topbar-main">
+          <button type="button" class="btn-back-arrow obs-back-btn" id="btnObsBackArrow" onclick="handleActiveObsBackClick()" aria-label="Salvar e voltar" title="Salvar e voltar">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+          </button>
+          <div class="obs-topbar-title-row">
+            <div class="obs-topbar-title" id="activeObsTeacher">Turma</div>
+            <div class="obs-topbar-badges-wrap">
+              <button type="button" class="obs-meta-toggle-btn" id="btnToggleObsMeta" onclick="toggleActiveObsMeta()" aria-expanded="false" aria-label="Mostrar informações da turma e docentes" title="Mostrar bimestre, idade e docentes">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bloco 2 (Oculto por padrão): Bimestre + Idade/Etapa + Regentes empilhados -->
+        <div class="obs-topbar-meta" id="activeObsMeta" style="display:none;"></div>
+
+        <!-- Bloco 3: Botões de ação + Progresso -->
+        <div id="obsTopbarActions" class="obs-topbar-actions">
+          <button type="button" class="btn btn-secondary obs-topbar-btn" onclick="handleFabNote()">Ocorrência</button>
+          <button type="button" class="btn btn-primary obs-topbar-btn" onclick="handleFabSaveDraft()">Salvar e sair</button>
+        </div>
+
+        <div id="activeObsProgressWrap" class="obs-progress-wrap">
+          <div class="obs-progress-track">
+            <div id="activeObsProgressBar" class="obs-progress-fill" style="width:0%;"></div>
+          </div>
+          <div class="obs-progress-meta">
+            <span id="activeObsProgressText" onclick="goToFirstPending()" style="cursor:pointer;" title="Toque para ir ao próximo item pendente">0/46</span>
+            <button type="button" id="obsTopbarPendingBtn" class="obs-pending-chip-btn" style="display:none;" onclick="goToFirstPending()"></button>
+          </div>
         </div>
       </div>
 
+      <!-- Pills Horizontais Legíveis por Dimensão -->
+      <div id="obsDimPillsStrip" class="obs-dim-pills-strip no-print"></div>
+
       <!-- Banner Contextual de Turma em Tempo Integral (Pilar 4: Duas Etapas) -->
       <div id="activeObsIntegralBanner" style="display:none; padding:12px 14px; border-radius:10px; margin-bottom:14px; border:1px solid #BFDBFE; background:#EFF6FF; align-items:center; gap:12px;">
-        <div id="activeObsIntegralIcon" style="font-size:24px; flex-shrink:0;">☀️</div>
+        <div id="activeObsIntegralIcon" style="display:flex; align-items:center; justify-content:center; flex-shrink:0;"></div>
         <div style="flex:1;">
-          <div id="activeObsIntegralTitle" style="font-size:13px; font-weight:800; text-transform:uppercase; letter-spacing:0.5px; color:#1D4ED8;">ETAPA 1/2: TURNO MATUTINO (MANHÃ)</div>
-          <div id="activeObsIntegralDesc" style="font-size:12px; margin-top:2px; line-height:1.4; color:#1E40AF;">Observando a rotina da manhã. Ao encerrar o período matutino, salve o rascunho da manhã para retomar à tarde.</div>
+          <div id="activeObsIntegralTitle" style="font-size:13px; font-weight:800; color:#1D4ED8;">Etapa 1/2: Turno Matutino (Manhã)</div>
+          <div id="activeObsIntegralDesc" style="font-size:12px; margin-top:2px; line-height:1.4; color:#1E40AF;">Observando a rotina da manhã. Ao encerrar o período matutino, toque em Salvar e sair para retomar à tarde.</div>
         </div>
-        <span id="activeObsIntegralBadge" style="font-size:10px; font-weight:700; padding:3px 8px; border-radius:10px; text-transform:uppercase; background:#DBEAFE; color:#1E40AF; flex-shrink:0;">Etapa 1 · Manhã</span>
+        <span id="activeObsIntegralBadge" style="font-size:11px; font-weight:700; padding:3px 8px; border-radius:10px; background:#DBEAFE; color:#1E40AF; flex-shrink:0;">Etapa 1 · Manhã</span>
       </div>
 
       <!-- Índice de Perguntas Pendentes logo abaixo do bloco de nome -->
@@ -878,14 +902,13 @@
     <!-- ================= SCREEN 5: SYNTHESIS FINAL ================= -->
     <section id="screenSynthesis" class="app-screen">
       <div style="max-width:880px; margin:0 auto;">
-        <div class="page-title-row no-print">
-          <div>
-            <div class="page-title">Síntese Final da Observação Pedagógica</div>
-            <div class="page-subtitle">Organização do tempo, materiais, horários e fechamento da supervisão</div>
-          </div>
-          <div style="display:flex; gap:10px;">
-            <button class="btn btn-secondary" onclick="backToCriteria()">← Voltar aos Critérios</button>
-            <button class="btn btn-secondary" onclick="exportSynthesisToPdf()"><svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg> Exportar em PDF</button>
+        <div class="subscreen-header no-print">
+          <button type="button" class="btn-back-arrow" onclick="backToCriteria()" aria-label="Voltar aos critérios" title="Voltar aos critérios">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+          </button>
+          <div class="subscreen-header-titles">
+            <div class="page-title">Síntese final</div>
+            <div class="page-subtitle">Materiais, horários e devolutiva</div>
           </div>
         </div>
 
@@ -900,136 +923,120 @@
         </div>
 
         <div class="card" id="synthesisPrintableArea">
-          <!-- Bloco de Identificação Oficial da Observação no Relatório e Síntese -->
-          <div id="synthesisReportMetaBox" style="background:#F8FAFC; border:1px solid #CBD5E1; border-radius:10px; padding:16px; margin-bottom:16px; page-break-inside:avoid;">
-            <div style="font-size:14px; font-weight:800; color:var(--primary-dark); margin-bottom:12px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-              <span>📋 Dados da Observação & Profissional Acompanhado(a)</span>
-              <span id="synthesisRoleBadge" style="font-size:11px; padding:3px 10px; border-radius:12px; font-weight:700; background:#EFF6FF; color:#1E40AF; border:1px solid #BFDBFE;">Docente</span>
-            </div>
-            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:10px; font-size:12px; color:#334155;">
-              <div><strong>Profissional:</strong> <span id="synthesisMetaTarget">--</span></div>
-              <div><strong>Unidade Escolar:</strong> <span id="synthesisMetaSchool">--</span></div>
-              <div id="synthesisMetaClassBox"><strong>Agrupamento / Turma:</strong> <span id="synthesisMetaClass">--</span></div>
-              <div><strong>Bimestre:</strong> <span id="synthesisMetaBimester">--</span></div>
-              <div><strong>Avaliador(a):</strong> <span id="synthesisMetaEvaluator">--</span></div>
-              <div><strong>Data do Registro:</strong> <span id="synthesisMetaDate">--</span></div>
-            </div>
-          </div>
-
-          <!-- Time and Period Box in Synthesis (Registro Fidedigno Manual - Modo Padrão / Parcial) -->
-          <div id="synthesisStandardScheduleBlock" style="background:#F8FAFC; border:1px solid #CBD5E1; border-radius:10px; padding:16px; margin-bottom:20px; page-break-inside:avoid;">
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
-              <div style="font-size:14px; font-weight:800; color:var(--primary-dark); display:flex; align-items:center; gap:6px;">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0066CC" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-                Registro de Período e Duração da Observação
+          <!-- Bloco Unificado: Dados da Observação + Data/Horários -->
+          <div id="synthesisUnifiedInfoCard" class="synthesis-unified-card">
+            <div id="synthesisReportMetaBox" class="synthesis-meta-section">
+              <div class="synthesis-unified-header">
+                <span class="synthesis-unified-title">Dados da observação</span>
+                <span id="synthesisRoleBadge" class="synthesis-role-pill" style="display:none;"></span>
               </div>
-              <span id="synthesisTimeBadge" style="font-size:11px; font-weight:700; background:#E0F2FE; color:#0369A1; padding:3px 10px; border-radius:12px;">
-                Horários Efetivos de Sala
-              </span>
+              <div class="synthesis-meta-grid">
+                <div><strong>Profissional:</strong> <span id="synthesisMetaTarget">--</span></div>
+                <div><strong>Unidade Escolar:</strong> <span id="synthesisMetaSchool">--</span></div>
+                <div id="synthesisMetaClassBox"><strong>Turma:</strong> <span id="synthesisMetaClass">--</span></div>
+                <div><strong>Bimestre:</strong> <span id="synthesisMetaBimester">--</span></div>
+                <div><strong>Avaliador(a):</strong> <span id="synthesisMetaEvaluator">--</span></div>
+                <div><strong>Data:</strong> <span id="synthesisMetaDate">--</span></div>
+              </div>
             </div>
 
-            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:12px;">
-              <div>
-                <label class="form-label" style="font-weight:700; font-size:12px;">Data da Observação</label>
-                <input type="date" id="synthesisDate" class="form-control" onchange="onSynthesisTimeChange()" style="font-weight:700; font-size:13px; color:var(--primary-dark);">
-                <div id="synthesisDateDisplay" style="display:none; padding:9px 12px; background:#fff; border:1px solid var(--border); border-radius:8px; font-size:13px; font-weight:700; color:var(--primary-dark);">--</div>
+            <!-- Subseção Integrada de Data, Início, Término e Duração (Modo Padrão / Parcial) -->
+            <div id="synthesisStandardScheduleBlock" class="synthesis-schedule-subsection">
+              <div class="synthesis-schedule-subhead">
+                <span>Horários da observação</span>
+                <span id="synthesisTimeBadge" class="synthesis-time-pill">Horários efetivos</span>
               </div>
-              <div>
-                <label class="form-label" style="font-weight:700; font-size:12px;">Horário de Início</label>
-                <input type="time" id="synthesisStartTime" class="form-control" onchange="onSynthesisTimeChange()" style="font-weight:700; font-size:13px; color:var(--primary-dark);">
-                <div id="synthesisStartTimeDisplay" style="display:none; padding:9px 12px; background:#fff; border:1px solid var(--border); border-radius:8px; font-size:13px; font-weight:700; color:var(--primary-dark);">--</div>
-              </div>
-              <div id="synthesisEndTimeBox">
-                <label class="form-label" style="font-weight:700; font-size:12px;">Horário de Término</label>
-                <input type="time" id="synthesisEndTime" class="form-control" onchange="onSynthesisTimeChange()" style="font-weight:700; font-size:13px; color:var(--primary-dark);">
-                <div id="synthesisEndTimeDisplay" style="display:none; padding:9px 12px; background:#fff; border:1px solid var(--border); border-radius:8px; font-size:13px; font-weight:700; color:var(--primary-dark);">--</div>
-              </div>
-              <div id="synthesisDurationBox">
-                <label class="form-label" style="font-weight:700; font-size:12px;">Tempo Total Observado</label>
-                <div style="padding:9px 12px; background:#fff; border:1px solid var(--border); border-radius:8px; font-size:13px; font-weight:700; color:var(--primary-dark);" id="synthesisDurationText">
-                  --
+
+              <div class="synthesis-datetime-grid">
+                <div class="synthesis-dt-field">
+                  <label class="form-label">Data da observação</label>
+                  <input type="date" id="synthesisDate" class="form-control" onchange="onSynthesisTimeChange()">
+                  <div id="synthesisDateDisplay" class="synthesis-dt-readonly" style="display:none;">--</div>
+                </div>
+                <div class="synthesis-dt-field">
+                  <label class="form-label">Início</label>
+                  <input type="time" id="synthesisStartTime" class="form-control" onchange="onSynthesisTimeChange()">
+                  <div id="synthesisStartTimeDisplay" class="synthesis-dt-readonly" style="display:none;">--</div>
+                </div>
+                <div class="synthesis-dt-field" id="synthesisEndTimeBox">
+                  <label class="form-label">Término</label>
+                  <input type="time" id="synthesisEndTime" class="form-control" onchange="onSynthesisTimeChange()">
+                  <div id="synthesisEndTimeDisplay" class="synthesis-dt-readonly" style="display:none;">--</div>
+                </div>
+                <div class="synthesis-dt-field" id="synthesisDurationBox">
+                  <label class="form-label">Tempo total</label>
+                  <div class="synthesis-dt-readonly" id="synthesisDurationText">--</div>
                 </div>
               </div>
-            </div>
 
-            <div id="synthesisTimeValidationHint" style="font-size:12px; margin-top:8px; font-weight:600; display:none;"></div>
+              <div id="synthesisTimeValidationHint" style="font-size:12px; margin-top:8px; font-weight:600; display:none;"></div>
 
-            <div id="synthesisTimeNotice" style="font-size:12px; color:#475569; margin-top:12px; background:#fff; border:1px solid #E2E8F0; padding:10px 12px; border-radius:8px; display:flex; align-items:center; gap:8px;">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#0284C7" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-              <span>💡 <strong>Registro Fidedigno:</strong> Se você estiver finalizando este instrumento em momento posterior à observação, verifique e ajuste os horários exatos em que você esteve em sala de aula.</span>
-            </div>
-          </div>
-
-          <!-- Bloco Exclusivo para Registro de Período Duplo em Turmas de Tempo Integral (Pilar 4) -->
-          <div id="synthesisIntegralScheduleBlock" style="display:none; background:#F8FAFC; border:1px solid #CBD5E1; border-radius:10px; padding:16px; margin-bottom:20px; page-break-inside:avoid;">
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; flex-wrap:wrap; gap:8px;">
-              <div style="font-size:14px; font-weight:800; color:#581C87; display:flex; align-items:center; gap:6px;">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#7C3AED" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-                Registro de Período Duplo · Turma em Tempo Integral
+              <div id="synthesisTimeNotice" class="synthesis-time-notice">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#0284C7" stroke-width="2.2" style="flex-shrink:0;"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                <span>O horário de término será registrado automaticamente ao finalizar a observação.</span>
               </div>
-              <span id="synthesisIntegralStageBadge" style="font-size:11px; font-weight:700; background:#FAF5FF; color:#6B21A8; border:1px solid #E9D5FF; padding:3px 10px; border-radius:12px;">
-                ☀️ Etapa 1: Turno Matutino
-              </span>
             </div>
 
-            <!-- Grid com 2 colunas para os dois turnos -->
-            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(280px, 1fr)); gap:14px;">
-              <!-- Turno Matutino -->
-              <div style="background:#EFF6FF; border:1px solid #BFDBFE; border-radius:8px; padding:12px;">
-                <div style="font-size:12px; font-weight:800; color:#1D4ED8; margin-bottom:8px; display:flex; justify-content:space-between; align-items:center;">
-                  <span>☀️ Turno Matutino (Manhã)</span>
-                  <span id="synthesisMorningStatusBadge" style="font-size:10px; font-weight:700; background:#DBEAFE; color:#1E40AF; padding:2px 6px; border-radius:8px;">Em andamento</span>
-                </div>
-                <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
-                  <div>
-                    <label class="form-label" style="font-weight:700; font-size:11px;">Início Manhã</label>
-                    <input type="time" id="synthesisMorningStartTime" class="form-control" onchange="onSynthesisIntegralTimeChange()" style="font-size:12px; font-weight:700;">
-                    <div id="synthesisMorningStartTimeDisp" style="display:none; padding:6px 10px; background:#fff; border:1px solid #BFDBFE; border-radius:6px; font-size:12px; font-weight:700; color:#1D4ED8;">--</div>
+            <!-- Subseção Integrada de Período Duplo em Turmas de Tempo Integral (Pilar 4) -->
+            <div id="synthesisIntegralScheduleBlock" class="synthesis-schedule-subsection" style="display:none;">
+              <div class="synthesis-schedule-subhead">
+                <span style="color:#581C87;">Período duplo · Tempo integral</span>
+                <span id="synthesisIntegralStageBadge" class="synthesis-time-pill" style="background:#FAF5FF; color:#6B21A8; border:1px solid #E9D5FF;">
+                  Etapa 1: Turno Matutino
+                </span>
+              </div>
+
+              <div class="synthesis-integral-grid">
+                <div class="synthesis-integral-box is-morning">
+                  <div class="synthesis-integral-box-head">
+                    <span>Turno Matutino (Manhã)</span>
+                    <span id="synthesisMorningStatusBadge" class="synthesis-integral-badge is-morning">Em andamento</span>
                   </div>
-                  <div>
-                    <label class="form-label" style="font-weight:700; font-size:11px;">Término Manhã</label>
-                    <input type="time" id="synthesisMorningEndTime" class="form-control" onchange="onSynthesisIntegralTimeChange()" style="font-size:12px; font-weight:700;">
-                    <div id="synthesisMorningEndTimeDisp" style="display:none; padding:6px 10px; background:#fff; border:1px solid #BFDBFE; border-radius:6px; font-size:12px; font-weight:700; color:#1D4ED8;">--</div>
+                  <div class="synthesis-integral-inputs">
+                    <div class="synthesis-dt-field">
+                      <label class="form-label">Início Manhã</label>
+                      <input type="time" id="synthesisMorningStartTime" class="form-control" onchange="onSynthesisIntegralTimeChange()">
+                      <div id="synthesisMorningStartTimeDisp" class="synthesis-dt-readonly" style="display:none;">--</div>
+                    </div>
+                    <div class="synthesis-dt-field">
+                      <label class="form-label">Término Manhã</label>
+                      <input type="time" id="synthesisMorningEndTime" class="form-control" onchange="onSynthesisIntegralTimeChange()">
+                      <div id="synthesisMorningEndTimeDisp" class="synthesis-dt-readonly" style="display:none;">--</div>
+                    </div>
                   </div>
+                  <div class="synthesis-integral-dur" id="synthesisMorningDurationText">Duração: --</div>
                 </div>
-                <div style="font-size:11px; color:#1E40AF; margin-top:6px; font-weight:600;" id="synthesisMorningDurationText">
-                  Duração: --
+
+                <div id="synthesisAfternoonContainer" class="synthesis-integral-box is-afternoon">
+                  <div class="synthesis-integral-box-head">
+                    <span>Turno Vespertino (Tarde)</span>
+                    <span id="synthesisAfternoonStatusBadge" class="synthesis-integral-badge is-afternoon">Aguardando retorno</span>
+                  </div>
+                  <div class="synthesis-integral-inputs">
+                    <div class="synthesis-dt-field">
+                      <label class="form-label">Início Tarde</label>
+                      <input type="time" id="synthesisAfternoonStartTime" class="form-control" onchange="onSynthesisIntegralTimeChange()">
+                      <div id="synthesisAfternoonStartTimeDisp" class="synthesis-dt-readonly" style="display:none;">--</div>
+                    </div>
+                    <div class="synthesis-dt-field">
+                      <label class="form-label">Término Tarde</label>
+                      <input type="time" id="synthesisAfternoonEndTime" class="form-control" onchange="onSynthesisIntegralTimeChange()">
+                      <div id="synthesisAfternoonEndTimeDisp" class="synthesis-dt-readonly" style="display:none;">--</div>
+                    </div>
+                  </div>
+                  <div class="synthesis-integral-dur" id="synthesisAfternoonDurationText">Duração: --</div>
                 </div>
               </div>
 
-              <!-- Turno Vespertino -->
-              <div id="synthesisAfternoonContainer" style="background:#FFFBEB; border:1px solid #FDE68A; border-radius:8px; padding:12px;">
-                <div style="font-size:12px; font-weight:800; color:#B45309; margin-bottom:8px; display:flex; justify-content:space-between; align-items:center;">
-                  <span>🌅 Turno Vespertino (Tarde)</span>
-                  <span id="synthesisAfternoonStatusBadge" style="font-size:10px; font-weight:700; background:#FEF3C7; color:#92400E; padding:2px 6px; border-radius:8px;">Aguardando retorno</span>
-                </div>
-                <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
-                  <div>
-                    <label class="form-label" style="font-weight:700; font-size:11px;">Início Tarde</label>
-                    <input type="time" id="synthesisAfternoonStartTime" class="form-control" onchange="onSynthesisIntegralTimeChange()" style="font-size:12px; font-weight:700;">
-                    <div id="synthesisAfternoonStartTimeDisp" style="display:none; padding:6px 10px; background:#fff; border:1px solid #FDE68A; border-radius:6px; font-size:12px; font-weight:700; color:#B45309;">--</div>
-                  </div>
-                  <div>
-                    <label class="form-label" style="font-weight:700; font-size:11px;">Término Tarde</label>
-                    <input type="time" id="synthesisAfternoonEndTime" class="form-control" onchange="onSynthesisIntegralTimeChange()" style="font-size:12px; font-weight:700;">
-                    <div id="synthesisAfternoonEndTimeDisp" style="display:none; padding:6px 10px; background:#fff; border:1px solid #FDE68A; border-radius:6px; font-size:12px; font-weight:700; color:#B45309;">--</div>
-                  </div>
-                </div>
-                <div style="font-size:11px; color:#B45309; margin-top:6px; font-weight:600;" id="synthesisAfternoonDurationText">
-                  Duração: --
-                </div>
+              <div class="synthesis-integral-total">
+                <span>Carga horária total (Manhã + Tarde):</span>
+                <strong id="synthesisIntegralTotalDurationText">--</strong>
               </div>
-            </div>
 
-            <!-- Bloco de Consolidação Total -->
-            <div style="margin-top:12px; background:#fff; border:1px solid #E2E8F0; padding:10px 14px; border-radius:8px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-              <span style="font-size:12px; font-weight:700; color:#334155;">⏱️ Carga Horária Total Observada na Turma (Manhã + Tarde):</span>
-              <span id="synthesisIntegralTotalDurationText" style="font-size:13px; font-weight:800; color:#7C3AED;">--</span>
-            </div>
-
-            <div id="synthesisIntegralTimeNotice" style="font-size:12px; color:#475569; margin-top:10px; background:#FAF5FF; border:1px solid #E9D5FF; padding:10px 12px; border-radius:8px; display:flex; align-items:center; gap:8px;">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#7C3AED" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-              <span>💡 <em>Para turmas em Tempo Integral, o formulário único avalia o planejamento conjunto das 4 professoras regentes. Conclua e salve o turno da manhã para retomar à tarde. O envio definitivo é liberado após o registro da tarde.</em></span>
+              <div id="synthesisIntegralTimeNotice" class="synthesis-time-notice">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#7C3AED" stroke-width="2.2" style="flex-shrink:0;"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                <span>Em Tempo Integral, conclua a manhã como rascunho e finalize após o registro da tarde.</span>
+              </div>
             </div>
           </div>
 
@@ -1056,9 +1063,6 @@
                 <h3 style="font-size:15px; font-weight:700; color:var(--primary-dark);">
                   4. Ocorrências e Registros de Campo Vinculados
                 </h3>
-                <button class="btn btn-secondary no-print" style="font-size:11px; padding:6px 10px;" onclick="importNotesIntoSynthesis()">
-                  + Importar Ocorrências da Observação
-                </button>
               </div>
               <div id="synthesisLinkedNotesContainer" style="margin-top:8px;"></div>
             </div>
@@ -1068,7 +1072,7 @@
           <div style="margin-top:20px; margin-bottom:14px;" id="synthesisPhotosBlock" class="no-print">
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
               <h3 style="font-size:15px; font-weight:700; color:var(--primary-dark);" id="synthesisPhotosTitle">
-                📷 Evidências Fotográficas Anexadas
+                Evidências fotográficas
               </h3>
               <div id="synthesisPhotosActionBox"></div>
             </div>
@@ -1109,18 +1113,34 @@
             </div>
           </div>
 
-          <div style="display:flex; gap:12px; justify-content:flex-end; margin-top:24px;" id="synthesisActionButtons" class="no-print"></div>
+          <div id="synthesisActionButtons" class="synthesis-action-buttons no-print"></div>
         </div>
       </div>
     </section>
 
     <!-- ================= SCREEN 6: DIAGNÓSTICO & PAINEL ================= -->
     <section id="screenIndicators" class="app-screen">
-      <div class="page-title-row" style="margin-bottom: 14px;">
-        <div class="page-title">Índices para Diagnóstico</div>
+      <div class="ind-header-clean">
+        <div>
+          <div class="page-title">Dados</div>
+          <div id="indicatorsHeaderScopeSub" class="ind-header-sub"></div>
+        </div>
+        <button type="button" class="btn btn-secondary ind-header-pdf-btn no-print" onclick="exportCurrentIndicatorsView()" title="Exportar Relatório em PDF" aria-label="Exportar PDF">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+          <span>PDF</span>
+        </button>
       </div>
 
-      <!-- Barra de Filtros Integrada e Harmônica (Pilar 9: Desktop Grid com Bimestre) -->
+      <!-- Pílula Compacta de Contexto & Gatilho de Filtros (Mobile-First) -->
+      <div id="indicatorsContextBar" class="ind-context-bar no-print">
+        <div id="indicatorsContextSummary" class="ind-context-summary">2026</div>
+        <button type="button" id="btnOpenIndFiltersSheet" class="btn btn-secondary ind-context-filter-btn" onclick="openMobileIndicatorsFiltersModal()">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
+          <span>Filtrar</span>
+        </button>
+      </div>
+
+      <!-- Barra de Filtros Integrada (Visível no Desktop >= 900px) -->
       <div id="indicatorsFilterToolbar" class="indicators-filter-toolbar">
         <div class="indicators-filters-grid">
           
@@ -1143,7 +1163,7 @@
           </div>
 
           <!-- Seletor 2: Unidade Escolar / Polo Regional -->
-          <div class="indicators-filter-field">
+          <div id="indicatorsUnitWrapper" class="indicators-filter-field">
             <label id="indicatorsUnitLabel" class="indicators-filter-label">Unidade escolar</label>
             <select id="indicatorsUnitFilter" class="form-select form-control" onchange="onIndicatorsUnitChange()" style="font-weight:600; color:var(--text-primary);">
               <option value="ALL">Todas as Unidades do Escopo</option>
@@ -1159,19 +1179,19 @@
             </select>
           </div>
 
-          <!-- Seletor 3: Turma / Docente -->
-          <div class="indicators-filter-field">
+          <!-- Seletor 3: Turma -->
+          <div id="indicatorsMemberWrapper" class="indicators-filter-field">
             <div style="display:flex; justify-content:space-between; align-items:center;">
-              <label id="indicatorsMemberLabel" class="indicators-filter-label">Professora / docente</label>
+              <label id="indicatorsMemberLabel" class="indicators-filter-label">Turma</label>
               <a href="javascript:void(0)" id="btnIndicatorsClearMember" onclick="clearTeacherLongitudinalFilter()" style="font-size:11px; font-weight:700; color:var(--primary); text-decoration:none; display:none;">Ver todas</a>
             </div>
-            <select id="indicatorsMemberFilter" class="form-select form-control" onchange="renderIndicatorsScreen()" style="font-weight:600; color:var(--primary);" title="Selecione para análise individual">
-              <option value="ALL">Todas (Visão Geral)</option>
+            <select id="indicatorsMemberFilter" class="form-select form-control" onchange="renderIndicatorsScreen()" style="font-weight:600; color:var(--primary);" title="Selecione uma turma para filtrar">
+              <option value="ALL">Todas as turmas</option>
             </select>
           </div>
 
-          <!-- Seletor 4: Bimestre de Referência (Pilar 9) -->
-          <div class="indicators-filter-field">
+          <!-- Seletor 4: Bimestre de Referência (Sincronizado com #indicatorsBimesterPills) -->
+          <div id="indicatorsBimesterWrapper" class="indicators-filter-field" style="display:none;">
             <label class="indicators-filter-label">Bimestre</label>
             <select id="indicatorsBimesterFilter" class="form-select form-control" onchange="renderIndicatorsScreen()" style="font-weight:700; color:var(--text-primary);" title="Filtre as observações por bimestre escolar">
               <option value="ALL">Ano Completo (Todos)</option>
@@ -1199,8 +1219,25 @@
         </div>
       </div>
 
-      <!-- PILAR 20: Seletor de Modo de Análise (Escopo vs. Referencial | Comparativo Turma contra Turma) -->
-      <div id="indicatorsModeSwitcher" class="indicators-mode-switcher no-print">
+      <!-- Acesso Direto de Bimestres (Mobile & Desktop) -->
+      <div id="indicatorsBimesterPills" class="ind-bimester-pills no-print" role="group" aria-label="Filtro rápido de bimestre">
+        <button type="button" class="ind-bim-pill active" data-bimester="ALL" onclick="selectIndicatorsBimesterPill('ALL')">Ano todo</button>
+        <button type="button" class="ind-bim-pill" data-bimester="1º Bimestre" onclick="selectIndicatorsBimesterPill('1º Bimestre')">1º Bim</button>
+        <button type="button" class="ind-bim-pill" data-bimester="2º Bimestre" onclick="selectIndicatorsBimesterPill('2º Bimestre')">2º Bim</button>
+        <button type="button" class="ind-bim-pill" data-bimester="3º Bimestre" onclick="selectIndicatorsBimesterPill('3º Bimestre')">3º Bim</button>
+        <button type="button" class="ind-bim-pill" data-bimester="4º Bimestre" onclick="selectIndicatorsBimesterPill('4º Bimestre')">4º Bim</button>
+      </div>
+
+      <!-- Seletor Unificado de 4 Lentes (Resumo | Dimensões | Comparar | Cobertura) -->
+      <div id="indicatorsLensNav" class="indicators-lens-nav no-print" role="tablist" aria-label="Lentes analíticas">
+        <button type="button" class="ind-lens-btn active" id="lensBtnSummary" onclick="setIndicatorsLens('summary')">Resumo</button>
+        <button type="button" class="ind-lens-btn" id="lensBtnEvolution" onclick="setIndicatorsLens('evolution')">Dimensões</button>
+        <button type="button" class="ind-lens-btn" id="lensBtnCompare" onclick="setIndicatorsLens('compare')">Comparar</button>
+        <button type="button" class="ind-lens-btn" id="lensBtnCoverage" onclick="setIndicatorsLens('coverage')">Cobertura</button>
+      </div>
+
+      <!-- PILAR 20: Seletor de Modo de Análise (Mantido para compatibilidade legada, oculto em favor das 4 lentes) -->
+      <div id="indicatorsModeSwitcher" class="indicators-mode-switcher legacy-hidden-switcher no-print">
         <button type="button" class="indicators-mode-btn active" id="btnIndModeStandard" onclick="setIndicatorsCompareMode('standard')">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
           <span>Minha UE / Escopo vs. Referencial</span>
@@ -1217,7 +1254,7 @@
           <div class="class-compare-field">
             <label for="indicatorsCompareClassA" class="class-compare-label">
               <span class="class-compare-dot-a"></span>
-              <span>Turma 1 (Referência)</span>
+              <span>Turma 1</span>
             </label>
             <select id="indicatorsCompareClassA" class="form-select form-control" onchange="onIndicatorsCompareClassChange()"></select>
           </div>
@@ -1230,15 +1267,15 @@
           <div class="class-compare-field">
             <label for="indicatorsCompareClassB" class="class-compare-label">
               <span class="class-compare-dot-b"></span>
-              <span>Turma 2 (Comparada)</span>
+              <span>Turma 2</span>
             </label>
             <select id="indicatorsCompareClassB" class="form-select form-control" onchange="onIndicatorsCompareClassChange()"></select>
           </div>
         </div>
       </div>
 
-      <!-- Segmented Navigation (Sub-abas Humanizadas do Painel de Indicadores) -->
-      <div class="indicators-subtabs-nav" id="indicatorsSubTabsNav">
+      <!-- Segmented Navigation (Compatibilidade legada, substituído visualmente por #indicatorsLensNav) -->
+      <div class="indicators-subtabs-nav legacy-hidden-switcher" id="indicatorsSubTabsNav">
         <button type="button" class="indicators-icon-tab-btn indicators-subtab-pill active" id="pillIndKpis" onclick="switchIndicatorsSubTab('kpis')" title="Visão Geral & Prioridades Formativas" aria-label="Visão Geral">
           <svg class="tab-icon-svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
           <span class="tab-text" id="pillIndKpisLabel">
@@ -1282,12 +1319,16 @@
       <div class="page-title-row history-header-row">
         <div>
           <div class="page-title">Histórico de Observações</div>
-          <div class="page-subtitle" id="historyScreenSubtitle">Consultas e auditoria de registros com filtros avançados</div>
+          <div class="page-subtitle" id="historyScreenSubtitle">Consultas e registros da unidade escolar</div>
+        </div>
+        <div class="history-view-toggle" id="historyMainModeToggle" style="display:none;">
+          <button type="button" id="btnHistMainObs" class="history-toggle-btn active-tab" onclick="setHistorySubTab('observations')">Observações</button>
+          <button type="button" id="btnHistMainOcc" class="history-toggle-btn" onclick="setHistorySubTab('occurrences')">Ocorrências</button>
         </div>
       </div>
 
       <!-- Barra de Controle Justificada no Bloco -->
-      <div class="history-toolbar-card">
+      <div class="history-toolbar-card" id="historyToolbarCard">
         <div class="history-toolbar-controls">
           <div class="history-view-toggle">
             <button id="btnHistDrafts" class="history-toggle-btn active-tab" onclick="filterHistory('drafts')">Meus Rascunhos</button>
@@ -1310,8 +1351,12 @@
         </div>
       </div>
 
+      <button type="button" id="btnToggleHistFilters" class="btn btn-secondary mobile-hist-filters-btn" onclick="toggleHistoryMobileFilters()" aria-expanded="false">
+        Filtros avançados
+      </button>
+
       <!-- Advanced Filters Bar for High Volume Evaluations -->
-      <div class="filter-panel history-filter-panel">
+      <div class="filter-panel history-filter-panel is-collapsible-mobile" id="historyFilterPanel">
         <div class="filter-field-full">
           <label class="form-label" style="font-size:11px;">Buscar por Nome ou Escola</label>
           <input type="text" id="histFilterName" class="form-input" placeholder="Ex: Ana Silva, CMEI..." oninput="renderHistoryScreen()">
@@ -1347,24 +1392,6 @@
             <option value="4º Bimestre">4º Bimestre</option>
           </select>
         </div>
-        <div class="filter-field-col">
-          <label class="form-label" style="font-size:11px;">Uso de Materiais</label>
-          <select id="histFilterMaterial" class="form-select" onchange="renderHistoryScreen()">
-            <option value="ALL">Todos os Níveis</option>
-            <option value="1">Nível 1 (Folhas xerox)</option>
-            <option value="2">Nível 2 (Predomínio estruturado)</option>
-            <option value="3">Nível 3 (Materiais expressivos)</option>
-            <option value="4">Nível 4 (Rico & Autônomo)</option>
-          </select>
-        </div>
-        <div class="filter-field-col">
-          <label class="form-label" style="font-size:11px;">Status de Arquivamento</label>
-          <select id="histFilterArchiveStatus" class="form-select" onchange="renderHistoryScreen()">
-            <option value="active">Observações Ativas</option>
-            <option value="archived">Observações Arquivadas</option>
-            <option value="all">Todas as Observações</option>
-          </select>
-        </div>
         <!-- Function filter (Available for higher access levels) -->
         <div id="histFilterRoleGroup" class="filter-field-full" style="display:none;">
           <label class="form-label" style="font-size:11px;">Função / Cargo</label>
@@ -1388,16 +1415,19 @@
       </div>
 
       <div id="historyCardsContainer" class="grid-2col"></div>
+      <div id="historyOccurrencesContainer" style="display:none;"></div>
     </section>
 
-    <!-- ================= SCREEN 8: REGISTROS QUALITATIVOS (OCORRÊNCIAS DE CAMPO) ================= -->
+    <!-- ================= SCREEN 8: REGISTROS QUALITATIVOS (OCORRÊNCIAS / ENCAMINHAMENTOS) ================= -->
     <section id="screenNotes" class="app-screen">
       <div class="page-title-row notes-header-row">
         <div>
-          <div class="page-title">Ocorrências de Campo</div>
-          <div class="page-subtitle">Anotações qualitativas para subsidiar a devolutiva final e intervenções pedagógicas</div>
+          <div class="page-title" id="notesScreenTitle">Ocorrências de Campo</div>
+          <div class="page-subtitle" id="notesScreenSubtitle">Anotações qualitativas para subsidiar a devolutiva final e intervenções pedagógicas</div>
         </div>
       </div>
+
+      <div id="formadoraNoteComposerContainer" style="display:none;"></div>
 
       <!-- Toolbar de Filtros e Ações do Bloco de Notas Justificado no Bloco -->
       <div class="notes-toolbar-card">
@@ -1428,7 +1458,7 @@
         </div>
       </div>
 
-      <div class="card" style="background:#F8FAFC; border-color:#E2E8F0; margin-bottom:20px;">
+      <div class="card" id="notesInfoCard" style="background:#F8FAFC; border-color:#E2E8F0; margin-bottom:20px;">
         <div style="font-size:13px; font-weight:700; color:var(--primary-dark);">Instrumento de Apoio Formativo (Não Punitivo)</div>
         <p style="font-size:12px; color:#475569; margin-top:4px;">
           Espaço destinado ao registro pontual de situações qualitativas da rotina que não se encaixam de forma direta na escala numérica do roteiro, servindo de base para a devolutiva e encaminhamentos com o docente.
@@ -1441,13 +1471,18 @@
     <!-- ================= SCREEN: MATRIZES DE REFERÊNCIA OFICIAIS ================= -->
     <section id="screenRefDocs" class="app-screen">
       <div class="page-title-row">
-        <div>
-          <div class="page-title">Matrizes de Referência Oficiais</div>
-          <div class="page-subtitle">Instrumentos oficiais de acompanhamento, consulta pedagógica e upload de diretrizes da Educação Infantil de Patos</div>
+        <div class="subscreen-header-left">
+          <button type="button" class="btn-back-arrow" onclick="navigateBack('home')" aria-label="Voltar" title="Voltar">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+          </button>
+          <div class="subscreen-header-titles">
+            <div class="page-title">Matrizes de Referência Oficiais</div>
+            <div class="page-subtitle">Instrumentos oficiais de acompanhamento, consulta pedagógica e upload de diretrizes da Educação Infantil de Patos</div>
+          </div>
         </div>
         <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
           <button class="btn btn-secondary" onclick="openOrDownloadPDF('teacher', false)" title="Abrir Matriz Docente em Nova Aba">Matriz Docente</button>
-          <button class="btn btn-secondary" onclick="openOrDownloadPDF('coordinator', false)" title="Abrir Instrumento de Coordenação em Nova Aba">Matriz Coordenadores</button>
+          <button class="btn btn-secondary" id="btnQuickRefCoordinator" onclick="openOrDownloadPDF('coordinator', false)" title="Abrir Instrumento de Coordenação em Nova Aba">Matriz Coordenadores</button>
         </div>
       </div>
 
@@ -1517,7 +1552,7 @@
         </div>
 
         <!-- Documento 2: Matriz de Coordenadores -->
-        <div class="card" style="margin:0; padding:20px; border:1px solid #CBD5E1; background:#FFFFFF; display:flex; flex-direction:column; justify-content:space-between; gap:16px; border-radius:12px; box-shadow:0 1px 3px rgba(0,0,0,0.05);">
+        <div id="refDocCoordinatorCard" class="card" style="margin:0; padding:20px; border:1px solid #CBD5E1; background:#FFFFFF; display:flex; flex-direction:column; justify-content:space-between; gap:16px; border-radius:12px; box-shadow:0 1px 3px rgba(0,0,0,0.05);">
           <div>
             <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:12px; margin-bottom:10px;">
               <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
@@ -1698,28 +1733,42 @@
   <nav class="mobile-tabbar" id="mainMobileTabbar" style="justify-content: space-between; overflow: hidden;">
     <button class="tabbar-item active" id="mobTabHome" onclick="navigateToTab('home')" style="max-width: 25%;">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
-      Início
-    </button>
-    <button class="tabbar-item" id="mobTabSchedule" onclick="navigateToTab('schedule')" style="max-width: 25%;">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/></svg>
-      Agenda
+      <span class="tabbar-label">Início</span>
     </button>
     <button class="tabbar-item" id="mobTabDiag" onclick="navigateToTab('indicators')" style="max-width: 25%;">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
-      Painel
+      <span class="tabbar-label">Dados</span>
+    </button>
+    <button class="tabbar-item" id="mobTabHist" onclick="navigateToTab('history')" style="display:none; max-width: 25%;">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+      <span class="tabbar-label">Histórico</span>
+    </button>
+    <button class="tabbar-item" id="mobTabSchool" onclick="navigateToTab('opManagement')" style="display:none; max-width: 25%;">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18M3 7l9-4 9 4v14M9 21V9h6v12"/></svg>
+      <span class="tabbar-label">Escola</span>
+    </button>
+    <button class="tabbar-item" id="mobTabNotes" onclick="navigateToTab('notes')" style="display:none; max-width: 25%;">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/></svg>
+      <span class="tabbar-label">Notas</span>
+    </button>
+    <button class="tabbar-item" id="mobTabSchedule" onclick="navigateToTab('schedule')" style="display:none; max-width: 25%;">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/></svg>
+      <span class="tabbar-label">Agenda</span>
     </button>
     <button class="tabbar-item" id="mobTabInsumos" onclick="navigateToTab('insumos')" style="display:none; max-width: 50%;">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
-      Insumos
+      <span class="tabbar-label">Insumos</span>
     </button>
-    <button class="tabbar-item" id="mobTabMenu" onclick="openMobileMenu()" style="max-width: 25%;">
+    <button class="tabbar-item" id="mobTabMenu" onclick="openMobileMenu()" style="display:none; max-width: 25%;">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
-      Mais
+      <span class="tabbar-label">Menu</span>
     </button>
   </nav>
 
   <!-- Dedicated Dimension Bottom Bar during active observation (Icons only) -->
   <nav class="dim-bottom-bar" id="dimBottomBar" style="display:none;"></nav>
+  <div id="obsDimQuickBackdrop" class="obs-dim-quick-backdrop" style="display:none;" onclick="closeDimQuickMenu()"></div>
+  <div id="obsDimQuickMenu" class="obs-dim-quick-menu" style="display:none;" role="menu" aria-label="Dimensões do instrumento"></div>
 
   <!-- Botão Flutuante Arrastável (FAB) para Ações Rápidas na Avaliação -->
   <div id="fabActiveObsContainer" style="display:none;">
@@ -1788,7 +1837,7 @@
 
       <div id="roleBoxFormador" class="level-box" onclick="selectUserAccount('clarice')">
         <div class="level-box-title">Formadora Pedagógica (Clarice Barbosa)</div>
-        <div class="level-box-desc">Acompanhamento e avaliação das Coordenadoras sob sua supervisão. Visualiza avaliações das docentes das escolas vinculadas.</div>
+        <div class="level-box-desc" id="roleBoxFormadorDesc">Painel comparativo das escolas e coordenadoras do seu polo, evolução longitudinal e encaminhamentos formativos.</div>
       </div>
 
       <div id="roleBoxTecnico" class="level-box" onclick="selectUserAccount('helena')">
@@ -1796,14 +1845,24 @@
         <div class="level-box-desc">Governança central e acesso irrestrito a toda a rede municipal (32 UEs e Polos), consolidados, gestão de formadores, alocação de polos e rubricas.</div>
       </div>
 
-      <div id="roleBoxGestor" class="level-box" onclick="selectUserAccount('gestor_teste')">
+      <div id="roleBoxGestor" class="level-box" style="display:none;" onclick="selectUserAccount('gestor_teste')">
         <div class="level-box-title">Gestor(a) Escolar · Infraestrutura e Insumos (Homologação)</div>
         <div class="level-box-desc">Checklist estrutural da unidade, resolução autônoma via PDDE da escola e envio de solicitações centralizadas à SEMED.</div>
       </div>
 
-      <div id="roleBoxSuprimentos" class="level-box" onclick="selectUserAccount('rafael_suprimentos')">
+      <div id="roleBoxSuprimentos" class="level-box" style="display:none;" onclick="selectUserAccount('rafael_suprimentos')">
         <div class="level-box-title">Setor de Suprimentos · SEMED (Rafael)</div>
         <div class="level-box-desc">Gestão centralizada das demandas de todas as UEs na esteira: Recebido, Em Cotação / Compra, Em Distribuição e Entregue.</div>
+      </div>
+
+      <div id="desktopSecondaryModulesToggleBox" class="desktop-only-control secondary-modules-toggle-box">
+        <div style="flex:1; min-width:0;">
+          <div style="font-size:12.5px; font-weight:700; color:var(--ink-primary);">Liberar módulos secundários no computador</div>
+          <div style="font-size:11.5px; color:var(--ink-muted); margin-top:2px;">Exibe avaliação de coordenações e Insumos/SEMED apenas nesta sessão desktop.</div>
+        </div>
+        <button type="button" id="btnToggleDesktopSecondaryModules" class="btn btn-secondary secondary-toggle-btn" aria-pressed="false" onclick="toggleDesktopSecondaryModules()">
+          Desativado
+        </button>
       </div>
     </div>
   </div>
@@ -1866,7 +1925,7 @@
         </div>
 
         <!-- Documento 2: Matriz de Coordenadores -->
-        <div class="card" style="margin:0; padding:16px; border:1px solid #CBD5E1; background:#FFFFFF; display:flex; flex-direction:column; gap:12px;">
+        <div id="refDocCoordinatorModalCard" class="card" style="margin:0; padding:16px; border:1px solid #CBD5E1; background:#FFFFFF; display:flex; flex-direction:column; gap:12px;">
           <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:12px;">
             <div style="flex:1;">
               <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
@@ -1919,6 +1978,23 @@
           <div style="font-size:12px; color:var(--text-secondary); margin-top:2px;">Consolidação cronológica e técnica integral (Convenção unificada 0.1 a 0.15)</div>
         </div>
         <button class="btn btn-secondary" style="padding:6px 10px;" onclick="closeChangelogModal()">✕</button>
+      </div>
+
+      <!-- VERSÃO 1.82 - REESTRUTURAÇÃO MOBILE-FIRST, HUB COMPARATIVO E ISOLAMENTO DE MÓDULOS SECUNDÁRIOS -->
+      <div style="margin-bottom:20px; border-left:3px solid var(--primary); padding-left:14px;">
+        <div style="display:flex; align-items:center; gap:8px;">
+          <span style="font-size:14px; font-weight:800; color:var(--primary-dark);">Versão 1.82 · v8.2.48</span>
+          <span style="font-size:11px; background:#EFF6FF; color:var(--primary); padding:2px 8px; border-radius:12px; font-weight:700;">24/11/2026</span>
+        </div>
+        <div style="font-size:12px; color:var(--text-secondary); margin-top:4px;">
+          Reestruturação Mobile-First, Hub Comparativo Multinível e Isolamento de Módulos Secundários:
+        </div>
+        <ul style="font-size:12px; color:var(--text-primary); margin-top:8px; line-height:1.6; padding-left:16px;">
+          <li><strong>Foco no Instrumento Único &amp; Isolamento Desktop-Only:</strong> Avaliação de Coordenações e Insumos/SEMED ocultos no celular e desativados por padrão no computador (liberáveis via interruptor no seletor de usuário <code>#modalRole</code>).</li>
+          <li><strong>Observação Fluida no Celular:</strong> Topo fixo com progresso (<code>X/Y</code>) e <code>Salvar e sair</code>, pills horizontais legíveis por dimensão, rodapé guiado (<code>← Anterior | Próxima →</code>), grade tátil 2×2 e <em>progressive disclosure</em> em comentários e fotos, aposentando o FAB flutuante.</li>
+          <li><strong>Hub de Dados em 4 Lentes (<code>Resumo</code>, <code>Comparar</code>, <code>Evolução</code>, <code>Cobertura</code>):</strong> Pílula de contexto + gaveta de filtros, comparativo agregado entre Coordenadoras/Escolas do Polo vs. Rede para Formadoras, comparativo de Polos/Unidades e Turma vs. Turma.</li>
+          <li><strong>Navegação Limpa (máx. 4 abas) &amp; Fluxos Integrados:</strong> Próximas observações na tela inicial, ocorrências contextuais no Histórico e Encaminhamentos Formativos dedicados à Formadora.</li>
+        </ul>
       </div>
 
       <!-- VERSÃO 1.81 - ONDA 4: MÓDULO DO GESTOR ESCOLAR, INFRAESTRUTURA E ESTEIRA SEMED (PILAR 21) -->
@@ -5272,28 +5348,12 @@
     <div class="modal-panel mobile-bottom-sheet-panel" onclick="event.stopPropagation()">
       <div class="mobile-bottom-sheet-handle"></div>
       
-      <div style="display:flex; justify-content:space-between; align-items:center; width:100%; margin-bottom:4px;">
-        <div style="display:flex; align-items:center; gap:8px;">
-          <svg class="btn-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <line x1="4" y1="21" x2="4" y2="14"></line>
-            <line x1="4" y1="10" x2="4" y2="3"></line>
-            <line x1="12" y1="21" x2="12" y2="12"></line>
-            <line x1="12" y1="8" x2="12" y2="3"></line>
-            <line x1="20" y1="21" x2="20" y2="16"></line>
-            <line x1="20" y1="12" x2="20" y2="3"></line>
-            <line x1="1" y1="14" x2="7" y2="14"></line>
-            <line x1="9" y1="8" x2="15" y2="8"></line>
-            <line x1="17" y1="16" x2="23" y2="16"></line>
-          </svg>
-          <h3 style="margin:0; font-size:16px; font-weight:800; color:var(--primary-dark);">Filtros para Diagnóstico</h3>
-        </div>
-        <button type="button" class="btn-close-modal" onclick="closeMobileIndicatorsFiltersModal()" style="background:none; border:none; font-size:20px; font-weight:700; cursor:pointer; color:var(--text-secondary); line-height:1;">&times;</button>
+      <div style="display:flex; justify-content:space-between; align-items:center; width:100%; margin-bottom:14px;">
+        <h3 style="margin:0; font-size:17px; font-weight:700; color:var(--ink-primary);">Filtros</h3>
+        <button type="button" class="btn-close-modal" onclick="closeMobileIndicatorsFiltersModal()" style="background:none; border:none; font-size:22px; font-weight:600; cursor:pointer; color:var(--ink-muted); line-height:1; min-width:36px; min-height:36px;">&times;</button>
       </div>
-      <p style="margin:0 0 16px 0; font-size:12px; color:var(--text-secondary);">
-        Defina a unidade, turma ou docente e o bimestre para recalcular instantaneamente os índices e a visualização por dimensão.
-      </p>
 
-      <div class="mobile-bottom-sheet-body" style="display:flex; flex-direction:column; gap:14px;">
+      <div class="mobile-bottom-sheet-body" style="display:flex; flex-direction:column; gap:12px;">
         
         <!-- Público-Alvo (se aplicável ao perfil) -->
         <div id="mobileIndTargetTypeGroup" class="form-group" style="margin-bottom:0;">
@@ -5305,7 +5365,7 @@
         </div>
 
         <!-- Unidade Escolar / Polo Regional (Mobile) -->
-        <div class="form-group" style="margin-bottom:0;">
+        <div id="mobileIndUnitGroup" class="form-group" style="margin-bottom:0;">
           <label id="mobileIndUnitLabel" class="form-label" style="font-size:12px; font-weight:700; color:var(--text-secondary);">Unidade Escolar</label>
           <select id="mobileIndUnitFilter" class="form-select form-control" onchange="syncMobileToDesktopFilters('unit')" style="width:100%; height:44px; font-weight:600; font-size:13px;">
           </select>
@@ -5320,18 +5380,18 @@
           </select>
         </div>
 
-        <!-- Turma / Docente -->
+        <!-- Turma -->
         <div class="form-group" style="margin-bottom:0;">
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:5px;">
-            <label id="mobileIndMemberLabel" class="form-label" style="margin:0; font-size:12px; font-weight:700; color:var(--text-secondary);">Professora / Docente</label>
+            <label id="mobileIndMemberLabel" class="form-label" style="margin:0; font-size:12px; font-weight:700; color:var(--text-secondary);">Turma</label>
             <a href="javascript:void(0)" id="btnMobileIndClearMember" onclick="clearMobileIndicatorsMemberFilter()" style="font-size:11px; font-weight:700; color:var(--primary); text-decoration:none; display:none;">✕ Ver Todas</a>
           </div>
           <select id="mobileIndMemberFilter" class="form-select form-control" onchange="syncMobileToDesktopFilters('member')" style="width:100%; height:44px; font-weight:600; color:var(--primary); font-size:13px;">
           </select>
         </div>
 
-        <!-- Bimestre de Referência -->
-        <div class="form-group" style="margin-bottom:0;">
+        <!-- Bimestre de Referência (Sincronizado com pílulas da tela; oculto no modal) -->
+        <div id="mobileIndBimesterGroup" class="form-group" style="margin-bottom:0; display:none;">
           <label class="form-label" style="font-size:12px; font-weight:700; color:var(--text-secondary);">Bimestre de Referência</label>
           <select id="mobileIndBimesterFilter" class="form-select form-control" onchange="syncMobileToDesktopFilters('bimester')" style="width:100%; height:44px; font-weight:700; color:var(--text-primary); font-size:13px;">
             <option value="ALL">Ano Letivo Completo (Todos os Bimestres)</option>
@@ -5344,12 +5404,15 @@
       </div>
 
       <!-- Ações da Bottom Sheet -->
-      <div style="margin-top:20px; display:flex; gap:10px;">
-        <button type="button" class="btn btn-secondary" onclick="resetMobileIndicatorsFilters()" style="flex:1; height:46px; font-weight:700; font-size:13px; justify-content:center;">
-          Restaurar Padrão
+      <div style="margin-top:20px; display:flex; gap:8px; flex-wrap:wrap;">
+        <button type="button" class="btn btn-secondary" onclick="closeMobileIndicatorsFiltersModal(); exportCurrentIndicatorsView();" style="height:46px; font-weight:700; font-size:13px; justify-content:center; padding:0 12px;">
+          PDF
         </button>
-        <button type="button" class="btn btn-primary" onclick="applyAndCloseMobileIndicatorsFilters()" style="flex:2; height:46px; font-weight:800; font-size:13px; display:flex; align-items:center; justify-content:center; gap:6px;">
-          <span>✓ Aplicar e Fechar</span>
+        <button type="button" class="btn btn-secondary" onclick="resetMobileIndicatorsFilters()" style="flex:1; height:46px; font-weight:700; font-size:13px; justify-content:center;">
+          Restaurar
+        </button>
+        <button type="button" class="btn btn-primary" onclick="applyAndCloseMobileIndicatorsFilters()" style="flex:1.5; height:46px; font-weight:800; font-size:13px; display:flex; align-items:center; justify-content:center; gap:6px;">
+          <span>Aplicar filtros</span>
         </button>
       </div>
     </div>
@@ -5514,60 +5577,66 @@
   <!-- Container Oculto em Tela para Impressão da Ficha Individual de Devolutiva Pedagógica (Pilar 5) -->
   <div id="teacherIndividualDevolutivaPrintSection" class="print-only-block" style="display:none;"></div>
 
+  <!-- ================= MODAL: VISUALIZADOR DE EVIDÊNCIA FOTOGRÁFICA ================= -->
+  <div id="modalImagePreview" class="modal-backdrop image-preview-backdrop" onclick="closeImagePreviewModal()">
+    <div class="image-preview-dialog" onclick="event.stopPropagation()">
+      <div class="image-preview-header">
+        <span>Evidência fotográfica</span>
+        <button type="button" class="btn btn-secondary image-preview-close-btn" onclick="closeImagePreviewModal()">Fechar</button>
+      </div>
+      <div class="image-preview-body">
+        <img id="modalImagePreviewImg" src="" alt="Evidência fotográfica ampliada">
+      </div>
+    </div>
+  </div>
+
   <!-- ================= MODAL: SELECIONAR OBSERVAÇÃO AGENDADA ANTES DE INICIAR ================= -->
-  <div id="modalSelectScheduledObs" class="modal-backdrop" onclick="closeSelectScheduledObsModal()">
-    <div class="modal-panel" onclick="event.stopPropagation()" style="max-width:660px;">
-      <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:14px;">
+  <div id="modalSelectScheduledObs" class="modal-backdrop mobile-bottom-sheet-backdrop" onclick="closeSelectScheduledObsModal()">
+    <div class="modal-panel mobile-bottom-sheet-panel obs-choice-modal-panel" onclick="event.stopPropagation()">
+      <div class="mobile-bottom-sheet-handle"></div>
+      <div class="obs-choice-header">
         <div>
-          <div style="font-size:18px; font-weight:800; color:var(--primary-dark); display:flex; align-items:center; gap:8px;">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-            Iniciar Observação Pedagógica
-          </div>
-          <div style="font-size:12px; color:var(--text-secondary); margin-top:4px;" id="selectScheduledObsCountText">
-            Identificamos observações planejadas no seu cronograma. Selecione um agendamento para iniciar ou opte por uma observação avulsa.
-          </div>
+          <h3 class="obs-choice-heading">Nova observação</h3>
+          <p class="obs-choice-subtitle" id="selectScheduledObsCountText">
+            Toque em uma observação agendada ou inicie fora da agenda.
+          </p>
         </div>
-        <button class="btn btn-secondary" style="padding:6px 10px;" onclick="closeSelectScheduledObsModal()">✕</button>
+        <button type="button" class="btn btn-secondary obs-choice-close" onclick="closeSelectScheduledObsModal()" aria-label="Fechar">✕</button>
       </div>
 
-      <!-- Lista de Agendamentos Pendentes Disponíveis -->
-      <div style="margin-bottom:16px;">
-        <div style="font-size:13px; font-weight:700; color:var(--text-primary); margin-bottom:10px;">
-          🗓️ Observações Planejadas Disponíveis para Início Imediato:
-        </div>
-        <div id="selectScheduledObsList" style="display:flex; flex-direction:column; gap:10px; max-height:280px; overflow-y:auto; padding-right:4px;">
+      <div class="obs-choice-section">
+        <div class="obs-choice-section-label">Da sua agenda</div>
+        <div id="selectScheduledObsList" class="obs-choice-list">
           <!-- Dinamicamente preenchido via openSelectScheduledObsModal() -->
         </div>
       </div>
 
-      <!-- Divisor e Opção de Iniciar Avulsa -->
-      <div style="background:#F8FAFC; border:1px dashed #CBD5E1; border-radius:12px; padding:14px; text-align:center; margin-bottom:16px;">
-        <div style="font-weight:700; color:var(--text-primary); font-size:13px; margin-bottom:2px;">
-          Precisa avaliar fora do cronograma previsto?
-        </div>
-        <div style="font-size:12px; color:var(--text-secondary); margin-bottom:10px;">
-          Você pode iniciar uma observação em branco sem vinculação prévia.
-        </div>
-        <button class="btn btn-secondary" style="font-weight:700; font-size:12px; padding:8px 16px;" onclick="startBlankObsFromModal()">
-          ➕ Iniciar Nova Observação Avulsa (Em Branco)
-        </button>
-      </div>
+      <div class="obs-choice-divider"><span>ou</span></div>
 
-      <div style="display:flex; justify-content:flex-end;">
-        <button class="btn btn-secondary" onclick="closeSelectScheduledObsModal()">Cancelar e Voltar</button>
-      </div>
+      <button type="button" class="obs-choice-blank-btn" onclick="startBlankObsFromModal()">
+        <span class="obs-choice-blank-icon" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        </span>
+        <span class="obs-choice-blank-text">
+          <strong>Iniciar fora da agenda</strong>
+          <span>Escolher turma, bimestre e horário manualmente</span>
+        </span>
+        <span class="obs-choice-chevron" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+        </span>
+      </button>
     </div>
   </div>
 
   <!-- ================= MODAL: AGENDAR NOVA OBSERVAÇÃO (CRONOGRAMA) ================= -->
   <div id="modalAddSchedule" class="modal-backdrop" onclick="closeAddScheduleModal()">
-    <div class="modal-panel" onclick="event.stopPropagation()">
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
-        <div id="scheduleModalTitle" style="font-size:17px; font-weight:800; color:var(--primary-dark);">Planejar Observação no Cronograma</div>
-        <button class="btn btn-secondary" style="padding:6px 10px;" onclick="closeAddScheduleModal()">✕</button>
+    <div class="modal-panel schedule-modal-panel" onclick="event.stopPropagation()">
+      <div class="schedule-modal-header">
+        <div id="scheduleModalTitle" class="schedule-modal-title">Agendar observação</div>
+        <button type="button" class="btn btn-secondary schedule-modal-close" onclick="closeAddScheduleModal()" aria-label="Fechar">✕</button>
       </div>
 
-      <div class="form-group">
+      <div class="form-group" id="groupScheduleSchool" style="display:none;">
         <label class="form-label">Unidade Escolar</label>
         <select id="scheduleSchool" class="form-select" onchange="onScheduleSchoolChange(); checkScheduleDuplicationUI();">
           <!-- Populated -->
@@ -5575,25 +5644,25 @@
       </div>
 
       <div class="form-group">
-        <label id="scheduleTargetLabel" class="form-label">Turma a ser Observada</label>
+        <label id="scheduleTargetLabel" class="form-label">Turma a ser observada</label>
         <select id="scheduleTarget" class="form-select" onchange="onScheduleTargetChange(); checkScheduleDuplicationUI();">
           <!-- Populated dinamicamente com Turmas (Coordenadora) ou Coordenadoras (Formadora) -->
         </select>
       </div>
 
       <!-- Card Contextual de Docentes Regentes da Turma (Exibido para Coordenadoras) -->
-      <div id="scheduleClassTeachersCard" style="display:none; background:#F8FAFC; border:1px solid #E2E8F0; border-radius:10px; padding:12px; margin-bottom:14px;">
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-          <span style="font-size:11px; font-weight:800; text-transform:uppercase; color:var(--primary); letter-spacing:0.5px;">Equipe de Regência Titular</span>
-          <span id="scheduleClassShiftBadge" class="badge" style="font-size:10px; background:#EFF6FF; color:#1E40AF;">Parcial</span>
+      <div id="scheduleClassTeachersCard" class="schedule-teachers-card" style="display:none;">
+        <div class="schedule-teachers-header">
+          <span class="schedule-teachers-title">Equipe de regência titular</span>
+          <span id="scheduleClassShiftBadge" class="schedule-shift-badge">Parcial</span>
         </div>
-        <div id="scheduleClassTeachersList" style="display:flex; flex-wrap:wrap; gap:6px;">
+        <div id="scheduleClassTeachersList" class="schedule-teachers-list">
           <!-- Preenchido via onScheduleTargetChange -->
         </div>
       </div>
 
       <div class="form-group">
-        <label class="form-label">Bimestre de Acompanhamento</label>
+        <label class="form-label">Bimestre</label>
         <select id="scheduleBimester" class="form-select" onchange="checkScheduleDuplicationUI();">
           <option value="1º Bimestre" selected>1º Bimestre</option>
           <option value="2º Bimestre">2º Bimestre</option>
@@ -5602,13 +5671,13 @@
         </select>
       </div>
 
-      <div class="grid-2col" style="gap:12px;">
+      <div class="schedule-datetime-grid">
         <div class="form-group">
-          <label class="form-label">Data Prevista</label>
+          <label class="form-label">Data prevista</label>
           <input type="date" id="scheduleDate" class="form-input" onchange="checkScheduleDuplicationUI();" oninput="checkScheduleDuplicationUI();">
         </div>
         <div class="form-group">
-          <label class="form-label">Horário Planejado</label>
+          <label class="form-label">Horário planejado</label>
           <input type="time" id="scheduleTime" class="form-input" value="08:00" onchange="checkScheduleDuplicationUI();" oninput="checkScheduleDuplicationUI();">
         </div>
       </div>
@@ -5617,13 +5686,13 @@
       <div id="scheduleDuplicateWarningHint" style="display:none; margin-top:8px; margin-bottom:14px; padding:10px 14px; border-radius:8px; font-size:12px; line-height:1.45;">
       </div>
 
-      <div style="display:flex; gap:10px; justify-content:flex-end; align-items:center; margin-top:14px;">
-        <button type="button" id="btnDeleteScheduleModal" class="btn btn-secondary" style="display:none; color:var(--red); border-color:var(--red); margin-right:auto;" onclick="confirmDeleteSchedule(editingScheduleId)">
+      <div class="schedule-modal-footer">
+        <button type="button" id="btnDeleteScheduleModal" class="btn btn-secondary schedule-btn-delete" style="display:none;" onclick="confirmDeleteSchedule(editingScheduleId)">
           <svg class="btn-icon" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
-          Excluir Agendamento
+          Excluir
         </button>
-        <button type="button" class="btn btn-secondary" onclick="closeAddScheduleModal()">Cancelar</button>
-        <button type="button" id="btnSaveScheduleModal" class="btn btn-primary" onclick="saveNewSchedule()">Salvar no Cronograma</button>
+        <button type="button" class="btn btn-secondary schedule-btn-cancel" onclick="closeAddScheduleModal()">Cancelar</button>
+        <button type="button" id="btnSaveScheduleModal" class="btn btn-primary schedule-btn-save" onclick="saveNewSchedule()">Salvar</button>
       </div>
     </div>
   </div>
@@ -6375,10 +6444,10 @@
           <button type="button" class="btn btn-secondary" style="justify-content:flex-start; font-size:12px; min-height:36px; padding:6px 10px;" onclick="fillSandboxLogin('nucleo.teste@patos.pb')">
             nucleo.teste@patos.pb (Núcleo de EI)
           </button>
-          <button type="button" class="btn btn-secondary" style="justify-content:flex-start; font-size:12px; min-height:36px; padding:6px 10px;" onclick="fillSandboxLogin('gestor.teste@patos.pb')">
+          <button type="button" data-secondary-module="true" class="btn btn-secondary" style="display:none; justify-content:flex-start; font-size:12px; min-height:36px; padding:6px 10px;" onclick="fillSandboxLogin('gestor.teste@patos.pb')">
             gestor.teste@patos.pb (Gestor Escolar · Insumos)
           </button>
-          <button type="button" class="btn btn-secondary" style="justify-content:flex-start; font-size:12px; min-height:36px; padding:6px 10px;" onclick="fillSandboxLogin('suprimentos.teste@patos.pb')">
+          <button type="button" data-secondary-module="true" class="btn btn-secondary" style="display:none; justify-content:flex-start; font-size:12px; min-height:36px; padding:6px 10px;" onclick="fillSandboxLogin('suprimentos.teste@patos.pb')">
             suprimentos.teste@patos.pb (Suprimentos · SEMED)
           </button>
         </div>
@@ -6475,12 +6544,17 @@
         Acessar Histórico
       </button>
       
-      <button class="btn btn-secondary" style="width: 100%; margin-bottom: 14px; display:flex; align-items:center; gap:12px; padding: 14px;" onclick="navigateToFromMenu('notes')">
+      <button class="btn btn-secondary" id="mobMenuScheduleBtn" style="width: 100%; margin-bottom: 14px; display:none; align-items:center; gap:12px; padding: 14px;" onclick="navigateToFromMenu('schedule')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width: 20px; height: 20px;"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/></svg> 
+        Agenda de Visitas
+      </button>
+
+      <button class="btn btn-secondary" id="mobMenuNotesBtn" style="width: 100%; margin-bottom: 14px; display:flex; align-items:center; gap:12px; padding: 14px;" onclick="navigateToFromMenu('notes')">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width: 20px; height: 20px;"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><line x1="16" y1="13" x2="8" y2="13"/></svg> 
         Registros Formativos
       </button>
 
-      <button class="btn btn-secondary" style="width: 100%; margin-bottom: 14px; display:flex; align-items:center; gap:12px; padding: 14px;" onclick="navigateToFromMenu('refDocs')">
+      <button class="btn btn-secondary" id="mobMenuRefDocsBtn" style="width: 100%; margin-bottom: 14px; display:flex; align-items:center; gap:12px; padding: 14px;" onclick="navigateToFromMenu('refDocs')">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width: 20px; height: 20px;"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg> 
         Matrizes de Referência
       </button>
@@ -6509,28 +6583,28 @@
 
   <!-- ================= CARREGAMENTO TOPOLÓGICO DE SCRIPTS JS ================= -->
   <!-- 1. Configurações & Catálogos Canônicos -->
-  <script src="js/config/rubrics.js"></script>
-  <script src="js/config/catalog.js"></script>
-  <script src="js/config/seed.js"></script>
+  <script src="js/config/rubrics.js?v=2.01"></script>
+  <script src="js/config/catalog.js?v=2.01"></script>
+  <script src="js/config/seed.js?v=2.01"></script>
 
   <!-- 2. Núcleo, Estado Global & Navegação -->
-  <script src="js/core/state.js"></script>
-  <script src="js/core/rbac.js"></script>
-  <script src="js/core/navigation.js"></script>
+  <script src="js/core/state.js?v=2.01"></script>
+  <script src="js/core/rbac.js?v=2.01"></script>
+  <script src="js/core/navigation.js?v=2.01"></script>
 
   <!-- 3. Funcionalidades & Telas (Features) -->
-  <script src="js/features/observation.js"></script>
-  <script src="js/features/synthesis.js"></script>
-  <script src="js/features/schedule.js"></script>
-  <script src="js/features/history_notes.js"></script>
-  <script src="js/features/management.js"></script>
-  <script src="js/features/indicators.js"></script>
-  <script src="js/features/insumos.js"></script>
+  <script src="js/features/observation.js?v=2.01"></script>
+  <script src="js/features/synthesis.js?v=2.01"></script>
+  <script src="js/features/schedule.js?v=2.01"></script>
+  <script src="js/features/history_notes.js?v=2.01"></script>
+  <script src="js/features/management.js?v=2.01"></script>
+  <script src="js/features/indicators.js?v=2.01"></script>
+  <script src="js/features/insumos.js?v=2.01"></script>
 
   <!-- 4. Serviços de Backup, Exportação & Relatórios -->
-  <script src="js/services/export_backup.js"></script>
+  <script src="js/services/export_backup.js?v=2.01"></script>
 
   <!-- 5. Motor Automatizado de Auditoria Modular (12 Módulos Canônicos) -->
-  <script src="js/audit/audit_engine.js"></script>
+  <script src="js/audit/audit_engine.js?v=2.01"></script>
 </body>
 </html>

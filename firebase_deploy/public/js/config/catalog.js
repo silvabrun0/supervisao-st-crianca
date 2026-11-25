@@ -90,12 +90,26 @@
       const exactMatch = CANONICAL_STAGES.find(s => s.fullLabel.toLowerCase() === lower || s.name.toLowerCase() === lower);
       if (exactMatch) return exactMatch.fullLabel;
 
-      // Casamento com legacyAliases
+      // Casamento exato com legacyAliases antes de substring (evita "berçário ii" casar com "berçário i"/"berçário")
       for (const st of CANONICAL_STAGES) {
-        if (st.legacyAliases && st.legacyAliases.some(alias => lower.includes(alias))) {
+        if (st.legacyAliases && st.legacyAliases.some(alias => lower === alias)) {
           return st.fullLabel;
         }
       }
+
+      // Casamento por substring escolhendo o alias mais longo (específico) primeiro
+      let bestAliasMatch = null;
+      let bestAliasLength = -1;
+      for (const st of CANONICAL_STAGES) {
+        if (!st.legacyAliases) continue;
+        for (const alias of st.legacyAliases) {
+          if (lower.includes(alias) && alias.length > bestAliasLength) {
+            bestAliasMatch = st.fullLabel;
+            bestAliasLength = alias.length;
+          }
+        }
+      }
+      if (bestAliasMatch) return bestAliasMatch;
 
       // Regras de inferência por faixa etária numérica
       if (lower.includes('0 a 1') || lower.includes('berçário i') || lower === 'berçário') {

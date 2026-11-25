@@ -1,13 +1,142 @@
     // --- 5. NAVIGATION ---
-    function navigateToTab(tabName, subFilter = null) {
+    const screenNavHistory = [];
+
+    function getCurrentActiveScreenId() {
+      const active = document.querySelector('.app-screen.active');
+      return active ? active.id : 'screenHome';
+    }
+
+    function getCurrentNavSnapshot() {
+      const screenId = getCurrentActiveScreenId();
+      if (screenId === 'screenHome') {
+        const gestaoEl = document.getElementById('homeGestaoView');
+        const isGestaoVisible = gestaoEl && gestaoEl.style.display === 'block';
+        return { tab: isGestaoVisible ? 'opManagement' : 'home', screenId };
+      }
+      const reverseMap = {
+        'screenSchedule': 'schedule',
+        'screenIndicators': 'indicators',
+        'screenHistory': 'history',
+        'screenNotes': 'notes',
+        'screenRefDocs': 'refDocs',
+        'screenRubricsAdmin': 'rubrics',
+        'screenInsumos': 'insumos',
+        'screenSetup': 'setup',
+        'screenActiveObs': 'activeObs',
+        'screenSynthesis': 'synthesis'
+      };
+      return { tab: reverseMap[screenId] || 'home', screenId };
+    }
+
+    function recordNavOrigin(explicitTab = null) {
+      const snap = explicitTab ? { tab: explicitTab, screenId: getCurrentActiveScreenId() } : getCurrentNavSnapshot();
+      // Não empilha telas transitórias de observação como origem de retorno padrão
+      if (snap.tab === 'setup' || snap.tab === 'activeObs' || snap.tab === 'synthesis') return;
+      const last = screenNavHistory[screenNavHistory.length - 1];
+      if (!last || last.tab !== snap.tab) {
+        screenNavHistory.push(snap);
+        if (screenNavHistory.length > 15) screenNavHistory.shift();
+      }
+    }
+
+    function navigateBack(fallbackTab = 'home') {
+      const currentSnap = getCurrentNavSnapshot();
+      let target = screenNavHistory.pop();
+      while (target && target.tab === currentSnap.tab && screenNavHistory.length > 0) {
+        target = screenNavHistory.pop();
+      }
+      const destTab = (target && target.tab && target.tab !== currentSnap.tab) ? target.tab : fallbackTab;
+      navigateToTab(destTab, null, { isBack: true });
+    }
+
+    function handleActiveObsBackClick() {
+      if (typeof cancelSubdimAutoCollapse === 'function') {
+        cancelSubdimAutoCollapse();
+      }
+      const obs = appState.currentObs;
+      const isFinalized = !!(obs && (obs.status === 'finalized' || obs.status === 'concluida'));
+      if (isFinalized || appState.isReadOnly) {
+        if (typeof exitReadOnlyMode === 'function') exitReadOnlyMode();
+        else navigateBack('history');
+        return;
+      }
+      if (typeof saveDraftAndExit === 'function') {
+        saveDraftAndExit();
+      } else {
+        navigateBack('home');
+      }
+    }
+
+    function updateMobileTabbarForRole(user) {
+      const curUser = user || (typeof getCurrentUser === 'function' ? getCurrentUser() : null);
+      if (!curUser) return;
+
+      const tabIds = [
+        'mobTabHome',
+        'mobTabDiag',
+        'mobTabHist',
+        'mobTabSchool',
+        'mobTabNotes',
+        'mobTabSchedule',
+        'mobTabInsumos',
+        'mobTabMenu'
+      ];
+      tabIds.forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.style.display = 'none';
+      });
+
+      const showSlot = (id, labelText, maxW) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.style.display = 'flex';
+        el.style.maxWidth = maxW;
+        if (labelText) {
+          const lbl = el.querySelector('.tabbar-label');
+          if (lbl) lbl.innerText = labelText;
+        }
+      };
+
+      if (curUser.roleKey === 'coordenador') {
+        showSlot('mobTabHome', 'Início', '25%');
+        showSlot('mobTabDiag', 'Dados', '25%');
+        showSlot('mobTabHist', 'Histórico', '25%');
+        showSlot('mobTabSchool', 'Escola', '25%');
+      } else if (curUser.roleKey === 'formador') {
+        showSlot('mobTabHome', 'Polo', '25%');
+        showSlot('mobTabDiag', 'Comparar', '25%');
+        showSlot('mobTabNotes', 'Notas', '25%');
+        showSlot('mobTabMenu', 'Menu', '25%');
+      } else if (isNucleoEI(curUser)) {
+        showSlot('mobTabHome', 'Gestão', '33.33%');
+        showSlot('mobTabDiag', 'Dados', '33.33%');
+        showSlot('mobTabMenu', 'Mais', '33.33%');
+      } else if (curUser.roleKey === 'gestor' || curUser.roleKey === 'suprimentos') {
+        showSlot('mobTabInsumos', 'Insumos', '50%');
+        showSlot('mobTabMenu', 'Mais', '50%');
+      } else {
+        showSlot('mobTabHome', 'Início', '33.33%');
+        showSlot('mobTabDiag', 'Dados', '33.33%');
+        showSlot('mobTabMenu', 'Mais', '33.33%');
+      }
+    }
+
+    function navigateToTab(tabName, subFilter = null, options = {}) {
       const user = getCurrentUser();
+      const secondaryOn = (typeof areSecondaryModulesActive === 'function') ? areSecondaryModulesActive() : false;
 
       if (tabName === 'home' && (user.roleKey === 'gestor' || user.roleKey === 'suprimentos')) {
         tabName = 'insumos';
       }
-      if (tabName === 'insumos' && !(user.roleKey === 'gestor' || user.roleKey === 'suprimentos' || user.roleKey === 'formador' || isNucleoEI(user))) {
-        showToast('Acesso restrito ao módulo de infraestrutura e insumos.');
-        return;
+      if (tabName === 'insumos') {
+        if (!(user.roleKey === 'gestor' || user.roleKey === 'suprimentos' || user.roleKey === 'formador' || isNucleoEI(user))) {
+          showToast('Acesso restrito ao módulo de infraestrutura e insumos.');
+          return;
+        }
+        if ((user.roleKey === 'formador' || isNucleoEI(user)) && !secondaryOn) {
+          showToast('Ative os módulos secundários no seletor de usuário (computador) para acessar Insumos.');
+          return;
+        }
       }
       if (tabName === 'schedule' && (isNucleoEI(user) || user.roleKey === 'pendente' || user.roleKey === 'professora' || user.roleKey === 'gestor' || user.roleKey === 'suprimentos')) {
         showToast('Acesso ao cronograma restrito.');
@@ -22,7 +151,19 @@
         return;
       }
 
+      const subScreensWithBack = ['schedule', 'refDocs', 'notes', 'rubrics'];
+      if (!options?.isBack && subScreensWithBack.includes(tabName)) {
+        const cur = getCurrentNavSnapshot();
+        if (cur.tab !== tabName) {
+          recordNavOrigin();
+        }
+      }
 
+      if (typeof updateMobileTabbarForRole === 'function') {
+        updateMobileTabbarForRole(user);
+      }
+
+      document.body.classList.remove('obs-active-mode');
       document.querySelectorAll('.app-screen').forEach(s => s.classList.remove('active'));
       document.querySelectorAll('.nav-link, .tabbar-item').forEach(t => t.classList.remove('active'));
 
@@ -54,6 +195,12 @@
           } else {
             document.getElementById('deskTabHome')?.classList.add('active');
           }
+          const mobSchool = document.getElementById('mobTabSchool');
+          if (mobSchool && mobSchool.style.display !== 'none') {
+            mobSchool.classList.add('active');
+          } else {
+            document.getElementById('mobTabHome')?.classList.add('active');
+          }
           if (targetScreenEl) targetScreenEl.classList.add('active');
           const homeStandardView = document.getElementById('homeStandardView');
           const homeGestaoView = document.getElementById('homeGestaoView');
@@ -82,7 +229,12 @@
           if (targetScreenEl) targetScreenEl.classList.add('active');
         } else if (tabName === 'schedule') {
           document.getElementById('deskTabSchedule')?.classList.add('active');
-          document.getElementById('mobTabSchedule')?.classList.add('active');
+          const mobSched = document.getElementById('mobTabSchedule');
+          if (mobSched && mobSched.style.display !== 'none') {
+            mobSched.classList.add('active');
+          } else {
+            document.getElementById('mobTabMenu')?.classList.add('active');
+          }
           renderScheduleScreen();
           if (targetScreenEl) targetScreenEl.classList.add('active');
         } else if (tabName === 'indicators') {
@@ -92,13 +244,23 @@
           if (targetScreenEl) targetScreenEl.classList.add('active');
         } else if (tabName === 'history') {
           document.getElementById('deskTabHist')?.classList.add('active');
-          if(document.getElementById('mobTabMenu')) document.getElementById('mobTabMenu').classList.add('active');
+          const mobHist = document.getElementById('mobTabHist');
+          if (mobHist && mobHist.style.display !== 'none') {
+            mobHist.classList.add('active');
+          } else if (document.getElementById('mobTabMenu')) {
+            document.getElementById('mobTabMenu').classList.add('active');
+          }
           if (subFilter) appState.historyFilter = subFilter;
           renderHistoryScreen();
           if (targetScreenEl) targetScreenEl.classList.add('active');
         } else if (tabName === 'notes') {
           document.getElementById('deskTabNotes')?.classList.add('active');
-          if(document.getElementById('mobTabMenu')) document.getElementById('mobTabMenu').classList.add('active');
+          const mobNotes = document.getElementById('mobTabNotes');
+          if (mobNotes && mobNotes.style.display !== 'none') {
+            mobNotes.classList.add('active');
+          } else if (document.getElementById('mobTabMenu')) {
+            document.getElementById('mobTabMenu').classList.add('active');
+          }
           renderNotesScreen();
           if (targetScreenEl) targetScreenEl.classList.add('active');
         } else if (tabName === 'refDocs') {
@@ -163,10 +325,10 @@
       const scopedSchedules = getScopedSchedules();
       const pending = scopedSchedules.filter(s => {
         if (s.archived || s.status === 'realizado') return false;
-        // Blindagem resiliente: se já houver observação finalizada vinculada, desconsidera
+        // Blindagem resiliente: se já houver observação finalizada ou rascunho em andamento vinculado, desconsidera
         if (typeof findObservationForSchedule === 'function') {
           const obs = findObservationForSchedule(s);
-          if (obs && (obs.status === 'finalized' || obs.status === 'concluida')) return false;
+          if (obs && (obs.status === 'finalized' || obs.status === 'concluida' || obs.status === 'draft')) return false;
         }
         return true;
       });
@@ -242,47 +404,58 @@
 
       const countTextEl = document.getElementById('selectScheduledObsCountText');
       if (countTextEl) {
-        countTextEl.innerText = `Identificamos ${pendingSchedules.length} observação(ões) planejada(s) sob sua supervisão direta. Selecione um agendamento abaixo para iniciar ou opte por uma observação avulsa.`;
+        countTextEl.innerText = `Toque em uma observação agendada ou inicie fora da agenda.`;
       }
 
+      const user = getCurrentUser();
       const todayStr = getTodayDateString();
+      const esc = s => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      const formatShortDM = (iso) => {
+        if (!iso || iso.length < 10) return '--';
+        const p = iso.split('-');
+        return `${p[2]}/${p[1]}`;
+      };
       listContainer.innerHTML = '';
 
       pendingSchedules.forEach(s => {
-        let badgeHtml = '';
+        let timingText = formatShortDM(s.plannedDate);
+        let timingClass = 'is-planned';
         if (s.plannedDate === todayStr) {
-          badgeHtml = `<span style="font-size:11px; font-weight:600; background:var(--sem-green-bg); color:var(--sem-green-ink); border:1px solid var(--sem-green-rule); padding:2px 8px; border-radius:var(--radius-full);">Prevista para hoje</span>`;
+          timingText = 'Hoje';
+          timingClass = 'is-today';
         } else if (s.plannedDate < todayStr) {
-          badgeHtml = `<span style="font-size:11px; font-weight:600; background:var(--sem-red-bg); color:var(--sem-red-ink); border:1px solid var(--sem-red-rule); padding:2px 8px; border-radius:var(--radius-full);">Em atraso (${formatDateBR(s.plannedDate)})</span>`;
-        } else {
-          badgeHtml = `<span style="font-size:11px; font-weight:600; background:var(--sem-neutral-bg); color:var(--sem-neutral-ink); border:1px solid var(--sem-neutral-rule); padding:2px 8px; border-radius:var(--radius-full);">Prevista (${formatDateBR(s.plannedDate)})</span>`;
+          timingText = 'Atraso';
+          timingClass = 'is-overdue';
         }
 
-        const card = document.createElement('div');
-        card.style.cssText = 'background:#FFFFFF; border:1px solid #E2E8F0; border-radius:10px; padding:12px 14px; display:flex; justify-content:space-between; align-items:center; gap:12px; box-shadow:var(--shadow-sm); transition:border-color 0.15s, background 0.15s;';
-        card.onmouseenter = () => { card.style.borderColor = 'var(--primary)'; card.style.background = '#F8FAFC'; };
-        card.onmouseleave = () => { card.style.borderColor = '#E2E8F0'; card.style.background = '#FFFFFF'; };
+        const isClassTarget = s.targetType === 'turma' || user.roleKey === 'coordenador';
+        const titleText = isClassTarget ? (s.className || s.targetName) : s.targetName;
+        let teachersArr = Array.isArray(s.teachers) && s.teachers.length > 0 ? s.teachers : [];
+        if (isClassTarget && teachersArr.length === 0 && typeof getClassesForSchool === 'function') {
+          const clsObj = getClassesForSchool(s.schoolName).find(c => c.name === (s.className || s.targetName));
+          if (clsObj && Array.isArray(clsObj.teachers)) teachersArr = clsObj.teachers;
+        }
+        const metaParts = [];
+        if (isClassTarget && teachersArr.length > 0) metaParts.push(teachersArr.join(', '));
+        else if (!isClassTarget && s.schoolName) metaParts.push(s.schoolName);
+        if (s.bimester) metaParts.push(s.bimester);
+        metaParts.push(s.plannedTime || '08:00');
 
-        card.innerHTML = `
-          <div style="flex:1;">
-            <div style="display:flex; align-items:center; gap:8px; margin-bottom:4px; flex-wrap:wrap;">
-              <span style="font-size:14px; font-weight:800; color:var(--text-primary);">${s.targetName}</span>
-              ${badgeHtml}
-            </div>
-            <div style="font-size:12px; color:var(--text-secondary); line-height:1.4;">
-              <strong>Escola:</strong> ${s.schoolName}<br>
-              <strong>Bimestre:</strong> <span style="font-weight:700; color:var(--primary);">${s.bimester}</span> · 
-              <strong>Função/Turma:</strong> ${s.className || 'Educação Infantil'} · 
-              <strong>Horário:</strong> ${s.plannedTime || '08:00'}
-            </div>
-          </div>
-          <div>
-            <button class="btn btn-primary" style="white-space:nowrap; padding:7px 12px; font-size:12px; font-weight:700;" onclick="startObsFromScheduledModal('${s.id}')">
-              Iniciar Observação →
-            </button>
-          </div>
+        const rowBtn = document.createElement('button');
+        rowBtn.type = 'button';
+        rowBtn.className = 'obs-choice-row';
+        rowBtn.onclick = () => startObsFromScheduledModal(s.id);
+        rowBtn.innerHTML = `
+          <span class="obs-choice-badge ${timingClass}">${esc(timingText)}</span>
+          <span class="obs-choice-content">
+            <span class="obs-choice-title">${esc(titleText)}</span>
+            <span class="obs-choice-meta">${esc(metaParts.join(' · '))}</span>
+          </span>
+          <span class="obs-choice-chevron" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+          </span>
         `;
-        listContainer.appendChild(card);
+        listContainer.appendChild(rowBtn);
       });
 
       modal.classList.add('active');
@@ -328,6 +501,11 @@
         }
       }
 
+      if (getCurrentActiveScreenId() !== 'screenSetup') {
+        recordNavOrigin();
+      }
+
+      document.body.classList.remove('obs-active-mode');
       document.querySelectorAll('.app-screen').forEach(s => s.classList.remove('active'));
       document.getElementById('screenSetup').classList.add('active');
 
@@ -338,21 +516,26 @@
       appState.currentSetupScheduleId = prefilledSchedule ? prefilledSchedule.id : null;
 
       const titleEl = document.getElementById('setupScreenTitle');
+      const subtitleEl = document.getElementById('setupScreenSubtitle');
       const hintEl = document.getElementById('setupRoleHint');
+      const schoolGroup = document.getElementById('groupSetupSchool');
       const schoolSelect = document.getElementById('setupSchool');
       const classGroup = document.getElementById('groupSetupClass');
       const teachersCard = document.getElementById('groupSetupTeachersCard');
       const targetGroup = document.getElementById('groupSetupTargetPerson');
       const targetLabel = document.getElementById('setupTargetPersonLabel');
+      const unscheduledNotice = document.getElementById('setupUnscheduledNotice');
 
       schoolSelect.innerHTML = '';
 
       if (user.roleKey === 'coordenador') {
-        titleEl.innerText = 'Nova Observação Pedagógica da Turma';
+        titleEl.innerText = 'Configurar observação';
+        if (subtitleEl) subtitleEl.innerText = prefilledSchedule ? 'Confira a turma agendada e inicie' : 'Selecione a turma para iniciar';
         if (hintEl) {
           hintEl.innerText = '';
           hintEl.style.display = 'none';
         }
+        if (schoolGroup) schoolGroup.style.display = 'none';
         classGroup.style.display = 'block';
         teachersCard.style.display = 'block';
         targetGroup.style.display = 'none';
@@ -364,10 +547,15 @@
         schoolSelect.disabled = true;
 
       } else if (user.roleKey === 'formador') {
-        titleEl.innerText = 'Acompanhamento Formativo da Coordenação';
+        titleEl.innerText = 'Acompanhamento formativo da coordenação';
+        if (subtitleEl) subtitleEl.innerText = 'Selecione a unidade e a coordenadora';
         if (hintEl) {
           hintEl.innerText = '';
           hintEl.style.display = 'none';
+        }
+        if (schoolGroup) {
+          schoolGroup.classList.remove('is-compact-readonly');
+          schoolGroup.style.display = 'block';
         }
         classGroup.style.display = 'none';
         teachersCard.style.display = 'none';
@@ -406,27 +594,24 @@
         setupStartEl.value = getNowTimeString();
       }
       if (setupEndEl) {
-        setupEndEl.value = addMinutesToTime(setupStartEl ? setupStartEl.value : getNowTimeString(), 90);
+        setupEndEl.value = '';
       }
 
-      // Atualiza o seletor rápido de agendamento pendente no topo do setup (APENAS OBSERVAÇÕES ACIONÁVEIS)
+      if (unscheduledNotice) {
+        unscheduledNotice.style.display = prefilledSchedule ? 'none' : 'inline-flex';
+      }
+
       const scheduleSelectGroup = document.getElementById('setupScheduleSelectorGroup');
       const scheduleSelect = document.getElementById('setupLinkedSchedule');
-      if (scheduleSelectGroup && scheduleSelect) {
-        const pendingSchedules = getActionablePendingSchedules();
-
-        if (pendingSchedules.length > 0) {
-          scheduleSelectGroup.style.display = 'block';
-          scheduleSelect.innerHTML = '<option value="">-- Observação Avulsa (Não vinculada ao cronograma) --</option>';
-          pendingSchedules.forEach(s => {
-            const opt = document.createElement('option');
-            opt.value = s.id;
-            opt.text = `${s.targetName} (${s.bimester} · ${formatDateBR(s.plannedDate)} · ${s.schoolName})`;
-            scheduleSelect.appendChild(opt);
-          });
-          scheduleSelect.value = prefilledSchedule ? prefilledSchedule.id : '';
-        } else {
-          scheduleSelectGroup.style.display = 'none';
+      if (scheduleSelectGroup) scheduleSelectGroup.style.display = 'none';
+      if (scheduleSelect) {
+        scheduleSelect.innerHTML = '<option value="">-- Observação Avulsa --</option>';
+        if (prefilledSchedule) {
+          const opt = document.createElement('option');
+          opt.value = prefilledSchedule.id;
+          opt.text = prefilledSchedule.targetName || prefilledSchedule.className || 'Agendada';
+          scheduleSelect.appendChild(opt);
+          scheduleSelect.value = prefilledSchedule.id;
         }
       }
 
@@ -462,22 +647,6 @@
           const bimSelect = document.getElementById('setupBimester');
           if (bimSelect) bimSelect.value = prefilledSchedule.bimester;
         }
-
-        // Bloqueio de data futura vinda de agendamento do cronograma:
-        if (prefilledSchedule.plannedDate) {
-          if (prefilledSchedule.plannedDate > todayStr) {
-            setupDateEl.value = todayStr;
-            showToast(`A observação agendada era futura (${formatDateBR(prefilledSchedule.plannedDate)}). A data foi ajustada para hoje.`);
-          } else {
-            setupDateEl.value = prefilledSchedule.plannedDate;
-          }
-        }
-        if (prefilledSchedule.plannedTime) {
-          const startInput = document.getElementById('setupStartTime');
-          if (startInput) startInput.value = prefilledSchedule.plannedTime;
-          const endInput = document.getElementById('setupEndTime');
-          if (endInput) endInput.value = addMinutesToTime(prefilledSchedule.plannedTime, 90);
-        }
       }
 
       validateSetupDateUI();
@@ -511,9 +680,7 @@
         schoolClasses.forEach(cls => {
           const opt = document.createElement('option');
           opt.value = cls.name;
-          const teacherCount = cls.teachers ? cls.teachers.length : 0;
-          const teacherText = teacherCount > 0 ? ` (${teacherCount} regente${teacherCount > 1 ? 's' : ''})` : ' (Sem regente atribuída)';
-          opt.text = `${cls.name} · ${formatMECShift(cls.shift)}${teacherText}`;
+          opt.text = cls.name;
           classSelect.appendChild(opt);
         });
 
@@ -565,7 +732,8 @@
       let morningHtml = `
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
           <div style="font-size:12px; font-weight:800; color:#6D28D9; display:flex; align-items:center; gap:6px;">
-            <span>☀️</span> <span>Turno Matutino (Manhã · ${currentSetupIntegralMorningTeachers.length} Docentes)</span>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/></svg>
+            <span>Turno Matutino (Manhã · ${currentSetupIntegralMorningTeachers.length} Docentes)</span>
           </div>
           <span style="font-size:10px; background:#FAF5FF; color:#7C3AED; border:1px solid #E9D5FF; padding:1px 6px; border-radius:10px; font-weight:700;">Etapa 1</span>
         </div>
@@ -577,7 +745,7 @@
         currentSetupIntegralMorningTeachers.forEach(tName => {
           morningHtml += `
             <div style="background:#F5F3FF; border:1px solid #DDD6FE; border-radius:18px; padding:3px 10px; font-size:12px; font-weight:700; color:#5B21B6; display:inline-flex; align-items:center; gap:8px;">
-              <span>👩‍🏫 ${tName}</span>
+              <span>${tName}</span>
               <button type="button" 
                       onclick="moveTeacherToShift('${tName}', 'afternoon')" 
                       title="Mover para o Turno Vespertino (Tarde)"
@@ -598,7 +766,8 @@
       let afternoonHtml = `
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
           <div style="font-size:12px; font-weight:800; color:#C2410C; display:flex; align-items:center; gap:6px;">
-            <span>🌅</span> <span>Turno Vespertino (Tarde · ${currentSetupIntegralAfternoonTeachers.length} Docentes)</span>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+            <span>Turno Vespertino (Tarde · ${currentSetupIntegralAfternoonTeachers.length} Docentes)</span>
           </div>
           <span style="font-size:10px; background:#FFF7ED; color:#EA580C; border:1px solid #FFEDD5; padding:1px 6px; border-radius:10px; font-weight:700;">Etapa 2</span>
         </div>
@@ -610,7 +779,7 @@
         currentSetupIntegralAfternoonTeachers.forEach(tName => {
           afternoonHtml += `
             <div style="background:#FFF7ED; border:1px solid #FDBA74; border-radius:18px; padding:3px 10px; font-size:12px; font-weight:700; color:#9A3412; display:inline-flex; align-items:center; gap:8px;">
-              <span>👩‍🏫 ${tName}</span>
+              <span>${tName}</span>
               <button type="button" 
                       onclick="moveTeacherToShift('${tName}', 'morning')" 
                       title="Mover para o Turno Matutino (Manhã)"
@@ -669,34 +838,23 @@
           } else {
             stageBadge.innerText = normStage;
           }
-          stageBadge.style.display = 'inline-flex';
+          stageBadge.style.display = 'block';
         }
         if (shiftBadge) {
           if (isIntegral) {
-            shiftBadge.innerText = '🌟 Tempo Integral (2 Turnos: Manhã + Tarde)';
-            shiftBadge.style.background = '#FAF5FF';
-            shiftBadge.style.color = '#7C3AED';
-            shiftBadge.style.border = '1px solid #DDD6FE';
+            shiftBadge.innerText = 'Tempo Integral (2 Turnos: Manhã + Tarde)';
           } else {
             const formattedShift = formatMECShift(targetClass.shift);
-            if (formattedShift === 'Tempo Parcial (Vespertino)') {
-              shiftBadge.innerText = '⛅ Tempo Parcial (Vespertino)';
-              shiftBadge.style.background = '#EFF6FF';
-              shiftBadge.style.color = '#1E40AF';
-              shiftBadge.style.border = '1px solid #BFDBFE';
-            } else {
-              shiftBadge.innerText = '☀️ Tempo Parcial (Matutino)';
-              shiftBadge.style.background = '#EFF6FF';
-              shiftBadge.style.color = '#1E40AF';
-              shiftBadge.style.border = '1px solid #BFDBFE';
-            }
+            shiftBadge.innerText = formattedShift === 'Tempo Parcial (Vespertino)'
+              ? 'Tempo Parcial (Vespertino)'
+              : 'Tempo Parcial (Matutino)';
           }
         }
         if (integralNotice) {
           integralNotice.style.display = isIntegral ? 'block' : 'none';
         }
         if (startBtn) {
-          startBtn.innerText = isIntegral ? 'INICIAR OBSERVAÇÃO · ETAPA 1 (TURNO MATUTINO) →' : 'INICIAR INSTRUMENTO DE OBSERVAÇÃO →';
+          startBtn.innerText = isIntegral ? 'Iniciar observação · Etapa 1 (Manhã) →' : 'Iniciar instrumento de observação →';
         }
         if (teachersListEl) {
           if (isIntegral) {
@@ -712,18 +870,20 @@
             currentSetupIntegralAfternoonTeachers = aTeachers;
             renderSetupIntegralTeachersUI();
           } else {
-            teachersListEl.style.flexDirection = 'row';
-            teachersListEl.style.width = 'auto';
+            teachersListEl.style.display = 'flex';
+            teachersListEl.style.flexDirection = 'column';
+            teachersListEl.style.gap = '4px';
+            teachersListEl.style.width = '100%';
             teachersListEl.innerHTML = '';
             const teachers = targetClass.teachers || [];
             if (teachers.length === 0) {
-              teachersListEl.innerHTML = '<span style="font-size:12px; color:#DC2626; font-style:italic;">⚠️ Nenhuma professora regente vinculada no cadastro desta turma.</span>';
+              teachersListEl.innerHTML = '<span style="font-size:12px; color:#DC2626; font-style:italic;">Nenhuma professora regente vinculada no cadastro desta turma.</span>';
             } else {
               teachers.forEach(tName => {
-                const pill = document.createElement('div');
-                pill.style.cssText = 'background:#FFFFFF; border:1px solid #BFDBFE; border-radius:20px; padding:4px 12px; font-size:12px; font-weight:700; color:#1E40AF; display:inline-flex; align-items:center; gap:6px; box-shadow:0 1px 2px rgba(0,0,0,0.05);';
-                pill.innerHTML = `<span>👩‍🏫</span> <span>${tName}</span> <span style="font-size:10px; background:#EFF6FF; color:#2563EB; padding:1px 6px; border-radius:10px;">Regente Titular</span>`;
-                teachersListEl.appendChild(pill);
+                const line = document.createElement('div');
+                line.className = 'setup-teacher-line';
+                line.textContent = tName;
+                teachersListEl.appendChild(line);
               });
             }
           }
@@ -942,15 +1102,8 @@
           }
         }
 
-        // 3. Pré-requisito atendido para a TURMA
-        hintEl.style.display = 'block';
-        hintEl.style.color = '#16a34a';
-        if (curIdx <= 0) {
-          hintEl.innerHTML = `✅ Apto para o 1º Bimestre da turma (Diagnóstico Inicial).`;
-        } else {
-          const prevBimester = BIMESTERS[curIdx - 1];
-          hintEl.innerHTML = `✅ Pré-requisito atendido: Observação da turma no ${prevBimester} concluída.`;
-        }
+        // 3. Pré-requisito atendido para a TURMA (oculta hint para manter tela limpa)
+        hintEl.style.display = 'none';
 
       } else {
         // FLUXO FORMADORA (COORDENADORA ACOMPANHADA)

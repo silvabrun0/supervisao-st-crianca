@@ -1,5 +1,27 @@
     // --- 8. HOME & HISTORY SCREENS ---
-    
+    let homeScheduledVisibleLimit = 3;
+    let homeDraftsVisibleLimit = 3;
+
+    function showMoreHomeScheduled() {
+      homeScheduledVisibleLimit += 3;
+      renderHomeScreen();
+    }
+
+    function resetHomeScheduledLimit() {
+      homeScheduledVisibleLimit = 3;
+      renderHomeScreen();
+    }
+
+    function showMoreHomeDrafts() {
+      homeDraftsVisibleLimit += 3;
+      renderHomeScreen();
+    }
+
+    function resetHomeDraftsLimit() {
+      homeDraftsVisibleLimit = 3;
+      renderHomeScreen();
+    }
+
     function switchPedagSubTab(tabName) {
       const user = getCurrentUser();
       // Se for referenciada sub-aba legada 'rubrics', direciona para 'units'
@@ -30,6 +52,7 @@
       checkAndAutoArchive(true);
       const scopedObs = getScopedObservations();
       const user = getCurrentUser();
+      const secondaryOn = (typeof areSecondaryModulesActive === 'function') ? areSecondaryModulesActive() : false;
 
       // Only creator's drafts
       const drafts = scopedObs.filter(o => o.status === 'draft' && o.evaluatedBy === user.name);
@@ -39,20 +62,22 @@
       const activeFinalized = finalized.filter(f => !f.archived);
 
       const draftsHeader = document.getElementById('homeDraftsHeader');
-      if (draftsHeader) draftsHeader.innerText = `Meus rascunhos em andamento (${drafts.length})`;
+      if (draftsHeader) draftsHeader.innerText = `Meus rascunhos (${drafts.length})`;
       const finCount = document.getElementById('homeFinalizedCount');
       if (finCount) finCount.innerText = `${activeFinalized.length} Observações Ativas`;
       const notesCount = document.getElementById('homeNotesCountText');
       if (notesCount) notesCount.innerText = `${activeNotes.length} Ocorrências Ativas`;
 
-      
       const isGestao = isNucleoEI(user);
-      
       const homeStandardView = document.getElementById('homeStandardView');
       const homeGestaoView = document.getElementById('homeGestaoView');
-      
-      if(homeStandardView) homeStandardView.style.display = isGestao ? 'none' : 'block';
-      if(homeGestaoView) {
+      const formadoraDashEl = document.getElementById('formadoraHomeDashboard');
+      const draftsSection = document.getElementById('homeDraftsSection');
+      const homeOpCard = document.getElementById('homeOpManagementCard');
+      const quickSchedBtn = document.getElementById('btnQuickScheduleFromHome');
+
+      if (homeStandardView) homeStandardView.style.display = isGestao ? 'none' : 'block';
+      if (homeGestaoView) {
         homeGestaoView.style.display = isGestao ? 'block' : 'none';
         if (isGestao && (!appState.currentPedagSubTab || appState.currentPedagSubTab === 'rubrics')) {
           switchPedagSubTab('units');
@@ -61,73 +86,205 @@
         }
       }
 
-      // Renderização dinâmica de observações agendadas pendentes na Tela Inicial
+      if (quickSchedBtn) {
+        quickSchedBtn.style.display = (!isGestao && !isHistoricalAcademicYear() && (user.roleKey === 'coordenador' || (user.roleKey === 'formador' && secondaryOn))) ? 'inline-flex' : 'none';
+      }
+
+      // Dashboard Executivo do Polo para Formadora
+      if (formadoraDashEl) {
+        if (!isGestao && user.roleKey === 'formador') {
+          formadoraDashEl.style.display = 'block';
+          renderFormadoraHomeDashboard(user, formadoraDashEl);
+        } else {
+          formadoraDashEl.style.display = 'none';
+          formadoraDashEl.innerHTML = '';
+        }
+      }
+
+      // Visibilidade de Rascunhos e Card de Gestão Operacional
+      if (draftsSection) {
+        if (isGestao || (user.roleKey === 'formador' && !secondaryOn) || user.roleKey === 'pendente' || user.roleKey === 'professora') {
+          draftsSection.style.display = 'none';
+        } else {
+          draftsSection.style.display = 'block';
+        }
+      }
+      if (homeOpCard && (user.roleKey === 'coordenador' || (user.roleKey === 'formador' && !secondaryOn))) {
+        homeOpCard.style.display = 'none';
+      }
+
+      const escHtmlHome = s => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      const parseIsoDate = (iso) => {
+        if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return null;
+        const p = iso.split('-').map(Number);
+        return new Date(p[0], p[1] - 1, p[2]);
+      };
+      const todayIso = getTodayDateString();
+      const todayDt = parseIsoDate(todayIso);
+      const SHORT_MONTHS = ['JAN', 'FEV', 'MAR', 'ABR', 'MAI', 'JUN', 'JUL', 'AGO', 'SET', 'OUT', 'NOV', 'DEZ'];
+
+      // Renderização dinâmica de observações agendadas pendentes na Tela Inicial (Linha do Tempo Vertical)
       const scheduledSection = document.getElementById('homeScheduledSection');
       const scheduledCardsList = document.getElementById('homeScheduledCardsList');
+      const scheduledCountPill = document.getElementById('homeScheduledCountPill');
       if (scheduledSection && scheduledCardsList) {
-        if (isGestao || user.roleKey === 'pendente' || user.roleKey === 'professora') {
+        if (isGestao || user.roleKey === 'pendente' || user.roleKey === 'professora' || (user.roleKey === 'formador' && !secondaryOn)) {
           scheduledSection.style.display = 'none';
         } else {
           scheduledSection.style.display = 'block';
           const pendingSchedules = getActionablePendingSchedules();
+          if (scheduledCountPill) {
+            scheduledCountPill.innerText = String(pendingSchedules.length);
+            scheduledCountPill.style.display = pendingSchedules.length > 0 ? 'inline-flex' : 'none';
+          }
 
           if (pendingSchedules.length === 0) {
-            const addBtnHtml = isHistoricalAcademicYear()
+            const historicalTag = isHistoricalAcademicYear()
               ? `<span class="badge-status-neutral" style="font-size:11px; padding:4px 8px; border-radius:var(--radius-sm); color:var(--text-secondary); background:var(--background-secondary);">Ano Concluído (Consulta)</span>`
-              : `<button class="btn btn-secondary" style="font-size:11px; padding:6px 12px;" onclick="openAddScheduleModal()">+ Agendar Nova Observação</button>`;
+              : '';
             scheduledCardsList.innerHTML = `
-              <div class="card" style="padding:16px; margin-bottom:0; color:var(--text-secondary); font-size:13px; grid-column:1/-1; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; border-left:4px solid var(--border);">
-                <span>Você não possui nenhuma observação agendada pendente no momento.</span>
-                ${addBtnHtml}
+              <div class="card" style="padding:14px 16px; margin-bottom:0; color:var(--text-secondary); font-size:13px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; border-left:4px solid var(--border);">
+                <span>Nenhuma observação agendada pendente.</span>
+                ${historicalTag}
               </div>
             `;
           } else {
-            pendingSchedules.sort((a, b) => (a.plannedDate || '').localeCompare(b.plannedDate || ''));
-            const todayStr = getTodayDateString();
+            pendingSchedules.sort((a, b) => {
+              const dtA = (a.plannedDate || '9999-99-99') + ' ' + (a.plannedTime || '00:00');
+              const dtB = (b.plannedDate || '9999-99-99') + ' ' + (b.plannedTime || '00:00');
+              return dtA.localeCompare(dtB);
+            });
             scheduledCardsList.innerHTML = '';
 
-            // Exibe as 4 observações mais próximas na Home
-            pendingSchedules.slice(0, 4).forEach(s => {
-              let badgeHtml = '';
-              if (s.plannedDate === todayStr) {
-                badgeHtml = `<span class="badge-status-today">Hoje</span>`;
-              } else if (s.plannedDate < todayStr) {
-                badgeHtml = `<span class="badge-status-overdue"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>Em atraso</span>`;
-              } else {
-                badgeHtml = `<span class="badge-status-planned"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>Prevista</span>`;
+            const visibleSlice = pendingSchedules.slice(0, homeScheduledVisibleLimit);
+            const isHistorical = isHistoricalAcademicYear();
+
+            visibleSlice.forEach((s, idx) => {
+              const dt = parseIsoDate(s.plannedDate);
+              const dayNum = dt ? String(dt.getDate()).padStart(2, '0') : '--';
+              const monthAbbr = dt ? SHORT_MONTHS[dt.getMonth()] : '---';
+              const diffDays = (dt && todayDt) ? Math.round((dt - todayDt) / (1000 * 60 * 60 * 24)) : null;
+
+              let statusKind = 'planned';
+              let statusLabel = formatDateBR(s.plannedDate) || 'Sem data';
+              if (s.plannedDate === todayIso) {
+                statusKind = 'today';
+                statusLabel = 'Hoje';
+              } else if (s.plannedDate && s.plannedDate < todayIso) {
+                statusKind = 'overdue';
+                statusLabel = `Em atraso (${formatDateBR(s.plannedDate)})`;
+              } else if (diffDays === 1) {
+                statusKind = 'soon';
+                statusLabel = 'Amanhã';
+              } else if (diffDays !== null && diffDays > 1 && diffDays <= 7) {
+                statusKind = 'soon';
+                statusLabel = `Em ${diffDays} dias`;
               }
 
-              const card = document.createElement('div');
-              card.className = 'card';
-              card.style.cssText = 'padding:14px; margin-bottom:0; display:flex; flex-direction:column; justify-content:space-between; border-left:4px solid var(--primary);';
-              card.innerHTML = `
-                <div>
-                  <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:4px;">
-                    <strong style="font-size:14px; color:var(--text-primary);">${s.targetName}</strong>
-                    ${badgeHtml}
+              const isClassSched = s.targetType === 'turma' || user.roleKey === 'coordenador';
+              const mainTitle = isClassSched ? (s.className || s.targetName) : s.targetName;
+
+              let teachersArr = Array.isArray(s.teachers) && s.teachers.length > 0 ? s.teachers : [];
+              if (isClassSched && teachersArr.length === 0 && typeof getClassesForSchool === 'function') {
+                const clsObj = getClassesForSchool(s.schoolName).find(c => c.name === (s.className || s.targetName));
+                if (clsObj && Array.isArray(clsObj.teachers)) teachersArr = clsObj.teachers;
+              }
+              const regenciaText = isClassSched
+                ? (teachersArr.length > 0 ? `Regência: ${teachersArr.join(', ')}` : 'Sem regente vinculada')
+                : (s.schoolName || 'Coordenação Pedagógica');
+
+              const timeText = s.plannedTime || '08:00';
+              const isLastVisible = idx === visibleSlice.length - 1;
+
+              const row = document.createElement('div');
+              row.className = `timeline-row ${idx === 0 ? 'is-next' : 'is-queued'} ${isLastVisible ? 'is-last' : ''}`;
+
+              if (idx === 0) {
+                row.innerHTML = `
+                  <div class="timeline-rail">
+                    <div class="timeline-date-chip is-${statusKind}">
+                      <span class="timeline-date-day">${dayNum}</span>
+                      <span class="timeline-date-mon">${monthAbbr}</span>
+                    </div>
+                    <span class="timeline-node is-${statusKind}"></span>
+                    ${!isLastVisible ? '<span class="timeline-line"></span>' : ''}
                   </div>
-                  <div style="font-size:11px; color:var(--text-secondary); line-height:1.4; margin-bottom:10px;">
-                    ${s.schoolName}<br>
-                    <span style="font-weight:700; color:var(--primary);">${s.bimester}</span> · ${s.className || 'Coordenação'} · ${formatDateBR(s.plannedDate)} às ${s.plannedTime || '08:00'}
+                  <div class="timeline-card is-next is-${statusKind}">
+                    <div class="timeline-card-top">
+                      <span class="timeline-status-pill is-${statusKind}">${escHtmlHome(statusLabel)} · ${escHtmlHome(timeText)}</span>
+                      <span class="timeline-bimester-pill">${escHtmlHome(s.bimester || '')}</span>
+                    </div>
+                    <div class="timeline-card-title">${escHtmlHome(mainTitle)}</div>
+                    <div class="timeline-card-sub">${escHtmlHome(regenciaText)}${user.roleKey !== 'coordenador' && s.schoolName && isClassSched ? ' · ' + escHtmlHome(s.schoolName) : ''}</div>
+                    <div class="timeline-card-actions">
+                      ${isHistorical
+                        ? `<span class="timeline-readonly-pill">Ano Concluído (Consulta)</span>`
+                        : `<button type="button" class="btn btn-primary timeline-start-btn" onclick="openSetupScreenFromSchedule('${s.id}')">Iniciar observação →</button>
+                           <button type="button" class="btn btn-secondary timeline-edit-btn" onclick="openEditScheduleModal('${s.id}')" aria-label="Editar agendamento" title="Editar agendamento">
+                             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+                           </button>`}
+                    </div>
                   </div>
-                </div>
-                ${isHistoricalAcademicYear()
-                  ? `<div style="text-align:center; padding:6px 12px; font-size:11px; font-weight:600; color:var(--text-secondary); background:var(--background-secondary); border-radius:var(--radius-sm); border:1px solid var(--border);">Ano Concluído (Consulta)</div>`
-                  : `<button class="btn btn-primary" style="padding:6px 12px; font-size:11px; font-weight:700; width:100%;" onclick="openSetupScreenFromSchedule('${s.id}')">Iniciar Observação →</button>`}
-              `;
-              scheduledCardsList.appendChild(card);
+                `;
+              } else {
+                const compactStatusPrefix = (statusKind === 'overdue' || statusKind === 'today' || statusKind === 'soon')
+                  ? `<span class="timeline-compact-status is-${statusKind}">${escHtmlHome(statusLabel)}</span> · `
+                  : '';
+                row.innerHTML = `
+                  <div class="timeline-rail">
+                    <div class="timeline-date-chip is-compact is-${statusKind}">
+                      <span class="timeline-date-day">${dayNum}</span>
+                      <span class="timeline-date-mon">${monthAbbr}</span>
+                    </div>
+                    <span class="timeline-node is-${statusKind}"></span>
+                    ${!isLastVisible ? '<span class="timeline-line"></span>' : ''}
+                  </div>
+                  <div class="timeline-card is-compact is-${statusKind}">
+                    <button type="button" class="timeline-compact-main" onclick="${isHistorical ? `navigateToTab('schedule')` : `openSetupScreenFromSchedule('${s.id}')`}">
+                      <div class="timeline-compact-title">${escHtmlHome(mainTitle)}</div>
+                      <div class="timeline-compact-meta">${compactStatusPrefix}${escHtmlHome(timeText)} · ${escHtmlHome(s.bimester || '')}</div>
+                      <div class="timeline-compact-sub">${escHtmlHome(regenciaText)}</div>
+                    </button>
+                    ${!isHistorical ? `
+                      <button type="button" class="timeline-compact-edit" onclick="openEditScheduleModal('${s.id}')" aria-label="Editar agendamento" title="Editar agendamento">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+                      </button>
+                    ` : ''}
+                  </div>
+                `;
+              }
+              scheduledCardsList.appendChild(row);
             });
+
+            if (pendingSchedules.length > visibleSlice.length) {
+              const remaining = pendingSchedules.length - visibleSlice.length;
+              const moreBtn = document.createElement('button');
+              moreBtn.type = 'button';
+              moreBtn.className = 'btn btn-secondary timeline-see-all-btn';
+              moreBtn.onclick = () => showMoreHomeScheduled();
+              moreBtn.innerText = `Mostrar mais (${remaining} restante${remaining > 1 ? 's' : ''})`;
+              scheduledCardsList.appendChild(moreBtn);
+            } else if (homeScheduledVisibleLimit > 3 && pendingSchedules.length > 3) {
+              const lessBtn = document.createElement('button');
+              lessBtn.type = 'button';
+              lessBtn.className = 'btn btn-secondary timeline-see-all-btn';
+              lessBtn.onclick = () => resetHomeScheduledLimit();
+              lessBtn.innerText = 'Mostrar menos';
+              scheduledCardsList.appendChild(lessBtn);
+            }
           }
         }
       }
 
       const container = document.getElementById('homeDraftsContainer');
-      container.innerHTML = '';
+      if (container) {
+        container.innerHTML = '';
 
-      if (drafts.length === 0) {
-        container.innerHTML = `<div class="card" style="color:var(--text-secondary); font-size:13px;">Você não possui nenhum rascunho em andamento.</div>`;
-      } else {
-        drafts.slice(0, 3).forEach(d => {
+        if (drafts.length === 0) {
+          container.innerHTML = `<div class="card" style="padding:12px 16px; color:var(--text-secondary); font-size:13px;">Nenhum rascunho em andamento.</div>`;
+        } else {
+        const visibleDrafts = drafts.slice(0, homeDraftsVisibleLimit);
+        visibleDrafts.forEach(d => {
           const item = document.createElement('div');
           item.className = 'draft-card';
 
@@ -135,7 +292,7 @@
           let titleText = '';
           if (d.evaluatedType === 'turma') {
             typeIcon = `<svg class="btn-icon-sm" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>`;
-            titleText = `Turma: ${d.className}`;
+            titleText = d.className;
           } else if (d.evaluatedType === 'coordenador') {
             typeIcon = `<svg class="btn-icon-sm" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><polyline points="17 11 19 13 23 9"/></svg>`;
             titleText = `Coordenadora: ${d.teacherName}`;
@@ -158,32 +315,102 @@
             }
           }
 
-          let meta = d.evaluatedType === 'turma'
-            ? `Regência: ${d.teachers && d.teachers.length > 0 ? d.teachers.join(', ') : d.teacherName} · ${d.bimester || 'Bimestre'} · ${formatObservationDateRange(d) || d.date}`
-            : `Turma: ${d.className} · ${d.bimester || 'Bimestre'} · ${formatObservationDateRange(d) || d.date}`;
+          // Contagem de progresso de preenchimento
+          let filledCount = 0;
+          let totalCount = 0;
+          if (typeof getActiveSections === 'function') {
+            const secs = getActiveSections(d) || [];
+            secs.forEach(sec => (sec.subSections || []).forEach(sub => (sub.criteria || []).forEach(c => {
+              totalCount++;
+              const isDone = typeof isCriterionComplete === 'function'
+                ? isCriterionComplete(d, c.id)
+                : Boolean(d.responses && d.responses[c.id]);
+              if (isDone) filledCount++;
+            })));
+          }
+          const progressBadge = totalCount > 0
+            ? `<span class="draft-progress-pill">${filledCount}/${totalCount}</span>`
+            : '';
 
-          if (d.isIntegral && d.morningObs && d.morningObs.completed) {
-            meta += ` · <span style="color:#1D4ED8; font-weight:700;">Manhã: ${d.morningObs.startTime || '08:00'}-${d.morningObs.endTime || '11:30'} (${d.morningObs.durationMinutes || '--'}m)</span>`;
+          const pedagText = d.evaluatedType === 'turma'
+            ? (d.teachers && d.teachers.length > 0 ? d.teachers.join(', ') : (d.teacherName || 'Equipe docente'))
+            : (d.className || 'Coordenação Pedagógica');
+
+          const startRaw = d.startDate || d.date || '';
+          const startBR = (typeof formatDateBR === 'function' ? formatDateBR(startRaw) : startRaw) || startRaw;
+          const startDt = parseIsoDate(startRaw);
+          const draftAgeDays = (startDt && todayDt) ? Math.round((todayDt - startDt) / (1000 * 60 * 60 * 24)) : null;
+
+          let startLabel = startBR ? `Iniciado em ${startBR}` : 'Data de início não informada';
+          let isMultiDay = false;
+          if (draftAgeDays === 0 && startBR) {
+            startLabel = `Iniciado hoje (${startBR})`;
+          } else if (draftAgeDays === 1 && startBR) {
+            startLabel = `Iniciado ontem (${startBR})`;
+            isMultiDay = true;
+          } else if (draftAgeDays !== null && draftAgeDays > 1 && startBR) {
+            startLabel = `Iniciado em ${startBR} · há ${draftAgeDays} dias`;
+            isMultiDay = true;
           }
 
+          const morningInfoHtml = (d.isIntegral && d.morningObs && d.morningObs.completed)
+            ? `<span class="draft-morning-done">Manhã: ${escHtmlHome(d.morningObs.startTime || '08:00')}–${escHtmlHome(d.morningObs.endTime || '11:30')} (${d.morningObs.durationMinutes || '--'}m)</span>`
+            : '';
+
           item.innerHTML = `
-            <div>
-              <div class="draft-teacher" style="display:flex; align-items:center; flex-wrap:wrap; gap:6px;">
-                <span class="draft-type-tag">
-                  <span class="draft-type-icon">${typeIcon}</span>
-                  <span>${titleText}</span>
-                </span>
-                ${stageBadge}
+            <div class="draft-card-body">
+              <div class="draft-card-top">
+                <div class="draft-teacher" style="display:flex; align-items:center; flex-wrap:wrap; gap:6px;">
+                  <span class="draft-type-tag">
+                    <span class="draft-type-icon">${typeIcon}</span>
+                    <span>${escHtmlHome(titleText)}</span>
+                  </span>
+                  ${stageBadge}
+                </div>
+                ${progressBadge}
               </div>
-              <div class="draft-meta draft-meta-line">${meta}</div>
+
+              <div class="draft-pedag-row">
+                <span class="draft-pedag-teachers">${escHtmlHome(pedagText)}</span>
+                <span class="draft-bimester-pill">${escHtmlHome(d.bimester || 'Bimestre')}</span>
+              </div>
+
+              <div class="draft-date-row ${isMultiDay ? 'is-multiday' : ''}">
+                <span class="draft-date-pill">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                  <span>${escHtmlHome(startLabel)}</span>
+                </span>
+                ${morningInfoHtml}
+              </div>
             </div>
-            <div style="display:flex; gap:8px;">
-              <button class="btn btn-secondary" style="color:var(--red); padding:8px 12px;" onclick="confirmDeleteObservation('${d.id}')">Excluir</button>
-              <button class="btn btn-primary" style="${actionBtnStyle}" onclick="resumeObservation('${d.id}', ${isHistoricalAcademicYear(d.academicYear) ? 'true' : 'false'})">${isHistoricalAcademicYear(d.academicYear) ? 'Visualizar' : actionBtnText}</button>
+
+            <div class="draft-actions-row">
+              <button type="button" class="btn btn-secondary draft-btn-delete-icon" onclick="confirmDeleteObservation('${d.id}')" aria-label="Excluir rascunho" title="Excluir rascunho">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>
+              </button>
+              <button class="btn btn-primary draft-btn-continue" style="${actionBtnStyle}" onclick="resumeObservation('${d.id}', ${isHistoricalAcademicYear(d.academicYear) ? 'true' : 'false'})">${isHistoricalAcademicYear(d.academicYear) ? 'Visualizar' : actionBtnText}</button>
             </div>
           `;
           container.appendChild(item);
         });
+
+        if (drafts.length > visibleDrafts.length) {
+          const remainingDrafts = drafts.length - visibleDrafts.length;
+          const moreDraftsBtn = document.createElement('button');
+          moreDraftsBtn.type = 'button';
+          moreDraftsBtn.className = 'btn btn-secondary timeline-see-all-btn';
+          moreDraftsBtn.onclick = () => showMoreHomeDrafts();
+          moreDraftsBtn.innerText = `Mostrar mais (${remainingDrafts} restante${remainingDrafts > 1 ? 's' : ''})`;
+          container.appendChild(moreDraftsBtn);
+        } else if (homeDraftsVisibleLimit > 3 && drafts.length > 3) {
+          const lessDraftsBtn = document.createElement('button');
+          lessDraftsBtn.type = 'button';
+          lessDraftsBtn.className = 'btn btn-secondary timeline-see-all-btn';
+          lessDraftsBtn.onclick = () => resetHomeDraftsLimit();
+          lessDraftsBtn.innerText = 'Mostrar menos';
+          container.appendChild(lessDraftsBtn);
+        }
+        }
       }
 
       // Hallmark Standard: Atualização do botão Hero #btnNewObsHero quando em ano histórico
@@ -200,6 +427,138 @@
           heroBtn.style.opacity = '1';
           heroBtn.style.cursor = 'pointer';
         }
+      }
+    }
+
+    function computeSimpleObsPct(obsList, activeSections) {
+      if (!Array.isArray(obsList) || obsList.length === 0) return null;
+      if (typeof calculateHierarchyStats === 'function') {
+        const stats = calculateHierarchyStats(obsList, activeSections);
+        return stats.totalValid > 0 ? Math.round((stats.totalPts / stats.totalValid) * 100) : null;
+      }
+      return null;
+    }
+
+    function renderFormadoraHomeDashboard(user, container) {
+      if (!container || !user) return;
+      const activeYear = (appState && appState.selectedAcademicYear) || getLatestAcademicYear();
+      const poloName = user.school || 'Polo Regional 1 (Norte)';
+      const activeSections = (appState && appState.activeSectionsTeacher) || DEFAULT_SECTIONS_TEACHER;
+      const currentBim = (typeof getCurrentSchoolBimester === 'function') ? getCurrentSchoolBimester() : '1º Bimestre';
+
+      const poloUnits = (appState.units || []).filter(u =>
+        (user.poloId && u.poloId && u.poloId === user.poloId) || u.polo === poloName
+      );
+      const poloUnitNames = poloUnits.map(u => u.name);
+
+      const redeFinalized = (appState.observations || []).filter(o =>
+        (o.status === 'finalized' || o.status === 'concluida') &&
+        (o.evaluatedType === 'professora' || o.evaluatedType === 'turma') &&
+        String(o.academicYear || activeYear) === String(activeYear)
+      );
+      const poloFinalized = redeFinalized.filter(o =>
+        (o.poloId && user.poloId && o.poloId === user.poloId) ||
+        (o.schoolName && poloUnitNames.includes(o.schoolName))
+      );
+
+      const redePct = computeSimpleObsPct(redeFinalized, activeSections);
+      const poloPct = computeSimpleObsPct(poloFinalized, activeSections);
+      const deltaPct = (poloPct !== null && redePct !== null) ? (poloPct - redePct) : null;
+
+      let totalPoloClasses = 0;
+      let observedPoloClassesCurBim = 0;
+      const escAttr = s => String(s || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+      const escHtml = s => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+      const unitCardsHtml = poloUnits.map(u => {
+        const clsList = (typeof getClassesForSchool === 'function') ? getClassesForSchool(u.name) : [];
+        totalPoloClasses += clsList.length;
+
+        const uObs = poloFinalized.filter(o => (u.id && o.escolaId === u.id) || o.schoolName === u.name);
+        const uCurBimObs = uObs.filter(o => o.bimester === currentBim);
+        const observedSet = new Set(uCurBimObs.map(o => o.classId || o.className).filter(Boolean));
+        observedPoloClassesCurBim += Math.min(clsList.length, observedSet.size);
+
+        const uPct = computeSimpleObsPct(uObs, activeSections);
+        const coord = (appState.teamMembers || []).find(m =>
+          m.roleKey === 'coordenador' && ((u.id && m.escolaId === u.id) || m.school === u.name)
+        );
+        const coordName = coord ? coord.name : 'Coordenação não vinculada';
+
+        const deltaUnit = (uPct !== null && redePct !== null) ? (uPct - redePct) : null;
+        const deltaBadge = deltaUnit === null
+          ? `<span class="badge-hallmark-neutral">Sem avaliações</span>`
+          : `<span class="benchmark-delta-badge ${deltaUnit >= 0 ? 'delta-success' : 'delta-warning'}">${deltaUnit >= 0 ? '+' : ''}${deltaUnit} pp vs. Rede</span>`;
+
+        return `
+          <div class="formadora-school-card">
+            <div class="formadora-school-top">
+              <div>
+                <div class="formadora-school-name">${escHtml(u.name)}</div>
+                <div class="formadora-school-coord">Coord.: ${escHtml(coordName)} · ${observedSet.size}/${clsList.length} turmas (${currentBim})</div>
+              </div>
+              <div class="formadora-school-score">${uPct !== null ? uPct + '%' : '—'}</div>
+            </div>
+            <div class="formadora-school-bottom">
+              ${deltaBadge}
+              <div class="formadora-school-actions">
+                <button type="button" class="btn btn-secondary formadora-mini-btn" onclick="openFormadoraUnitSummary('${escAttr(u.name)}')">Ver dados</button>
+                <button type="button" class="btn btn-primary formadora-mini-btn" onclick="openFormadoraNoteForSchool('${escAttr(u.name)}', '${escAttr(coordName)}')">Nota</button>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      const covPct = totalPoloClasses > 0 ? Math.round((observedPoloClassesCurBim / totalPoloClasses) * 100) : 0;
+      const activeNotesCount = (typeof getScopedNotes === 'function')
+        ? getScopedNotes().filter(n => !n.archived && !n.resolved).length
+        : 0;
+
+      container.innerHTML = `
+        <div class="formadora-polo-hero">
+          <div class="formadora-polo-metrics">
+            <div>
+              <div class="formadora-polo-label">${escHtml(poloName)} · Índice agregado (${activeYear})</div>
+              <div class="formadora-polo-value-row">
+                <span class="formadora-polo-value">${poloPct !== null ? poloPct + '%' : '—'}</span>
+                ${deltaPct !== null ? `<span class="benchmark-delta-badge ${deltaPct >= 0 ? 'delta-success' : 'delta-warning'}">${deltaPct >= 0 ? '+' : ''}${deltaPct} pp vs. Rede (${redePct}%)</span>` : ''}
+              </div>
+              <div class="formadora-polo-sub">Cobertura em ${currentBim}: ${observedPoloClassesCurBim}/${totalPoloClasses} turmas (${covPct}%) · ${activeNotesCount} encaminhamento(s) em aberto</div>
+            </div>
+          </div>
+          <div class="formadora-polo-actions">
+            <button type="button" class="btn btn-primary" onclick="openFormadoraCompareView('coordinators')">Comparar escolas e coordenações</button>
+            <button type="button" class="btn btn-secondary" onclick="openFormadoraNoteForSchool('', '')">+ Encaminhamento formativo</button>
+          </div>
+        </div>
+
+        <div class="page-title-row" style="margin-bottom:10px;">
+          <h3 style="font-size:15px; font-weight:700; margin:0; color:var(--ink-primary);">Escolas e Coordenações do Polo (${poloUnits.length})</h3>
+          <button type="button" class="btn btn-secondary" style="font-size:12px; min-height:36px; padding:4px 10px;" onclick="openFormadoraCompareView('coordinators')">Abrir ranking</button>
+        </div>
+        <div class="formadora-schools-list">
+          ${unitCardsHtml || `<div class="card" style="font-size:13px; color:var(--ink-muted);">Nenhuma unidade vinculada a este polo.</div>`}
+        </div>
+      `;
+    }
+
+    function openFormadoraCompareView(subMode = 'coordinators') {
+      appState.indicatorsActiveLens = 'compare';
+      appState.indicatorsCompareSubMode = subMode || 'coordinators';
+      saveState();
+      navigateToTab('indicators');
+    }
+
+    function openFormadoraUnitSummary(unitName) {
+      appState.indicatorsActiveLens = 'summary';
+      saveState();
+      navigateToTab('indicators');
+      const unitSelect = document.getElementById('indicatorsUnitFilter');
+      if (unitSelect && unitName) {
+        unitSelect.value = unitName;
+        if (typeof onIndicatorsUnitChange === 'function') onIndicatorsUnitChange();
+        else if (typeof renderIndicatorsScreen === 'function') renderIndicatorsScreen();
       }
     }
 
@@ -250,40 +609,145 @@
     }
 
     function resetHistoryFilters() {
-      document.getElementById('histFilterName').value = '';
-      document.getElementById('histFilterStartDate').value = '';
-      document.getElementById('histFilterEndDate').value = '';
-      document.getElementById('histFilterMaterial').value = 'ALL';
-      document.getElementById('histFilterClass').value = 'ALL';
-      document.getElementById('histFilterBimester').value = 'ALL';
+      const nameEl = document.getElementById('histFilterName');
+      if (nameEl) nameEl.value = '';
+      const startEl = document.getElementById('histFilterStartDate');
+      if (startEl) startEl.value = '';
+      const endEl = document.getElementById('histFilterEndDate');
+      if (endEl) endEl.value = '';
+      const matEl = document.getElementById('histFilterMaterial');
+      if (matEl) matEl.value = 'ALL';
+      const classEl = document.getElementById('histFilterClass');
+      if (classEl) classEl.value = 'ALL';
+      const bimEl = document.getElementById('histFilterBimester');
+      if (bimEl) bimEl.value = 'ALL';
       const roleFilter = document.getElementById('histFilterRole');
       if (roleFilter) roleFilter.value = 'ALL';
       const archFilter = document.getElementById('histFilterArchiveStatus');
-      if (archFilter) archFilter.value = 'active';
+      if (archFilter) archFilter.value = 'all';
       renderHistoryScreen();
+    }
+
+    function setHistorySubTab(subTab) {
+      appState.historySubTab = (subTab === 'occurrences') ? 'occurrences' : 'observations';
+      saveState();
+      renderHistoryScreen();
+    }
+
+    function toggleHistoryMobileFilters() {
+      const panel = document.getElementById('historyFilterPanel');
+      const btn = document.getElementById('btnToggleHistFilters');
+      if (!panel) return;
+      const isOpen = panel.classList.toggle('is-open');
+      if (btn) {
+        btn.innerText = isOpen ? 'Ocultar filtros' : 'Filtros';
+        btn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+      }
+    }
+
+    function renderOccurrencesIntoContainer(container, user) {
+      if (!container) return;
+      const notes = getScopedNotes().filter(n => !n.archived);
+      const escHtml = s => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      let html = `
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
+          <div style="font-size:13px; color:var(--text-secondary);">Ocorrências registradas na unidade (${notes.length})</div>
+          <button type="button" class="btn btn-secondary" style="font-size:12px; min-height:40px;" onclick="navigateToTab('notes')">Gerenciar ocorrências e exportação</button>
+        </div>
+      `;
+      if (notes.length === 0) {
+        html += `<div class="card" style="text-align:center; padding:28px; color:var(--text-secondary); font-size:13px;">Nenhuma ocorrência ativa registrada nesta unidade.</div>`;
+      } else {
+        notes.forEach(not => {
+          const badge = not.resolved
+            ? `<span class="status-badge concluded">Conversado</span>`
+            : `<span class="status-badge draft">Aguardando conversa</span>`;
+          html += `
+            <div class="card" style="border-left:4px solid ${not.resolved ? '#16A34A' : '#D97706'}; margin-bottom:12px;">
+              <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px; margin-bottom:6px;">
+                <div>
+                  <strong style="font-size:14px; color:var(--ink-primary);">${escHtml(not.className || 'Turma')}</strong>
+                  <div style="font-size:12px; color:var(--text-secondary);">${escHtml(not.schoolName)} · ${formatDateBR(not.date) || not.date}</div>
+                </div>
+                ${badge}
+              </div>
+              <div style="font-size:13px; color:var(--ink-body); line-height:1.45; margin-bottom:10px;">${escHtml(not.content)}</div>
+              <div style="display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap;">
+                ${!not.resolved ? `<button type="button" class="btn btn-primary" style="font-size:12px; min-height:36px; padding:4px 10px;" onclick="openResolveNoteModal('${not.id}')">Marcar conversado</button>` : ''}
+                ${not.obsId ? `<button type="button" class="btn btn-secondary" style="font-size:12px; min-height:36px; padding:4px 10px;" onclick="resumeObservation('${not.obsId}', true)">Ver observação</button>` : ''}
+              </div>
+            </div>
+          `;
+        });
+      }
+      container.innerHTML = html;
     }
 
     function renderHistoryScreen() {
       checkAndAutoArchive(true);
       populateHistoryClassFilter();
       const user = getCurrentUser();
+
+      const mainToggle = document.getElementById('historyMainModeToggle');
+      const btnMainObs = document.getElementById('btnHistMainObs');
+      const btnMainOcc = document.getElementById('btnHistMainOcc');
+      const toolbarCard = document.getElementById('historyToolbarCard');
+      const filterPanel = document.getElementById('historyFilterPanel');
+      const toggleFiltersBtn = document.getElementById('btnToggleHistFilters');
+      const countFeedback = document.getElementById('histCountFeedback');
+      const container = document.getElementById('historyCardsContainer');
+      const occContainer = document.getElementById('historyOccurrencesContainer');
+
+      const allowOccSubTab = user.roleKey === 'coordenador';
+      if (mainToggle) mainToggle.style.display = allowOccSubTab ? 'inline-flex' : 'none';
+      const activeSubTab = (allowOccSubTab && appState.historySubTab === 'occurrences') ? 'occurrences' : 'observations';
+
+      if (btnMainObs) btnMainObs.classList.toggle('active-tab', activeSubTab === 'observations');
+      if (btnMainOcc) btnMainOcc.classList.toggle('active-tab', activeSubTab === 'occurrences');
+
+      if (activeSubTab === 'occurrences') {
+        if (toolbarCard) toolbarCard.style.display = 'none';
+        if (filterPanel) filterPanel.style.display = 'none';
+        if (toggleFiltersBtn) toggleFiltersBtn.style.display = 'none';
+        if (countFeedback) countFeedback.style.display = 'none';
+        if (container) container.style.display = 'none';
+        if (occContainer) {
+          occContainer.style.display = 'block';
+          renderOccurrencesIntoContainer(occContainer, user);
+        }
+        return;
+      }
+
+      if (toolbarCard) toolbarCard.style.display = 'block';
+      if (filterPanel) filterPanel.style.display = '';
+      if (toggleFiltersBtn) toggleFiltersBtn.style.display = '';
+      if (countFeedback) countFeedback.style.display = 'block';
+      if (container) container.style.display = '';
+      if (occContainer) occContainer.style.display = 'none';
+
       const scopedObs = getScopedObservations();
       let items = scopedObs.filter(o => o.status === appState.historyFilter);
 
       // Filters
-      const nameQuery = document.getElementById('histFilterName').value.trim().toLowerCase();
-      const startDate = document.getElementById('histFilterStartDate').value;
-      const endDate = document.getElementById('histFilterEndDate').value;
-      const matFilter = document.getElementById('histFilterMaterial').value;
-      const classFilter = document.getElementById('histFilterClass').value;
-      const bimFilter = document.getElementById('histFilterBimester').value;
+      const nameFilterEl = document.getElementById('histFilterName');
+      const nameQuery = nameFilterEl ? nameFilterEl.value.trim().toLowerCase() : '';
+      const startDateEl = document.getElementById('histFilterStartDate');
+      const startDate = startDateEl ? startDateEl.value : '';
+      const endDateEl = document.getElementById('histFilterEndDate');
+      const endDate = endDateEl ? endDateEl.value : '';
+      const matFilterEl = document.getElementById('histFilterMaterial');
+      const matFilter = matFilterEl ? matFilterEl.value : 'ALL';
+      const classFilterEl = document.getElementById('histFilterClass');
+      const classFilter = classFilterEl ? classFilterEl.value : 'ALL';
+      const bimFilterEl = document.getElementById('histFilterBimester');
+      const bimFilter = bimFilterEl ? bimFilterEl.value : 'ALL';
       const roleFilterEl = document.getElementById('histFilterRole');
       let roleFilter = roleFilterEl ? roleFilterEl.value : 'ALL';
       if (user.roleKey === 'coordenador') {
         roleFilter = 'professora'; // Coordenadora só visualiza histórico de professoras
       }
       const archFilterEl = document.getElementById('histFilterArchiveStatus');
-      const archFilter = archFilterEl ? archFilterEl.value : 'active';
+      const archFilter = archFilterEl ? archFilterEl.value : 'all';
 
       // Filtro de arquivamento (aplicável a observações concluídas)
       if (appState.historyFilter === 'finalized') {
@@ -333,7 +797,7 @@
 
       document.getElementById('histCountFeedback').innerText = `Exibindo ${items.length} registro(s) encontrado(s)`;
 
-      const container = document.getElementById('historyCardsContainer');
+      if (!container) return;
       container.innerHTML = '';
 
       if (items.length === 0) {
@@ -348,34 +812,34 @@
 
         if (item.status === 'finalized') {
           const badgeClass = item.archived ? 'archived' : 'concluded';
-          let badgeText = item.archived ? '📦 Arquivada' : '✓ Concluída (Read-Only)';
-          let timeLine = `<span>⏱️ ${item.startTime || '--'} às ${item.endTime || '--'} (${item.durationMinutes ? item.durationMinutes + 'm' : '--'})</span>`;
+          let badgeText = item.archived ? 'Arquivada' : '✓ Concluída';
+          let timeLine = `<span>${item.startTime || '--'} às ${item.endTime || '--'} (${item.durationMinutes ? item.durationMinutes + 'm' : '--'})</span>`;
 
           if (item.isIntegral) {
-            badgeText = item.archived ? '📦 Arquivada (Tempo Integral)' : '✓ Concluída · Tempo Integral (2 Turnos)';
+            badgeText = item.archived ? 'Arquivada (Integral)' : '✓ Concluída · Integral';
             const mStart = item.morningObs?.startTime || '08:00';
             const mEnd = item.morningObs?.endTime || '11:30';
             const aStart = item.afternoonObs?.startTime || '13:30';
             const aEnd = item.afternoonObs?.endTime || '16:30';
-            timeLine = `<span>⏱️ <strong>Manhã:</strong> ${mStart}-${mEnd} | <strong>Tarde:</strong> ${aStart}-${aEnd} (Total: ${item.durationMinutes || '--'}m)</span>`;
+            timeLine = `<span><strong>Manhã:</strong> ${mStart}-${mEnd} | <strong>Tarde:</strong> ${aStart}-${aEnd} (${item.durationMinutes || '--'}m)</span>`;
           }
 
-          const cardTitle = item.evaluatedType === 'turma' ? `📚 Turma: ${item.className}` : (item.evaluatedType === 'coordenador' ? `📋 Coordenadora: ${item.teacherName}` : item.teacherName);
+          const cardTitle = item.evaluatedType === 'turma' ? `Turma: ${item.className}` : (item.evaluatedType === 'coordenador' ? `Coordenadora: ${item.teacherName}` : item.teacherName);
           const cardMeta = item.evaluatedType === 'turma'
-            ? `👩‍🏫 Regência: ${item.teachers && item.teachers.length > 0 ? item.teachers.join(', ') : item.teacherName} · ${item.bimester || 'Bimestre'} · ${formatObservationDateRange(item) || item.date}`
+            ? `Regência: ${item.teachers && item.teachers.length > 0 ? item.teachers.join(', ') : item.teacherName} · ${item.bimester || 'Bimestre'} · ${formatObservationDateRange(item) || item.date}`
             : `Turma: ${item.className} · ${item.bimester || 'Bimestre'} · ${formatObservationDateRange(item) || item.date}`;
 
           card.innerHTML = `
-            <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:10px;">
+            <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:10px; gap:8px;">
               <div>
                 <div style="font-size:16px; font-weight:800; color:var(--text-primary);">${cardTitle}</div>
                 <div style="font-size:12px; color:var(--text-secondary);">${cardMeta}</div>
               </div>
               <span class="status-badge ${badgeClass}" style="${item.isIntegral ? 'background:#FAF5FF; color:#7C3AED; border:1px solid #E9D5FF;' : ''}">${badgeText}</span>
             </div>
-            <div style="display:flex; gap:12px; font-size:12px; color:var(--text-secondary); margin-top:4px;">
+            <div style="display:flex; gap:12px; flex-wrap:wrap; font-size:12px; color:var(--text-secondary); margin-top:4px;">
               ${timeLine}
-              <span>🏫 ${item.schoolName}</span>
+              <span>${item.schoolName}</span>
             </div>
             ${item.synthesisMaterialDimension ? `<div style="font-size:12px; font-weight:700; color:var(--primary-dark); margin-top:6px;">Uso de Materiais: Nível ${item.synthesisMaterialDimension}</div>` : ''}
             ${item.comments ? `<div style="font-size:12px; color:var(--text-secondary); font-style:italic; margin-top:6px;">"${item.comments}"</div>` : ''}
@@ -384,11 +848,11 @@
               <div style="display:flex; gap:8px; align-items:center;">
                 ${item.archived ? `
                   <button class="btn btn-secondary" style="padding:4px 8px; font-size:11px;" onclick="event.stopPropagation(); unarchiveObservation('${item.id}')" title="Desarquivar observação">
-                    📥 Desarquivar
+                    Desarquivar
                   </button>
                 ` : `
                   <button class="btn btn-secondary" style="padding:4px 8px; font-size:11px;" onclick="event.stopPropagation(); archiveObservation('${item.id}')" title="Arquivar observação">
-                    📦 Arquivar
+                    Arquivar
                   </button>
                 `}
                 <span style="color:var(--primary);">Ver Devolutiva →</span>
@@ -626,47 +1090,36 @@
       if (textEl) {
         const text = targetCrit.text || '';
         const parenMatch = text.match(/\(([^)]+)\)/);
+        textEl.style.display = 'block';
         if (parenMatch && parenMatch[1].length > 20) {
-          let mainPart = text.replace(/\s*\([^)]+\)/, '');
-          mainPart = mainPart.replace(/\s+([.,?!;:])/g, '$1').trim();
           const parenPart = parenMatch[1].trim();
           textEl.innerHTML = `
-            <div style="font-size:13.5px; font-weight:700; color:var(--text-primary); margin-bottom:12px; line-height:1.5;">
-              ${escapeCriterionHtml(mainPart)}
-            </div>
             <div style="background:#EFF6FF; border:1px solid #BFDBFE; border-left:4px solid #2563EB; border-radius:8px; padding:10px 12px; font-size:12.5px; color:#1E40AF; line-height:1.5;">
-              <div style="font-size:11px; font-weight:800; text-transform:uppercase; letter-spacing:0.5px; margin-bottom:4px; color:#1D4ED8;">
-                📌 Notas e Exemplos Práticos da Matriz:
+              <div style="font-size:11px; font-weight:700; margin-bottom:4px; color:#1D4ED8;">
+                Notas e exemplos práticos da matriz
               </div>
               (${escapeCriterionHtml(parenPart)})
             </div>
           `;
         } else if (text.length > 90 && text.includes(':')) {
           const parts = text.split(':');
-          const prefix = parts[0].trim();
           const rest = parts.slice(1).join(':').trim();
           textEl.innerHTML = `
-            <div style="font-size:14px; font-weight:800; color:var(--primary-dark); margin-bottom:8px;">
-              ${escapeCriterionHtml(prefix)}:
-            </div>
-            <div style="font-size:13px; color:var(--text-primary); line-height:1.6; background:#F8FAFC; border:1px solid #E2E8F0; border-radius:8px; padding:10px 12px;">
+            <div style="font-size:13px; color:var(--text-primary); line-height:1.6;">
               ${escapeCriterionHtml(rest)}
             </div>
           `;
         } else if (text.length > 90 && text.includes('—')) {
           const parts = text.split('—');
-          const prefix = parts[0].trim();
           const rest = parts.slice(1).join('—').trim();
           textEl.innerHTML = `
-            <div style="font-size:14px; font-weight:800; color:var(--primary-dark); margin-bottom:8px;">
-              ${escapeCriterionHtml(prefix)}
-            </div>
-            <div style="font-size:13px; color:var(--text-primary); line-height:1.6; background:#F8FAFC; border:1px solid #E2E8F0; border-radius:8px; padding:10px 12px;">
-              — ${escapeCriterionHtml(rest)}
+            <div style="font-size:13px; color:var(--text-primary); line-height:1.6;">
+              ${escapeCriterionHtml(rest)}
             </div>
           `;
         } else {
           textEl.textContent = text;
+          textEl.style.display = 'none';
         }
       }
 
@@ -750,9 +1203,153 @@
       }
     }
 
-    // --- 10. QUALITATIVE FORMATIVE NOTES (PILAR 13: GESTÃO & RASTREABILIDADE) ---
+    // --- 10. QUALITATIVE FORMATIVE NOTES & ENCAMINHAMENTOS (PILAR 13) ---
+    function renderFormadoraNoteComposer(user, preselectSchool = '') {
+      const composer = document.getElementById('formadoraNoteComposerContainer');
+      if (!composer) return;
+      const poloName = user.school || 'Polo Regional 1 (Norte)';
+      const poloUnits = (appState.units || []).filter(u =>
+        (user.poloId && u.poloId && u.poloId === user.poloId) || u.polo === poloName
+      );
+      const dims = (appState && appState.activeSectionsTeacher) || DEFAULT_SECTIONS_TEACHER || [];
+      const escHtml = s => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      const schoolOpts = poloUnits.map(u => {
+        const coord = (appState.teamMembers || []).find(m =>
+          m.roleKey === 'coordenador' && ((u.id && m.escolaId === u.id) || m.school === u.name)
+        );
+        const label = coord ? `${u.name} · Coord. ${coord.name}` : u.name;
+        const sel = (preselectSchool && u.name === preselectSchool) ? 'selected' : '';
+        return `<option value="${escHtml(u.name)}" ${sel}>${escHtml(label)}</option>`;
+      }).join('');
+
+      const dimOpts = [`<option value="Acompanhamento Geral">Acompanhamento Geral do Polo</option>`].concat(
+        dims.map(d => {
+          const clean = (d.title || '').replace(/^Dimens[aã]o\s*\d*\s*[:\.\-]?\s*/i, '').trim();
+          return `<option value="${escHtml(clean)}">${escHtml(clean)}</option>`;
+        })
+      ).join('');
+
+      composer.innerHTML = `
+        <div class="card formadora-note-composer" style="border-left:4px solid var(--brand-primary); margin-bottom:16px;">
+          <div style="font-size:15px; font-weight:800; color:var(--ink-primary); margin-bottom:10px;">Novo encaminhamento formativo</div>
+          <div class="form-group">
+            <label class="form-label" for="formadoraNoteSchoolSelect">Escola e Coordenação</label>
+            <select id="formadoraNoteSchoolSelect" class="form-select">${schoolOpts}</select>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="formadoraNoteFocusSelect">Foco / Dimensão</label>
+            <select id="formadoraNoteFocusSelect" class="form-select">${dimOpts}</select>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="formadoraNoteText">Encaminhamento / combinado formativo</label>
+            <textarea id="formadoraNoteText" class="form-textarea" placeholder="Ex: Realizar oficina de leitura em voz alta nas turmas de Creche III até a próxima quinzena..."></textarea>
+          </div>
+          <button type="button" class="btn btn-primary btn-full" style="min-height:44px;" onclick="saveFormadoraFormativeNote()">Salvar encaminhamento</button>
+        </div>
+      `;
+    }
+
+    function saveFormadoraFormativeNote() {
+      const user = getCurrentUser();
+      if (!user || user.roleKey !== 'formador') return;
+      const schoolSel = document.getElementById('formadoraNoteSchoolSelect');
+      const focusSel = document.getElementById('formadoraNoteFocusSelect');
+      const textEl = document.getElementById('formadoraNoteText');
+      const schoolName = schoolSel ? schoolSel.value : '';
+      const focusLabel = focusSel ? focusSel.value : 'Acompanhamento Geral';
+      const content = textEl ? textEl.value.trim() : '';
+      if (content.length < 3) {
+        showToast('Descreva o encaminhamento formativo (mínimo 3 caracteres).');
+        return;
+      }
+      const unitObj = (appState.units || []).find(u => u.name === schoolName);
+      const coord = (appState.teamMembers || []).find(m =>
+        m.roleKey === 'coordenador' && ((unitObj && unitObj.id && m.escolaId === unitObj.id) || m.school === schoolName)
+      );
+      const coordinatorName = coord ? coord.name : '';
+
+      if (!Array.isArray(appState.notes)) appState.notes = [];
+      appState.notes.unshift({
+        id: 'note-form-' + Date.now(),
+        noteType: 'encaminhamento_formadora',
+        escolaId: unitObj ? unitObj.id : null,
+        poloId: unitObj ? unitObj.poloId : (user.poloId || null),
+        schoolName: schoolName,
+        coordinatorName: coordinatorName,
+        teacherName: coordinatorName || schoolName,
+        className: focusLabel,
+        dimensionFocus: focusLabel,
+        content: content,
+        date: getTodayDateString(),
+        reportedBy: user.name,
+        resolved: false,
+        archived: false,
+        isIndividualConduct: false
+      });
+
+      if (typeof ensureRelationalIdsIntegrity === 'function') ensureRelationalIdsIntegrity();
+      saveState();
+      if (textEl) textEl.value = '';
+      showToast('Encaminhamento formativo registrado!');
+      renderNotesScreen();
+    }
+
+    function toggleFormadoraNoteResolved(noteId) {
+      const not = (appState.notes || []).find(n => n.id === noteId);
+      if (!not) return;
+      const user = getCurrentUser();
+      not.resolved = !not.resolved;
+      if (not.resolved) {
+        not.resolvedAt = formatDateBR(getTodayDateString());
+        not.resolvedBy = user ? user.name : '';
+      } else {
+        delete not.resolvedAt;
+        delete not.resolvedBy;
+      }
+      saveState();
+      renderNotesScreen();
+      showToast(not.resolved ? 'Encaminhamento concluído.' : 'Encaminhamento reaberto.');
+    }
+
+    function openFormadoraNoteForSchool(schoolName, coordinatorName) {
+      navigateToTab('notes');
+      const schoolSel = document.getElementById('formadoraNoteSchoolSelect');
+      if (schoolSel && schoolName) {
+        schoolSel.value = schoolName;
+      }
+      const textEl = document.getElementById('formadoraNoteText');
+      if (textEl && typeof textEl.focus === 'function') {
+        textEl.focus();
+      }
+    }
+
     function renderNotesScreen() {
       checkAndAutoArchive(true);
+      const user = getCurrentUser();
+      const titleEl = document.getElementById('notesScreenTitle');
+      const subEl = document.getElementById('notesScreenSubtitle');
+      const composerEl = document.getElementById('formadoraNoteComposerContainer');
+      const infoBoxEl = document.getElementById('notesInfoCard');
+
+      if (user && user.roleKey === 'formador') {
+        if (titleEl) titleEl.innerText = 'Encaminhamentos Formativos';
+        if (subEl) subEl.innerText = 'Orientações e combinados acompanhados com cada escola e coordenadora do seu polo';
+        if (composerEl) {
+          composerEl.style.display = 'block';
+          const prevSchool = document.getElementById('formadoraNoteSchoolSelect')?.value || '';
+          renderFormadoraNoteComposer(user, prevSchool);
+        }
+        if (infoBoxEl) infoBoxEl.style.display = 'none';
+      } else {
+        if (titleEl) titleEl.innerText = 'Ocorrências de Campo';
+        if (subEl) subEl.innerText = 'Anotações qualitativas para subsidiar a devolutiva final e intervenções pedagógicas';
+        if (composerEl) {
+          composerEl.style.display = 'none';
+          composerEl.innerHTML = '';
+        }
+        if (infoBoxEl) infoBoxEl.style.display = 'block';
+      }
+
       const container = document.getElementById('notesListContainer');
       const filterStatusEl = document.getElementById('notesFilterStatus');
       const filterStatus = filterStatusEl ? filterStatusEl.value : 'active';
@@ -772,7 +1369,7 @@
       if (notes.length === 0) {
         container.innerHTML = `
           <div class="card" style="text-align:center; padding:40px; color:var(--text-secondary);">
-            Nenhuma ocorrência encontrada para os filtros selecionados.
+            Nenhum registro encontrado para os filtros selecionados.
           </div>
         `;
         return;
@@ -786,21 +1383,27 @@
           ? '4px solid #94A3B8' 
           : (not.resolved ? '4px solid #16A34A' : '4px solid #EAB308');
 
-        // Status Badge Canônico do Pilar 13
+        const isEncaminhamento = not.noteType === 'encaminhamento_formadora';
+
+        // Status Badge Canônico do Pilar 13 (limpo, sem emojis)
         let badgeHtml = '';
         if (not.archived) {
-          badgeHtml = '<span class="status-badge archived">📦 Arquivada</span>';
+          badgeHtml = '<span class="status-badge archived">Arquivada</span>';
         } else if (not.resolved) {
-          badgeHtml = '<span class="status-badge note" style="background:#DCFCE7; color:#15803D; border:1px solid #86EFAC; font-weight:700;">🟢 Conversado</span>';
+          badgeHtml = `<span class="status-badge concluded">${isEncaminhamento ? 'Concluído' : 'Conversado'}</span>`;
         } else {
-          badgeHtml = '<span class="status-badge note" style="background:#FEF9C3; color:#A16207; border:1px solid #FDE047; font-weight:700;">🟡 Aguardando Conversa</span>';
+          badgeHtml = `<span class="status-badge draft">${isEncaminhamento ? 'Em acompanhamento' : 'Aguardando conversa'}</span>`;
         }
 
-        // Metadados MEC da Turma e Conduta
-        const shiftBadge = getMECShiftBadgeHtml(not.classShift || not.shift || 'Tempo Parcial (Matutino)');
-        const condutaBadge = not.isIndividualConduct 
-          ? `<span style="font-size:11px; background:#EFF6FF; color:#1E40AF; padding:2px 6px; border-radius:4px; font-weight:700;">👤 Conduta Individual: ${not.teacherName}</span>`
-          : `<span style="font-size:11px; background:#F1F5F9; color:#475569; padding:2px 6px; border-radius:4px; font-weight:700;">👥 Rotina Coletiva da Turma</span>`;
+        // Metadados da Turma/Foco e Conduta
+        const shiftBadge = isEncaminhamento
+          ? `<span class="badge-hallmark-accent">Encaminhamento formativo</span>`
+          : getMECShiftBadgeHtml(not.classShift || not.shift || 'Tempo Parcial (Matutino)');
+        const condutaBadge = isEncaminhamento
+          ? (not.coordinatorName ? `<span class="badge-hallmark-neutral">Coord.: ${not.coordinatorName}</span>` : '')
+          : (not.isIndividualConduct 
+              ? `<span class="badge-hallmark-accent">Conduta Individual: ${not.teacherName}</span>`
+              : `<span class="badge-hallmark-neutral">Rotina Coletiva da Turma</span>`);
 
         // Rastreabilidade da Observação Originária
         let obsTraceHtml = '';
@@ -811,10 +1414,10 @@
           obsTraceHtml = `
             <div style="background:#EFF6FF; border:1px solid #DBEAFE; padding:8px 12px; border-radius:6px; margin-top:8px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
               <div style="font-size:12px; color:#1E40AF;">
-                🔗 <strong>Origem:</strong> Observação de <strong>${not.className || 'Turma'}</strong> · ${obsBimStr ? obsBimStr + ' · ' : ''}Em ${obsDateStr}
+                <strong>Origem:</strong> Observação de <strong>${not.className || 'Turma'}</strong> · ${obsBimStr ? obsBimStr + ' · ' : ''}Em ${obsDateStr}
               </div>
               <button class="btn btn-secondary" style="font-size:11px; padding:3px 8px; color:var(--primary); font-weight:700;" onclick="resumeObservation('${not.obsId}', true)">
-                🔍 Ver Observação Vinculada →
+                Ver observação →
               </button>
             </div>
           `;
@@ -827,7 +1430,7 @@
             <div style="background:#F0FDF4; border:1px solid #BBF7D0; padding:10px 12px; border-radius:6px; margin-top:8px;">
               <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:4px;">
                 <div style="font-size:12px; font-weight:800; color:#15803D;">
-                  💬 Diálogo Formativo Realizado em ${not.resolvedAt || not.date}
+                  ${isEncaminhamento ? 'Concluído em' : 'Diálogo formativo em'} ${not.resolvedAt || not.date}
                 </div>
                 <div style="font-size:11px; color:#166534;">
                   Registrado por: <strong>${not.resolvedBy || not.reportedBy}</strong>
@@ -846,12 +1449,12 @@
           <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:8px; flex-wrap:wrap; gap:8px;">
             <div>
               <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-                <span style="font-size:15px; font-weight:800; color:var(--primary-dark);">📚 ${not.className || 'Turma'}</span>
+                <span style="font-size:15px; font-weight:800; color:var(--primary-dark);">${not.className || 'Turma'}</span>
                 ${shiftBadge}
                 ${condutaBadge}
               </div>
               <div style="font-size:12px; color:var(--text-secondary); margin-top:4px;">
-                Unidade: <strong>${not.schoolName}</strong> · Registrado em <strong>${not.date}</strong> por <strong>${not.reportedBy}</strong>
+                Unidade: <strong>${not.schoolName}</strong> · Registrado em <strong>${formatDateBR(not.date) || not.date}</strong> por <strong>${not.reportedBy}</strong>
               </div>
             </div>
             ${badgeHtml}
@@ -865,23 +1468,31 @@
           ${obsTraceHtml}
 
           <div style="display:flex; justify-content:flex-end; align-items:center; gap:8px; margin-top:12px; flex-wrap:wrap;">
-            ${!not.resolved && !not.archived ? `
-              <button class="btn btn-primary" style="font-size:11px; padding:5px 12px; background:#15803D; border-color:#166534;" onclick="openResolveNoteModal('${not.id}')">
-                💬 Marcar como Conversado
-              </button>
-            ` : ''}
-            ${not.resolved && !not.archived ? `
-              <button class="btn btn-secondary" style="font-size:11px; padding:5px 10px;" onclick="reopenNoteForConversation('${not.id}')" title="Reabrir ocorrência para novo diálogo">
-                ↩️ Reabrir Conversa
-              </button>
-            ` : ''}
+            ${isEncaminhamento ? `
+              ${!not.archived ? `
+                <button class="btn ${not.resolved ? 'btn-secondary' : 'btn-primary'}" style="font-size:12px; padding:6px 12px;" onclick="toggleFormadoraNoteResolved('${not.id}')">
+                  ${not.resolved ? 'Reabrir encaminhamento' : 'Marcar como concluído'}
+                </button>
+              ` : ''}
+            ` : `
+              ${!not.resolved && !not.archived ? `
+                <button class="btn btn-primary" style="font-size:11px; padding:5px 12px; background:#15803D; border-color:#166534;" onclick="openResolveNoteModal('${not.id}')">
+                  Marcar como conversado
+                </button>
+              ` : ''}
+              ${not.resolved && !not.archived ? `
+                <button class="btn btn-secondary" style="font-size:11px; padding:5px 10px;" onclick="reopenNoteForConversation('${not.id}')" title="Reabrir ocorrência para novo diálogo">
+                  Reabrir conversa
+                </button>
+              ` : ''}
+            `}
             ${not.archived ? `
-              <button class="btn btn-secondary" style="font-size:11px; padding:5px 10px;" onclick="unarchiveNote('${not.id}')" title="Desarquivar ocorrência">
-                📥 Desarquivar
+              <button class="btn btn-secondary" style="font-size:11px; padding:5px 10px;" onclick="unarchiveNote('${not.id}')" title="Desarquivar">
+                Desarquivar
               </button>
             ` : `
-              <button class="btn btn-secondary" style="font-size:11px; padding:5px 10px;" onclick="archiveNote('${not.id}')" title="Arquivar esta ocorrência">
-                📦 Arquivar
+              <button class="btn btn-secondary" style="font-size:11px; padding:5px 10px;" onclick="archiveNote('${not.id}')" title="Arquivar">
+                Arquivar
               </button>
             `}
             <button class="btn btn-secondary" style="font-size:11px; padding:5px 10px; color:var(--red);" onclick="deleteNote('${not.id}')">

@@ -849,25 +849,41 @@
 
     // ================= MOBILE MENU FUNCTIONS =================
     function openMobileMenu() {
-      document.getElementById('mobileMenuOverlay').style.display = 'flex';
-      // Ativa visualmente o botão de menu
+      const user = (typeof getCurrentUser === 'function') ? getCurrentUser() : null;
+      const roleKey = user ? user.roleKey : '';
+      const secondaryOn = (typeof areSecondaryModulesActive === 'function') ? areSecondaryModulesActive() : false;
+
+      const btnOp = document.getElementById('mobMenuOpManagementBtn');
+      const btnHist = document.getElementById('mobMenuHistBtn');
+      const btnNotes = document.getElementById('mobMenuNotesBtn');
+      const btnSched = document.getElementById('mobMenuScheduleBtn');
+      const btnRef = document.getElementById('mobMenuRefDocsBtn');
+      const btnRubrics = document.getElementById('mobMenuRubricsBtn');
+      const btnInsumos = document.getElementById('mobMenuInsumosBtn');
+
+      if (btnOp) btnOp.style.display = (roleKey === 'formador' || (typeof isNucleoEI === 'function' && isNucleoEI(user))) ? 'flex' : 'none';
+      if (btnHist) btnHist.style.display = (roleKey === 'formador' && secondaryOn) ? 'flex' : 'none';
+      if (btnNotes) btnNotes.style.display = (roleKey !== 'formador' && roleKey !== 'gestor' && roleKey !== 'suprimentos' && roleKey !== 'pendente') ? 'flex' : 'none';
+      if (btnSched) btnSched.style.display = (roleKey === 'coordenador' || roleKey === 'formador') ? 'flex' : 'none';
+      if (btnRef) btnRef.style.display = (roleKey !== 'gestor' && roleKey !== 'suprimentos' && roleKey !== 'pendente') ? 'flex' : 'none';
+      if (btnRubrics) btnRubrics.style.display = (typeof isNucleoEI === 'function' && isNucleoEI(user)) ? 'flex' : 'none';
+      if (btnInsumos) btnInsumos.style.display = ((roleKey === 'formador' || (typeof isNucleoEI === 'function' && isNucleoEI(user))) && secondaryOn) ? 'flex' : 'none';
+
+      const overlay = document.getElementById('mobileMenuOverlay');
+      if (overlay) overlay.style.display = 'flex';
       document.querySelectorAll('.tabbar-item').forEach(el => el.classList.remove('active'));
-      document.getElementById('mobTabMenu').classList.add('active');
+      const mobTabMenu = document.getElementById('mobTabMenu');
+      if (mobTabMenu) mobTabMenu.classList.add('active');
     }
 
     function closeMobileMenu() {
-      document.getElementById('mobileMenuOverlay').style.display = 'none';
+      const overlay = document.getElementById('mobileMenuOverlay');
+      if (overlay) overlay.style.display = 'none';
     }
 
     function navigateToFromMenu(tabName) {
       closeMobileMenu();
       navigateToTab(tabName);
-      
-      // Quando estamos em uma sub-rota (Histórico/Notas/Matrizes), destacamos o "Mais"
-      document.querySelectorAll('.tabbar-item, .nav-link').forEach(el => el.classList.remove('active'));
-      if(document.getElementById('mobTabMenu')) {
-        document.getElementById('mobTabMenu').classList.add('active');
-      }
     }
 
     // =========================================================================

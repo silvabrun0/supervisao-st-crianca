@@ -212,7 +212,8 @@
     /* Top App Navigation Header */
     .navbar {
       background: var(--surface);
-      height: var(--header-height);
+      min-height: var(--header-height);
+      height: auto;
       border-bottom: 1px solid var(--border);
       position: sticky;
       top: 0;
@@ -220,11 +221,11 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      padding: 0 16px;
+      padding: 8px 16px;
       box-shadow: var(--shadow-sm);
       width: 100%;
       max-width: 100vw;
-      overflow: hidden;
+      overflow: visible;
       box-sizing: border-box;
     }
     .navbar-container {
@@ -239,10 +240,13 @@
     .navbar-brand {
       display: flex;
       align-items: center;
-      gap: 12px;
+      gap: 10px;
       cursor: pointer;
       text-decoration: none;
       color: var(--text-primary);
+      min-width: 0;
+      flex: 0 0 auto;
+      max-width: none;
     }
     .brand-logo-img {
       height: 42px;
@@ -250,6 +254,7 @@
       width: auto;
       object-fit: contain;
       display: block;
+      flex-shrink: 0;
       transition: transform 0.15s ease;
     }
     .navbar-brand:hover .brand-logo-img {
@@ -274,13 +279,18 @@
       justify-content: center;
       border-left: 1px solid var(--border-rule);
       padding-left: 10px;
+      min-width: 0;
+      flex-shrink: 0;
     }
     .brand-text span {
-      font-size: 11px;
-      color: var(--ink-muted);
-      font-weight: 600;
+      font-size: 14.5px;
+      color: var(--ink-primary);
+      font-weight: 800;
+      line-height: 1.25;
       text-transform: none;
-      letter-spacing: normal;
+      letter-spacing: -0.015em;
+      white-space: nowrap;
+      overflow-wrap: normal;
     }
 
     /* Desktop Navigation Tabs */
@@ -301,6 +311,7 @@
       display: flex;
       align-items: center;
       gap: 6px;
+      white-space: nowrap;
       transition: background-color 0.15s ease, color 0.15s ease;
     }
     .nav-link:hover {
@@ -316,6 +327,7 @@
       display: flex;
       align-items: center;
       gap: 8px;
+      flex-shrink: 0;
     }
 
     .role-badge-btn {
@@ -438,8 +450,9 @@
 
     @media (max-width: 859px) {
       .navbar {
-        height: var(--header-height);
-        padding: 0 16px;
+        min-height: var(--header-height);
+        height: auto;
+        padding: 8px 14px;
       }
       .navbar-container {
         flex-direction: row;
@@ -450,21 +463,33 @@
         width: auto;
         justify-content: flex-end;
         flex-wrap: nowrap;
+        flex-shrink: 0;
       }
       .navbar-brand {
         justify-content: flex-start;
         width: auto;
+        flex: 1;
+        min-width: 0;
+        max-width: none;
         gap: 8px;
       }
       .brand-logo-img {
-        height: 36px;
-        max-height: 36px;
+        height: 32px;
+        max-height: 32px;
       }
       .brand-text {
         padding-left: 8px;
+        min-width: 0;
+        flex: 1;
+        flex-shrink: 1;
       }
       .brand-text span {
-        font-size: 10px;
+        font-size: 14px;
+        font-weight: 800;
+        line-height: 1.2;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
       }
       /* Ocultar elementos não essenciais no header mobile */
       .role-badge-btn, .btn-ref-docs, .btn-changelog {
