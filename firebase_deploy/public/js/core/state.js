@@ -23,6 +23,11 @@
       indicatorsCompareClassB: '',
       indicatorsCompareClassBimA: 'ALL',
       indicatorsCompareClassBimB: 'ALL',
+      indicatorsCompareSchoolA: '',
+      indicatorsCompareSchoolB: '',
+      indicatorsCompareSchoolBimA: 'ALL',
+      indicatorsCompareSchoolBimB: 'ALL',
+      indicatorsCoverageGroupMode: 'auto', // 'auto' | 'schools' | 'classes'
       infraChecklists: {}, // Pilar 21: Matriz de infraestrutura por escolaId
       semedDemands: [], // Pilar 21: Esteira centralizada SEMED
       activeInsumosSubTab: 'heatmap',
@@ -192,6 +197,13 @@
           if (typeof appState.desktopSecondaryModulesEnabled !== 'boolean') appState.desktopSecondaryModulesEnabled = false;
           if (!['summary', 'compare', 'evolution', 'coverage'].includes(appState.indicatorsActiveLens)) {
             appState.indicatorsActiveLens = 'summary';
+          }
+          if (typeof appState.indicatorsCompareSchoolA !== 'string') appState.indicatorsCompareSchoolA = '';
+          if (typeof appState.indicatorsCompareSchoolB !== 'string') appState.indicatorsCompareSchoolB = '';
+          if (!appState.indicatorsCompareSchoolBimA) appState.indicatorsCompareSchoolBimA = 'ALL';
+          if (!appState.indicatorsCompareSchoolBimB) appState.indicatorsCompareSchoolBimB = 'ALL';
+          if (!['auto', 'schools', 'classes'].includes(appState.indicatorsCoverageGroupMode)) {
+            appState.indicatorsCoverageGroupMode = 'auto';
           }
           if (!['auto', 'coordinators', 'formadoras', 'bimesters', 'classes', 'polos'].includes(appState.indicatorsCompareSubMode)) {
             appState.indicatorsCompareSubMode = 'auto';

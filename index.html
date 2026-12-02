@@ -1357,6 +1357,12 @@
             <select id="indicatorsCompareClassA" class="form-select form-control" onchange="onIndicatorsCompareClassChange()"></select>
             <select id="indicatorsCompareClassBimA" class="form-select form-control class-compare-bim-select" aria-label="Bimestre do Lado 1" onchange="onIndicatorsCompareClassChange()"></select>
           </div>
+          <div class="class-compare-swap-wrap">
+            <button type="button" id="btnSwapIndicatorsCompare" class="btn btn-secondary class-compare-swap-btn" onclick="swapIndicatorsCompareClasses()" title="Inverter seleções comparadas">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+              <span>Inverter</span>
+            </button>
+          </div>
           <div class="class-compare-field class-compare-side-card is-b">
             <label for="indicatorsCompareClassB" class="class-compare-label">
               <span class="class-compare-dot-b"></span>
@@ -2077,6 +2083,22 @@
           <div style="font-size:12px; color:var(--text-secondary); margin-top:2px;">Consolidação cronológica e técnica integral (Convenção unificada 0.1 a 0.15)</div>
         </div>
         <button class="btn btn-secondary" style="padding:6px 10px;" onclick="closeChangelogModal()">✕</button>
+      </div>
+
+      <!-- VERSÃO 1.86 - MIMETIZAÇÃO DA ESTRUTURA DE DADOS NA VISÃO DA FORMADORA -->
+      <div style="margin-bottom:20px; border-left:3px solid var(--primary); padding-left:14px;">
+        <div style="display:flex; align-items:center; gap:8px;">
+          <span style="font-size:14px; font-weight:800; color:var(--primary-dark);">Versão 1.86 · v8.2.52</span>
+          <span style="font-size:11px; background:#EFF6FF; color:var(--primary); padding:2px 8px; border-radius:12px; font-weight:700;">02/12/2026</span>
+        </div>
+        <div style="font-size:12px; color:var(--text-secondary); margin-top:4px;">
+          Mimetização da Estrutura de Dados da Coordenadora na Visão da Formadora (Hallmark Standard):
+        </div>
+        <ul style="font-size:12px; color:var(--text-primary); margin-top:8px; line-height:1.6; padding-left:16px;">
+          <li><strong>Identidade Unificada:</strong> A aba principal de indicadores da Formadora passa a se chamar <em>Dados</em> no desktop e no mobile, mantendo paridade com a Coordenação.</li>
+          <li><strong>Comparativo Pareado Entre Escolas:</strong> Na Lente <em>Comparar</em>, a sub-lente <em>Entre escolas</em> passa a oferecer placar A vs. B, evolução anual SVG, acordeão por dimensão/subdimensão, maiores diferenças e botão <em>Inverter</em> acima do ranking do polo.</li>
+          <li><strong>Cobertura Hierárquica e Guarda RBAC:</strong> Na Lente <em>Cobertura</em>, o Quadro de Controle Bimestral ganha alternador <em>Por Escola | Por Turma</em> (iniciando por escola no polo), exibição da escola em turmas multi-UE e substituição do agendamento de turma por <em>+ Nota</em> para Formadoras.</li>
+        </ul>
       </div>
 
       <!-- VERSÃO 1.86 - BOTÕES FIXOS NA HOME MOBILE E MODAL DE PRÓXIMOS AGENDAMENTOS -->

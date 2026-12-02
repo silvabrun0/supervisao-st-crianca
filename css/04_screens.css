@@ -8872,3 +8872,49 @@
       border-color: var(--brand-primary);
       box-shadow: 0 0 0 2px rgba(0, 102, 204, 0.10);
     }
+
+/* Hallmark v1.86 — Paridade Formadora (Dados, Comparativo Pareado e Cobertura) */
+.ue-delta-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: var(--radius-pill, 999px);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+.ue-delta-pill.is-positive {
+  background: var(--bg-success-subtle, #ecfdf5);
+  color: var(--ink-success, #065f46);
+}
+.ue-delta-pill.is-negative {
+  background: var(--bg-warning-subtle, #fffbeb);
+  color: var(--ink-warning, #92400e);
+}
+.ue-action-group {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.ue-action-btn {
+  font-size: 11px;
+  padding: 4px 10px;
+  min-height: 36px;
+  font-weight: 700;
+}
+.coverage-group-switcher {
+  margin-bottom: 0;
+}
+@media (min-width: 768px) {
+  #indicatorsClassCompareBar .class-compare-controls-grid {
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: center;
+  }
+}
+@media (max-width: 767px) {
+  #indicatorsClassCompareBar .class-compare-controls-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -2655,8 +2655,29 @@
       } else if (statusObj.isDraft && statusObj.obsId) {
         resumeObservation(statusObj.obsId);
       } else if (statusObj.status === 'overdue' || statusObj.status === 'in_progress') {
-        quickScheduleForClass(className, schoolName, bimesterName);
+        const curUser = (typeof getCurrentUser === 'function') ? getCurrentUser() : null;
+        if (curUser && curUser.roleKey === 'coordenador') {
+          quickScheduleForClass(className, schoolName, bimesterName);
+        } else {
+          showToast('Observação de turma sob responsabilidade da coordenação da unidade.', 'info');
+        }
       }
+    }
+
+    function setIndicatorsCoverageGroupMode(mode) {
+      if (!['auto', 'schools', 'classes'].includes(mode)) return;
+      appState.indicatorsCoverageGroupMode = mode;
+      saveState();
+      renderIndicatorsScreen();
+    }
+
+    function focusCoverageSchoolClasses(unitName) {
+      if (!unitName) return;
+      const unitFilter = document.getElementById('indicatorsUnitFilter');
+      if (unitFilter) unitFilter.value = unitName;
+      appState.indicatorsCoverageGroupMode = 'classes';
+      saveState();
+      renderIndicatorsScreen();
     }
 
     /**
@@ -3461,7 +3482,7 @@
               </div>
             `;
           }
-          const firstLabel = user.roleKey === 'formador' ? 'Escolas do Polo' : 'Polos e Unidades';
+          const firstLabel = user.roleKey === 'formador' ? 'Entre escolas' : 'Polos e Unidades';
           const firstMode = user.roleKey === 'formador' ? 'coordinators' : 'polos';
           return `
             <div class="compare-submode-switcher">
@@ -3559,13 +3580,28 @@
             activeBimesterFilter
           }, scopedAvaliandos);
         } else if (user.roleKey === 'formador') {
-          if (classCompareBar) classCompareBar.style.display = 'none';
+          if (classCompareBar) {
+            classCompareBar.style.display = 'block';
+            const lblA = document.getElementById('compareSideALabelText');
+            const lblB = document.getElementById('compareSideBLabelText');
+            if (lblA) lblA.textContent = 'Escola 1';
+            if (lblB) lblB.textContent = 'Escola 2';
+          }
           container.innerHTML = `
             ${buildCompareSubSwitcher('coordinators')}
-            <div id="compareContentInner"></div>
+            <div id="compareContentInner">
+              <div id="schoolPairCompareContainer"></div>
+              <div id="coordinatorCompareContainerWrap" style="margin-top:16px;"></div>
+            </div>
           `;
-          const innerEl = document.getElementById('compareContentInner');
-          renderCoordinatorComparisonView(innerEl, redeObs, activeSections, user, {
+          const pairEl = document.getElementById('schoolPairCompareContainer');
+          const rankEl = document.getElementById('coordinatorCompareContainerWrap');
+          renderSchoolVsSchoolComparison(pairEl, redeObs, activeSections, user, {
+            targetSchoolsInFocus,
+            scopeLabelText,
+            activeBimesterFilter
+          });
+          renderCoordinatorComparisonView(rankEl, redeObs, activeSections, user, {
             targetSchoolsInFocus,
             scopeLabelText,
             activeBimesterFilter
@@ -4613,12 +4649,21 @@
 
             const uObj = (appState.units || []).find(u => u.name === uName);
             const uPolo = uObj?.polo || '—';
+            const uCoord = (appState.teamMembers || []).find(m =>
+              m.roleKey === 'coordenador' && ((uObj && uObj.id && m.escolaId === uObj.id) || m.school === uName)
+            );
+            const coordName = uCoord ? uCoord.name : 'Coordenação não atribuída';
+            const deltaRef = (showNetworkRef && benchOverallPercent !== null && uScore !== null) ? (uScore - benchOverallPercent) : null;
+            const deltaHtml = deltaRef !== null
+              ? `<span class="ue-delta-pill ${deltaRef >= 0 ? 'is-positive' : 'is-negative'}">${deltaRef > 0 ? '+' : ''}${deltaRef}%</span>`
+              : '';
+            const safeUnit = uName.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
 
             rowsHtml += `
               <tr>
                 <td>
                   <strong style="color:var(--primary-dark); font-size:13px;">${uName}</strong>
-                  <div style="font-size:11px; color:var(--text-secondary);">Polo: ${uPolo}</div>
+                  <div style="font-size:11px; color:var(--text-secondary);">Coord.: ${coordName} · ${uPolo}</div>
                 </td>
                 <td>${uClasses.length} turmas</td>
                 <td>
@@ -4630,13 +4675,21 @@
                   </div>
                 </td>
                 <td>
-                  <strong style="color:${uScoreColor}; font-size:13px;">${uScore !== null ? uScore + '%' : '—'}</strong>
-                  <span style="font-size:11px; color:var(--text-secondary);">(${uObs.length} obs.)</span>
+                  <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                    <strong style="color:${uScoreColor}; font-size:13px;">${uScore !== null ? uScore + '%' : '—'}</strong>
+                    ${deltaHtml}
+                    <span style="font-size:11px; color:var(--text-secondary);">(${uObs.length} obs.)</span>
+                  </div>
                 </td>
                 <td style="text-align:right;">
-                  <button type="button" class="btn btn-secondary" style="font-size:11px; padding:4px 8px; font-weight:700;" onclick="focusUnitFilter('${uName.replace(/'/g, "\\'")}')">
-                    Focar UE ➔
-                  </button>
+                  <div class="ue-action-group">
+                    <button type="button" class="btn btn-secondary ue-action-btn" onclick="focusUnitFilter('${safeUnit}')">
+                      Focar UE
+                    </button>
+                    <button type="button" class="btn btn-secondary ue-action-btn" onclick="compareWithSpecificSchool('${safeUnit}')">
+                      Comparar
+                    </button>
+                  </div>
                 </td>
               </tr>
             `;
@@ -4920,9 +4973,14 @@
 
         pendingListItemsHtml = pendingClassesList.map(cls => {
           const schLabel = cls.school || focusedUnitName || 'Unidade Escolar';
-          const canSchedPending = !(user.roleKey === 'formador' && ownFormadorUnits.length > 0 && !ownFormadorUnits.includes(schLabel));
+          const isCoordRole = user && user.roleKey === 'coordenador';
+          const isOwnFormadorUnit = user && user.roleKey === 'formador' && (ownFormadorUnits.length === 0 || ownFormadorUnits.includes(schLabel));
           const curBimSt = calculateClassBimesterStatus(cls.name, schLabel, currentBimester);
-          const allowSchedBtn = canSchedPending && curBimSt.status !== 'completed' && curBimSt.status !== 'missed' && !curBimSt.isDraft && !curBimSt.hasSchedule;
+          const allowSchedBtn = isCoordRole && curBimSt.status !== 'completed' && curBimSt.status !== 'missed' && !curBimSt.isDraft && !curBimSt.hasSchedule;
+          const safeCls = cls.name.replace(/'/g, "\\'");
+          const safeSch = schLabel.replace(/'/g, "\\'");
+          const uCoord = (appState.teamMembers || []).find(m => m.roleKey === 'coordenador' && m.school === schLabel);
+          const safeCoord = (uCoord ? uCoord.name : '').replace(/'/g, "\\'");
           return `
             <div class="pending-class-item">
               <div>
@@ -4930,10 +4988,14 @@
                 <span style="font-size:11px; color:var(--ink-muted); margin-left:6px;">${schLabel}</span>
               </div>
               ${allowSchedBtn ? `
-                <button type="button" class="btn btn-primary" style="font-size:11px; padding:4px 10px; min-height:32px;" onclick="quickScheduleForClass('${cls.name.replace(/'/g, "\\'")}', '${schLabel.replace(/'/g, "\\'")}', '${currentBimester}')">
+                <button type="button" class="btn btn-primary" style="font-size:11px; padding:4px 10px; min-height:32px;" onclick="quickScheduleForClass('${safeCls}', '${safeSch}', '${currentBimester}')">
                   Agendar
                 </button>
-              ` : `<span style="font-size:11px; color:var(--ink-muted);">${canSchedPending ? escapeCompareHtml(curBimSt.label || 'Indisponível') : 'Consulta'}</span>`}
+              ` : isOwnFormadorUnit ? `
+                <button type="button" class="btn btn-secondary" style="font-size:11px; padding:4px 10px; min-height:32px;" onclick="openFormadoraNoteForSchool('${safeSch}', '${safeCoord}')">
+                  + Nota
+                </button>
+              ` : `<span style="font-size:11px; color:var(--ink-muted);">${isCoordRole ? escapeCompareHtml(curBimSt.label || 'Indisponível') : 'Consulta'}</span>`}
             </div>
           `;
         }).join('');
@@ -5385,10 +5447,228 @@
               <div class="semaphore-title-group">
                 <h3 style="margin:0;">Quadro de Controle Bimestral</h3>
               </div>
+              ${(targetType === 'professora' && (user.roleKey === 'formador' || isNucleoEI(user)) && targetSchoolsInFocus.length > 1) ? (() => {
+                const rawCovMode = appState.indicatorsCoverageGroupMode || 'auto';
+                const effCovMode = rawCovMode === 'auto' ? 'schools' : rawCovMode;
+                return `
+                  <div class="compare-submode-switcher coverage-group-switcher" role="group" aria-label="Nível do quadro de cobertura">
+                    <button type="button" class="compare-submode-btn ${effCovMode === 'schools' ? 'active' : ''}" onclick="setIndicatorsCoverageGroupMode('schools')">Por Escola</button>
+                    <button type="button" class="compare-submode-btn ${effCovMode === 'classes' ? 'active' : ''}" onclick="setIndicatorsCoverageGroupMode('classes')">Por Turma</button>
+                  </div>
+                `;
+              })() : ''}
             </div>
       `;
 
-      if (viewMode === 'classes') {
+      const canGroupBySchool = targetType === 'professora' && (user.roleKey === 'formador' || isNucleoEI(user)) && targetSchoolsInFocus.length > 1;
+      const rawCoverageMode = appState.indicatorsCoverageGroupMode || 'auto';
+      const effectiveCoverageGroupMode = canGroupBySchool
+        ? (rawCoverageMode === 'auto' ? 'schools' : rawCoverageMode)
+        : 'classes';
+
+      if (viewMode === 'classes' && effectiveCoverageGroupMode === 'schools') {
+        const currentBimIdx = BIMESTERS_CANONICAL.indexOf(curBim);
+        const schoolCoverageRows = targetSchoolsInFocus.map(uName => {
+          const uObj = (appState.units || []).find(u => u.name === uName);
+          const uCoord = (appState.teamMembers || []).find(m =>
+            m.roleKey === 'coordenador' && ((uObj && uObj.id && m.escolaId === uObj.id) || m.school === uName)
+          );
+          const coordName = uCoord ? uCoord.name : 'Coordenação não atribuída';
+          const uClasses = classesStatusData.filter(item => item.classObj && item.classObj.school === uName);
+          const totalTurmas = uClasses.length;
+          let completedSlots = 0;
+          let hasOverdueCurrentOrPast = false;
+          let curBimCompleted = 0;
+          let curBimOverdue = 0;
+
+          const bimSummaries = BIMESTERS_CANONICAL.map((bName, bIdx) => {
+            let doneCount = 0;
+            let overdueCount = 0;
+            let draftOrSchedCount = 0;
+            const scores = [];
+            uClasses.forEach(item => {
+              const st = item.bimesterStatuses[bName];
+              if (!st) return;
+              if (st.status === 'completed') {
+                doneCount++;
+                completedSlots++;
+                if (st.score !== null && st.score !== undefined) scores.push(st.score);
+              } else if (st.status === 'overdue' || st.status === 'missed') {
+                overdueCount++;
+              } else if (st.isDraft || st.hasSchedule || st.status === 'in_progress') {
+                draftOrSchedCount++;
+              }
+            });
+            if (bName === curBim) {
+              curBimCompleted = doneCount;
+              curBimOverdue = overdueCount;
+            }
+            if (overdueCount > 0 && bIdx <= (currentBimIdx >= 0 ? currentBimIdx : 0)) {
+              hasOverdueCurrentOrPast = true;
+            }
+            const avgScore = scores.length > 0 ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length) : null;
+            let pillStatus = 'future';
+            if (totalTurmas > 0 && doneCount === totalTurmas) {
+              pillStatus = 'completed';
+            } else if (overdueCount > 0) {
+              pillStatus = 'overdue';
+            } else if (bIdx <= (currentBimIdx >= 0 ? currentBimIdx : 0) && (doneCount > 0 || draftOrSchedCount > 0 || totalTurmas > 0)) {
+              pillStatus = 'in_progress';
+            }
+            return {
+              bName,
+              doneCount,
+              totalTurmas,
+              avgScore,
+              pillStatus
+            };
+          });
+
+          const totalSlots = totalTurmas * 4;
+          const cyclePct = totalSlots > 0 ? Math.round((completedSlots / totalSlots) * 100) : 0;
+          const isOwnPolo = user.roleKey === 'formador' && (ownFormadorUnits.length === 0 || ownFormadorUnits.includes(uName));
+          return {
+            uName,
+            coordName,
+            totalTurmas,
+            completedSlots,
+            totalSlots,
+            cyclePct,
+            curBimCompleted,
+            curBimOverdue,
+            hasOverdueCurrentOrPast,
+            isOwnPolo,
+            bimSummaries
+          };
+        });
+
+        const schoolsWithPending = schoolCoverageRows.filter(r => r.hasOverdueCurrentOrPast || (r.totalTurmas > 0 && r.curBimCompleted < r.totalTurmas && r.curBimOverdue > 0)).length;
+        const schoolsInProgress = schoolCoverageRows.filter(r => r.totalTurmas > 0 && r.curBimCompleted > 0 && r.curBimCompleted < r.totalTurmas).length;
+        const schools100Current = schoolCoverageRows.filter(r => r.totalTurmas > 0 && r.curBimCompleted === r.totalTurmas).length;
+        const totalPoloSlots = schoolCoverageRows.reduce((acc, r) => acc + r.totalSlots, 0);
+        const completedPoloSlots = schoolCoverageRows.reduce((acc, r) => acc + r.completedSlots, 0);
+        const poloCyclePct = totalPoloSlots > 0 ? Math.round((completedPoloSlots / totalPoloSlots) * 100) : 0;
+
+        let schoolRowsHtml = '';
+        let schoolMobileCardsHtml = '';
+
+        schoolCoverageRows.forEach(r => {
+          const safeU = r.uName.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+          const safeC = r.coordName.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+          const bimCells = r.bimSummaries.map(bs => `
+            <td style="text-align:center; padding:8px 6px;">
+              <div class="sem-status-pill status-${bs.pillStatus}" onclick="focusCoverageSchoolClasses('${safeU}')" title="Ver turmas de ${escapeCompareHtml(r.uName)}">
+                <div class="pill-top">
+                  <span style="display:inline-flex; align-items:center;">
+                    ${renderSemaphorePillIconSvg(bs.pillStatus)}
+                    <span>${bs.doneCount}/${bs.totalTurmas}</span>
+                  </span>
+                  ${bs.avgScore !== null ? `<span style="font-weight:900;">${bs.avgScore}%</span>` : ''}
+                </div>
+                <div class="pill-sub">${bs.totalTurmas > 0 ? Math.round((bs.doneCount / bs.totalTurmas) * 100) + '% turmas' : 'Sem turmas'}</div>
+              </div>
+            </td>
+          `).join('');
+
+          const mobBimCells = r.bimSummaries.map(bs => `
+            <div class="sem-status-pill status-${bs.pillStatus}" onclick="focusCoverageSchoolClasses('${safeU}')">
+              <div class="pill-top">
+                <span style="display:inline-flex; align-items:center; gap:3px;">
+                  ${renderSemaphorePillIconSvg(bs.pillStatus)}
+                  <span>${bs.bName.replace(' Bimestre', '')}</span>
+                </span>
+              </div>
+              <div class="pill-sub">${bs.doneCount}/${bs.totalTurmas}${bs.avgScore !== null ? ' · ' + bs.avgScore + '%' : ''}</div>
+            </div>
+          `).join('');
+
+          const cycleBar = `
+            <div class="sem-cycle-progress-wrap">
+              <div class="sem-cycle-text">
+                <span>${r.completedSlots}/${r.totalSlots}</span>
+                <span>${r.cyclePct}%</span>
+              </div>
+              <div class="sem-cycle-bar-bg">
+                <div class="sem-cycle-bar-fill" style="width:${r.cyclePct}%; background:${r.cyclePct === 100 ? '#16A34A' : r.cyclePct >= 50 ? 'var(--primary)' : '#EAB308'};"></div>
+              </div>
+            </div>
+          `;
+
+          schoolRowsHtml += `
+            <tr>
+              <td>
+                <strong style="color:var(--ink-primary); font-size:13px;">${escapeCompareHtml(r.uName)}</strong>
+                <div style="font-size:11px; color:var(--ink-muted); margin-top:2px;">
+                  Coord.: ${escapeCompareHtml(r.coordName)} · ${r.totalTurmas} turmas
+                </div>
+              </td>
+              ${bimCells}
+              <td>${cycleBar}</td>
+              <td style="text-align:center; white-space:nowrap;">
+                <div class="ue-action-group">
+                  <button type="button" class="btn btn-secondary btn-action-sem" onclick="focusCoverageSchoolClasses('${safeU}')">Ver turmas</button>
+                  ${r.isOwnPolo ? `<button type="button" class="btn btn-secondary btn-action-sem" onclick="openFormadoraNoteForSchool('${safeU}', '${safeC}')">+ Nota</button>` : ''}
+                </div>
+              </td>
+            </tr>
+          `;
+
+          schoolMobileCardsHtml += `
+            <div class="sem-mobile-class-card ${r.hasOverdueCurrentOrPast ? 'has-overdue' : ''}">
+              <div class="sem-mobile-card-header">
+                <div style="min-width:0;">
+                  <div class="sem-mobile-class-name">${escapeCompareHtml(r.uName)}</div>
+                  <div class="sem-mobile-class-sub">Coord.: ${escapeCompareHtml(r.coordName)} · ${r.totalTurmas} turmas</div>
+                </div>
+                <span class="sem-mobile-cycle-badge">${r.cyclePct}%</span>
+              </div>
+              <div class="sem-mobile-bim-grid">${mobBimCells}</div>
+              <div class="sem-mobile-card-actions">
+                <button type="button" class="btn btn-secondary btn-action-sem" onclick="focusCoverageSchoolClasses('${safeU}')">Ver turmas</button>
+                ${r.isOwnPolo ? `<button type="button" class="btn btn-secondary btn-action-sem" onclick="openFormadoraNoteForSchool('${safeU}', '${safeC}')">+ Nota</button>` : ''}
+              </div>
+            </div>
+          `;
+        });
+
+        html += `
+          <div class="semaphore-summary-strip semaphore-stats-grid ind-sem-compact-strip">
+            <div class="sem-summary-item sem-stat-card ${schoolsWithPending > 0 ? 'alert-card' : ''}">
+              <div class="sem-stat-label"><span>Escolas c/ pendência</span></div>
+              <div class="sem-stat-value">${schoolsWithPending}</div>
+            </div>
+            <div class="sem-stat-card">
+              <div class="sem-stat-label"><span>Em andamento · ${curBim.replace(' Bimestre', '')}</span></div>
+              <div class="sem-stat-value">${schoolsInProgress}</div>
+            </div>
+            <div class="sem-stat-card">
+              <div class="sem-stat-label"><span>Escolas 100% · ${curBim.replace(' Bimestre', '')}</span></div>
+              <div class="sem-stat-value">${schools100Current}<span class="ind-sem-denom">/${schoolCoverageRows.length}</span></div>
+            </div>
+            <div class="sem-stat-card">
+              <div class="sem-stat-label"><span>Ciclo anual do polo</span></div>
+              <div class="sem-stat-value">${poloCyclePct}%</div>
+            </div>
+          </div>
+          <div class="semaphore-table-wrapper">
+            <table class="semaphore-table">
+              <thead>
+                <tr>
+                  <th style="width:24%;">Unidade Escolar</th>
+                  <th style="text-align:center;">1º Bim</th>
+                  <th style="text-align:center;">2º Bim</th>
+                  <th style="text-align:center;">3º Bim</th>
+                  <th style="text-align:center;">4º Bim</th>
+                  <th style="width:14%;">Ciclo Anual</th>
+                  <th style="text-align:center; width:14%;">Ação</th>
+                </tr>
+              </thead>
+              <tbody>${schoolRowsHtml}</tbody>
+            </table>
+          </div>
+          <div class="semaphore-mobile-list">${schoolMobileCardsHtml}</div>
+        `;
+      } else if (viewMode === 'classes') {
         html += `
             <!-- Fita Compacta de Resumo -->
             <div class="semaphore-summary-strip semaphore-stats-grid ind-sem-compact-strip">
@@ -5495,26 +5775,38 @@
             `;
 
             const stageLabelHtml = cls.stage ? `<div style="font-size:11px; color:var(--ink-muted); margin-top:1px;">${normalizeStageName(cls.stage)}</div>` : '';
-            const canScheduleClass = !(user.roleKey === 'formador' && ownFormadorUnits.length > 0 && !ownFormadorUnits.includes(cls.school));
+            const isCoordRole = user && user.roleKey === 'coordenador';
+            const isOwnFormadorUnit = user && user.roleKey === 'formador' && (ownFormadorUnits.length === 0 || ownFormadorUnits.includes(cls.school));
             const nextSchedulableBim = getNextSchedulableBimesterForClass(cls.name, cls.school);
-            const showSchedBtn = canScheduleClass && Boolean(nextSchedulableBim);
+            const showSchedBtn = isCoordRole && Boolean(nextSchedulableBim);
+            const schoolPrefixHtml = targetSchoolsInFocus.length > 1
+              ? `<span style="font-weight:600; color:var(--ink-body);">${escapeCompareHtml(cls.school)}</span> · `
+              : '';
+            const safeClsName = cls.name.replace(/'/g, "\\'");
+            const safeClsSchool = cls.school.replace(/'/g, "\\'");
+            const clsCoord = (appState.teamMembers || []).find(m => m.roleKey === 'coordenador' && m.school === cls.school);
+            const safeClsCoord = (clsCoord ? clsCoord.name : '').replace(/'/g, "\\'");
             tableRows += `
               <tr>
                 <td>
                   <strong style="color:var(--ink-primary); font-size:13px;">${cls.name}</strong>
                   ${stageLabelHtml}
                   <div style="font-size:11px; color:var(--ink-muted); margin-top:2px;">
-                    <span style="font-weight:700; color:var(--primary);">${shiftStr}</span> · ${teachersStr}
+                    ${schoolPrefixHtml}<span style="font-weight:700; color:var(--primary);">${shiftStr}</span> · ${teachersStr}
                   </div>
                 </td>
                 ${bimesterCellsHtml}
                 <td>${cycleProgressHtml}</td>
                 <td style="text-align:center; white-space:nowrap;">
                   ${showSchedBtn ? `
-                    <button type="button" class="btn btn-secondary btn-action-sem" style="font-size:11px; padding:5px 9px; display:inline-flex; align-items:center; gap:4px;" onclick="quickScheduleForClass('${cls.name.replace(/'/g, "\\'")}', '${cls.school.replace(/'/g, "\\'")}', '${nextSchedulableBim}')">
+                    <button type="button" class="btn btn-secondary btn-action-sem" style="font-size:11px; padding:5px 9px; display:inline-flex; align-items:center; gap:4px;" onclick="quickScheduleForClass('${safeClsName}', '${safeClsSchool}', '${nextSchedulableBim}')">
                       <span>Agendar</span>
                     </button>
-                  ` : `<span style="font-size:11px; color:var(--ink-muted);">${canScheduleClass ? '—' : 'Consulta'}</span>`}
+                  ` : isOwnFormadorUnit ? `
+                    <button type="button" class="btn btn-secondary btn-action-sem" style="font-size:11px; padding:5px 9px; display:inline-flex; align-items:center; gap:4px;" onclick="openFormadoraNoteForSchool('${safeClsSchool}', '${safeClsCoord}')">
+                      <span>+ Nota</span>
+                    </button>
+                  ` : `<span style="font-size:11px; color:var(--ink-muted);">${isCoordRole ? '—' : 'Consulta'}</span>`}
                 </td>
               </tr>
             `;
@@ -7196,6 +7488,7 @@
         return 'bimesters';
       }
       if (sub === 'formadoras') return 'formadoras';
+      if (sub === 'schools' || sub === 'coordinators') return 'coordinators';
       if (user && user.roleKey === 'formador') return 'coordinators';
       return 'polos';
     }
@@ -7885,7 +8178,7 @@
       } else if (valid === 'compare') {
         const user = (typeof getCurrentUser === 'function') ? getCurrentUser() : null;
         const effective = resolveCompareSubModeForUser(user);
-        appState.indicatorsCompareMode = (effective === 'classes' || effective === 'teachers') ? 'class_vs_class' : 'standard';
+        appState.indicatorsCompareMode = (effective === 'classes' || effective === 'teachers' || (user && user.roleKey === 'formador' && effective === 'coordinators')) ? 'class_vs_class' : 'standard';
       }
 
       saveState();
@@ -8449,6 +8742,7 @@
             ${r.score === null ? `<div style="font-size:12px; color:var(--ink-muted); margin-top:6px;">Sem observações concluídas no período selecionado.</div>` : ''}
             <div class="coord-compare-actions">
               <button type="button" class="btn btn-secondary" style="font-size:12px; min-height:38px; padding:4px 12px;" onclick="openFormadoraUnitSummary('${safeUnitAttr}')">Ver escola</button>
+              <button type="button" class="btn btn-secondary" style="font-size:12px; min-height:38px; padding:4px 12px;" onclick="compareWithSpecificSchool('${safeUnitAttr}')">Comparar aqui</button>
               ${r.isOwnPolo ? `<button type="button" class="btn btn-primary" style="font-size:12px; min-height:38px; padding:4px 12px;" onclick="openFormadoraNoteForSchool('${safeUnitAttr}', '${safeCoordAttr}')">+ Encaminhamento</button>` : ''}
             </div>
           </div>
@@ -8599,6 +8893,11 @@
         if (selB) appState.indicatorsCompareTeacherB = selB.value || '';
         if (bimSelA) appState.indicatorsCompareTeacherBimA = bimSelA.value || 'ALL';
         if (bimSelB) appState.indicatorsCompareTeacherBimB = bimSelB.value || 'ALL';
+      } else if (effective === 'coordinators' || effective === 'schools') {
+        if (selA) appState.indicatorsCompareSchoolA = selA.value || '';
+        if (selB) appState.indicatorsCompareSchoolB = selB.value || '';
+        if (bimSelA) appState.indicatorsCompareSchoolBimA = bimSelA.value || 'ALL';
+        if (bimSelB) appState.indicatorsCompareSchoolBimB = bimSelB.value || 'ALL';
       } else {
         if (selA) appState.indicatorsCompareClassA = selA.value || '';
         if (selB) appState.indicatorsCompareClassB = selB.value || '';
@@ -8610,14 +8909,18 @@
     }
 
     function swapIndicatorsCompareClasses() {
-      const prevA = appState.indicatorsCompareClassA || '';
-      const prevB = appState.indicatorsCompareClassB || '';
-      const prevBimA = appState.indicatorsCompareClassBimA || 'ALL';
-      const prevBimB = appState.indicatorsCompareClassBimB || 'ALL';
-      appState.indicatorsCompareClassA = prevB;
-      appState.indicatorsCompareClassB = prevA;
-      appState.indicatorsCompareClassBimA = prevBimB;
-      appState.indicatorsCompareClassBimB = prevBimA;
+      const user = (typeof getCurrentUser === 'function') ? getCurrentUser() : null;
+      const effective = resolveCompareSubModeForUser(user);
+      if (effective === 'teachers') {
+        [appState.indicatorsCompareTeacherA, appState.indicatorsCompareTeacherB] = [appState.indicatorsCompareTeacherB || '', appState.indicatorsCompareTeacherA || ''];
+        [appState.indicatorsCompareTeacherBimA, appState.indicatorsCompareTeacherBimB] = [appState.indicatorsCompareTeacherBimB || 'ALL', appState.indicatorsCompareTeacherBimA || 'ALL'];
+      } else if (effective === 'coordinators' || effective === 'schools') {
+        [appState.indicatorsCompareSchoolA, appState.indicatorsCompareSchoolB] = [appState.indicatorsCompareSchoolB || '', appState.indicatorsCompareSchoolA || ''];
+        [appState.indicatorsCompareSchoolBimA, appState.indicatorsCompareSchoolBimB] = [appState.indicatorsCompareSchoolBimB || 'ALL', appState.indicatorsCompareSchoolBimA || 'ALL'];
+      } else {
+        [appState.indicatorsCompareClassA, appState.indicatorsCompareClassB] = [appState.indicatorsCompareClassB || '', appState.indicatorsCompareClassA || ''];
+        [appState.indicatorsCompareClassBimA, appState.indicatorsCompareClassBimB] = [appState.indicatorsCompareClassBimB || 'ALL', appState.indicatorsCompareClassBimA || 'ALL'];
+      }
       saveState();
       renderIndicatorsScreen();
     }
@@ -9104,6 +9407,151 @@
           </div>
         </div>
       `;
+    }
+
+    function getComparableSchoolsForScope(redeObs, user, scopeMode = 'my_polo') {
+      const units = Array.isArray(appState.units) ? appState.units : [];
+      const ownUnits = (user && user.roleKey === 'formador') ? getPoloUnitsForUser(user) : [];
+      const ownSet = new Set(ownUnits);
+      const filteredUnits = (scopeMode === 'my_polo' && ownUnits.length > 0)
+        ? units.filter(u => ownSet.has(u.name))
+        : units;
+
+      return filteredUnits.map(u => {
+        const obs = (redeObs || []).filter(o => (u.id && o.escolaId === u.id) || o.schoolName === u.name);
+        const coord = (appState.teamMembers || []).find(m =>
+          m.roleKey === 'coordenador' && ((u.id && m.escolaId === u.id) || m.school === u.name)
+        );
+        return {
+          key: u.name,
+          id: u.id || '',
+          name: u.name,
+          school: u.name,
+          polo: u.polo || 'Sem polo',
+          coordinatorName: coord ? coord.name : 'Coordenação não atribuída',
+          isOwnPolo: ownSet.has(u.name),
+          obsCount: obs.length
+        };
+      }).sort((a, b) => {
+        if (a.isOwnPolo !== b.isOwnPolo) return a.isOwnPolo ? -1 : 1;
+        if (b.obsCount !== a.obsCount) return b.obsCount - a.obsCount;
+        return a.name.localeCompare(b.name);
+      });
+    }
+
+    function getObservationsForComparableSchool(obsList, schoolItem) {
+      if (!schoolItem) return [];
+      return (obsList || []).filter(o =>
+        (schoolItem.id && o.escolaId === schoolItem.id) || o.schoolName === schoolItem.name
+      );
+    }
+
+    function compareWithSpecificSchool(schoolName) {
+      if (!schoolName) return;
+      appState.indicatorsCompareSchoolA = schoolName;
+      setIndicatorsLens('compare', 'coordinators');
+    }
+
+    function renderSchoolVsSchoolComparison(container, redeObs, activeSections, user, scopeMeta) {
+      if (!container) return;
+      const selA = document.getElementById('indicatorsCompareClassA');
+      const selB = document.getElementById('indicatorsCompareClassB');
+      const bimSelA = document.getElementById('indicatorsCompareClassBimA');
+      const bimSelB = document.getElementById('indicatorsCompareClassBimB');
+      const scopeMode = appState.coordCompareScopeMode === 'all_network' ? 'all_network' : 'my_polo';
+      const comparableSchools = getComparableSchoolsForScope(redeObs, user, scopeMode);
+
+      if (comparableSchools.length === 0) {
+        if (selA) selA.innerHTML = '<option value="">Nenhuma escola disponível no escopo</option>';
+        if (selB) selB.innerHTML = '<option value="">Nenhuma escola disponível no escopo</option>';
+        if (bimSelA) bimSelA.innerHTML = '<option value="ALL">Ano todo</option>';
+        if (bimSelB) bimSelB.innerHTML = '<option value="ALL">Ano todo</option>';
+        container.innerHTML = `
+          <div id="classCompareContainer" class="card" style="padding:24px; text-align:center;">
+            <h3 style="margin:0 0 8px 0; font-size:16px; color:var(--ink-primary);">Comparativo entre Escolas indisponível</h3>
+            <p style="margin:0; font-size:13px; color:var(--ink-muted); max-width:520px; margin-left:auto; margin-right:auto;">
+              Nenhuma unidade escolar encontrada no escopo selecionado (${escapeCompareHtml((scopeMeta && scopeMeta.scopeLabelText) || 'Polo')}).
+            </p>
+          </div>
+        `;
+        return;
+      }
+
+      const validKeys = comparableSchools.map(s => s.key);
+      let keyA = appState.indicatorsCompareSchoolA;
+      let keyB = appState.indicatorsCompareSchoolB;
+
+      if (!keyA || !validKeys.includes(keyA)) {
+        keyA = comparableSchools[0].key;
+      }
+      if (!keyB || !validKeys.includes(keyB)) {
+        const second = comparableSchools.find(s => s.key !== keyA) || comparableSchools[0];
+        keyB = second.key;
+      }
+
+      const allBims = ['ALL', '1º Bimestre', '2º Bimestre', '3º Bimestre', '4º Bimestre'];
+      let bimA = appState.indicatorsCompareSchoolBimA || 'ALL';
+      let bimB = appState.indicatorsCompareSchoolBimB || 'ALL';
+      if (!allBims.includes(bimA)) bimA = 'ALL';
+      if (!allBims.includes(bimB)) bimB = 'ALL';
+
+      if (keyA === keyB && comparableSchools.length >= 2 && bimA === bimB) {
+        keyB = (comparableSchools.find(s => s.key !== keyA) || comparableSchools[0]).key;
+      } else if (keyA === keyB && comparableSchools.length === 1 && bimA === bimB) {
+        bimA = '1º Bimestre';
+        bimB = '2º Bimestre';
+      }
+
+      appState.indicatorsCompareSchoolA = keyA;
+      appState.indicatorsCompareSchoolB = keyB;
+      appState.indicatorsCompareSchoolBimA = bimA;
+      appState.indicatorsCompareSchoolBimB = bimB;
+
+      const buildOptionsHtml = (selectedKey) => {
+        return comparableSchools.map(s => {
+          const selected = s.key === selectedKey ? 'selected' : '';
+          const suffix = s.coordinatorName ? ` · Coord.: ${s.coordinatorName}` : '';
+          return `<option value="${escapeCompareHtml(s.key)}" ${selected}>${escapeCompareHtml(s.name + suffix)}</option>`;
+        }).join('');
+      };
+
+      if (selA) {
+        selA.innerHTML = buildOptionsHtml(keyA);
+        selA.value = keyA;
+      }
+      if (selB) {
+        selB.innerHTML = buildOptionsHtml(keyB);
+        selB.value = keyB;
+      }
+
+      const itemA = comparableSchools.find(s => s.key === keyA);
+      const itemB = comparableSchools.find(s => s.key === keyB);
+
+      const allObsForA = getObservationsForComparableSchool(redeObs, itemA);
+      const allObsForB = getObservationsForComparableSchool(redeObs, itemB);
+
+      if (bimSelA) {
+        bimSelA.innerHTML = buildCompareBimesterOptionsHtml(allObsForA, bimA);
+        bimSelA.value = bimA;
+      }
+      if (bimSelB) {
+        bimSelB.innerHTML = buildCompareBimesterOptionsHtml(allObsForB, bimB);
+        bimSelB.value = bimB;
+      }
+
+      renderEntityPairComparisonContent({
+        container,
+        itemA,
+        itemB,
+        bimA,
+        bimB,
+        allObsForA,
+        allObsForB,
+        activeSections,
+        scopeKey: 'schools',
+        entityKindLabel: 'escola',
+        entityKindPlural: 'escolas'
+      });
     }
 
     function renderClassVsClassComparison(container, scopedObsAllYear, activeSections, user, scopeMeta) {

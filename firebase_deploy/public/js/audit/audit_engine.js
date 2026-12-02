@@ -3528,8 +3528,21 @@
 
                   setIndicatorsLens('compare', 'coordinators');
                   const coordCmpEl = document.getElementById('coordinatorCompareContainer');
+                  const schoolPairEl = document.getElementById('classCompareContainer');
+                  const schoolPairCards = document.getElementById('classCompareSummaryCards');
+                  const schoolPairDims = document.getElementById('classCompareDimensionsPanel');
+                  const schoolPairAsym = document.getElementById('classCompareAsymmetryPanel');
                   if (!coordCmpEl || !coordCmpEl.innerHTML.includes('coord-compare-card')) {
                     throw new Error('v1.82: Comparativo entre coordenadoras/escolas do polo não renderizou para Formadora');
+                  }
+                  if (!schoolPairEl || !schoolPairCards || !schoolPairDims || !schoolPairAsym) {
+                    throw new Error('v1.86: Comparativo pareado Entre escolas não renderizou placar, dimensões e maiores diferenças');
+                  }
+                  const prevSchA = appState.indicatorsCompareSchoolA;
+                  const prevSchB = appState.indicatorsCompareSchoolB;
+                  swapIndicatorsCompareClasses();
+                  if (appState.indicatorsCompareSchoolA !== prevSchB || appState.indicatorsCompareSchoolB !== prevSchA) {
+                    throw new Error('v1.86: swapIndicatorsCompareClasses() não inverteu as escolas comparadas');
                   }
 
                   setIndicatorsLens('compare', 'formadoras');
@@ -3542,8 +3555,18 @@
 
                   setIndicatorsLens('evolution');
                   setIndicatorsLens('coverage');
+                  const covSwitcher = document.querySelector('#bimesterSemaphoreSection .coverage-group-switcher');
+                  if (!covSwitcher || !covSwitcher.innerHTML.includes('Por Escola') || !covSwitcher.innerHTML.includes('Por Turma')) {
+                    throw new Error('v1.86: Alternador Por Escola | Por Turma não renderizou na Lente Cobertura da Formadora');
+                  }
+                  setIndicatorsCoverageGroupMode('classes');
+                  const covSection = document.getElementById('bimesterSemaphoreSection');
+                  if (covSection && covSection.innerHTML.includes('quickScheduleForClass(')) {
+                    throw new Error('v1.86: Botão de agendamento de turma indevido exposto para Formadora na Lente Cobertura');
+                  }
+                  setIndicatorsCoverageGroupMode('auto');
                   setIndicatorsLens('summary');
-                  logger.log('v1.82/v1.84: Hub de 4 lentes, destaques sistêmicos e comparativo direto entre formadoras validados', true);
+                  logger.log('v1.82/v1.84/v1.86: Hub de 4 lentes, comparativo pareado Entre escolas e cobertura hierárquica validados', true);
                 } finally {
                   appState.observations = (appState.observations || []).filter(o => o.id !== 'obs-p20-audit-turma-b');
                   setIndicatorsLens('summary');
