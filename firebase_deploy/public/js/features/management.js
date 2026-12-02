@@ -176,14 +176,14 @@
                     <div class="school-metric-sub">Matriculados</div>
                   </div>
                   <div class="stat-box-hallmark school-metric-card">
-                    <div class="stat-label-hallmark school-metric-label">Inclusão (AEE)</div>
+                    <div class="stat-label-hallmark school-metric-label">Diversidade Funcional</div>
                     <div class="stat-value-hallmark school-metric-value active">${clsInc}</div>
-                    <div class="school-metric-sub">${clsInc > 0 ? 'Público AEE' : 'Nenhum aluno AEE'}</div>
+                    <div class="school-metric-sub">${clsInc > 0 ? 'Diversidade Funcional' : 'Sem Diversidade Funcional'}</div>
                   </div>
                   <div class="stat-box-hallmark school-metric-card">
                     <div class="stat-label-hallmark school-metric-label">Alunos regulares</div>
                     <div class="stat-value-hallmark school-metric-value" style="color:var(--text-secondary);">${clsReg}</div>
-                    <div class="school-metric-sub">Sem AEE</div>
+                    <div class="school-metric-sub">Sem Diversidade Funcional</div>
                   </div>
                   <div class="stat-box-hallmark school-metric-card">
                     <div class="stat-label-hallmark school-metric-label">Docentes regentes</div>
@@ -204,9 +204,9 @@
                   <div class="school-metric-sub">Em ${agg.totalClasses} ${agg.totalClasses === 1 ? 'turma' : 'turmas'}</div>
                 </div>
                 <div class="stat-box-hallmark school-metric-card">
-                  <div class="stat-label-hallmark school-metric-label">Inclusão (AEE)</div>
+                  <div class="stat-label-hallmark school-metric-label">Diversidade Funcional</div>
                   <div class="stat-value-hallmark school-metric-value active">${agg.inclusiveStudents} <span class="school-metric-pct">(${agg.inclusionRate}%)</span></div>
-                  <div class="school-metric-sub">Necessidades especiais</div>
+                  <div class="school-metric-sub">Diversidade Funcional</div>
                 </div>
                 <div class="stat-box-hallmark school-metric-card">
                   <div class="stat-label-hallmark school-metric-label">Turmas ativas</div>
@@ -426,7 +426,7 @@
       if (classesCountEl) classesCountEl.innerText = `${unitClasses.length} turma(s)`;
       if (teachersCountEl) teachersCountEl.innerText = `${unitTeachers.length} docente(s)`;
       if (studentsEl) {
-        studentsEl.innerText = `${unitAgg.totalStudents} (${unitAgg.inclusiveStudents} AEE)`;
+        studentsEl.innerText = `${unitAgg.totalStudents} (${unitAgg.inclusiveStudents} Diversidade Funcional)`;
       }
 
       // Renderização da Tabela de Turmas & Docentes Atribuídos
@@ -480,7 +480,7 @@
               </td>
               <td>
                 <strong style="color:var(--badge-accent-ink);">${clsTot} alunos</strong>
-                ${clsInc > 0 ? `<br><span class="badge-hallmark-active">${clsInc} com AEE</span>` : ''}
+                ${clsInc > 0 ? `<br><span class="badge-hallmark-active">${clsInc} Diversidade Funcional</span>` : ''}
               </td>
               <td>${jornadaBadge}</td>
               <td>${turnoBadge}</td>
@@ -1155,9 +1155,9 @@
                   <div style="font-size:10px; color:var(--text-secondary);">${currentClass.school}</div>
                 </div>
                 <div class="stat-box-hallmark">
-                  <div class="stat-label-hallmark">Necessidades especiais</div>
+                  <div class="stat-label-hallmark">Diversidade Funcional</div>
                   <div class="stat-value-hallmark active">${clsInc}</div>
-                  <div style="font-size:10px; color:var(--text-secondary);">${clsInc > 0 ? 'Público AEE' : 'Nenhum AEE'}</div>
+                  <div style="font-size:10px; color:var(--text-secondary);">${clsInc > 0 ? 'Diversidade Funcional' : 'Sem Diversidade Funcional'}</div>
                 </div>
                 <div class="stat-box-hallmark">
                   <div class="stat-label-hallmark">Alunos regulares</div>
@@ -1180,9 +1180,9 @@
                   <div style="font-size:10px; color:var(--text-secondary);">Soma de ${schoolAgg.totalClasses} turmas</div>
                 </div>
                 <div class="stat-box-hallmark">
-                  <div class="stat-label-hallmark">Educação inclusiva (AEE)</div>
+                  <div class="stat-label-hallmark">Diversidade Funcional</div>
                   <div class="stat-value-hallmark active">${schoolAgg.inclusiveStudents} <span style="font-size:11px; font-weight:600; color:var(--text-secondary);">(${schoolAgg.inclusionRate}%)</span></div>
-                  <div style="font-size:10px; color:var(--text-secondary);">Alunos com AEE na UE</div>
+                  <div style="font-size:10px; color:var(--text-secondary);">Alunos com Diversidade Funcional na UE</div>
                 </div>
                 <div class="stat-box-hallmark">
                   <div class="stat-label-hallmark">Alunos regulares</div>
@@ -1206,9 +1206,9 @@
                   <div style="font-size:10px; color:var(--text-secondary);">Soma das turmas do polo</div>
                 </div>
                 <div class="stat-box-hallmark">
-                  <div class="stat-label-hallmark">Educação inclusiva (AEE)</div>
+                  <div class="stat-label-hallmark">Diversidade Funcional</div>
                   <div class="stat-value-hallmark active">${poloAgg.inclusiveStudents} <span style="font-size:11px; font-weight:600; color:var(--text-secondary);">(${poloAgg.inclusionRate}%)</span></div>
-                  <div style="font-size:10px; color:var(--text-secondary);">Total AEE no Polo</div>
+                  <div style="font-size:10px; color:var(--text-secondary);">Total Diversidade Funcional no Polo</div>
                 </div>
                 <div class="stat-box-hallmark">
                   <div class="stat-label-hallmark">Alunos regulares</div>
@@ -1287,9 +1287,9 @@
                   <div style="font-size:10px; color:var(--text-secondary);">${currentClass.school}</div>
                 </div>
                 <div class="stat-box-hallmark">
-                  <div class="stat-label-hallmark">Necessidades especiais</div>
+                  <div class="stat-label-hallmark">Diversidade Funcional</div>
                   <div class="stat-value-hallmark active">${clsInc}</div>
-                  <div style="font-size:10px; color:var(--text-secondary);">${clsInc > 0 ? 'Público AEE' : 'Nenhum AEE'}</div>
+                  <div style="font-size:10px; color:var(--text-secondary);">${clsInc > 0 ? 'Diversidade Funcional' : 'Sem Diversidade Funcional'}</div>
                 </div>
                 <div class="stat-box-hallmark">
                   <div class="stat-label-hallmark">Alunos regulares</div>
@@ -1312,9 +1312,9 @@
                   <div style="font-size:10px; color:var(--text-secondary);">Soma de ${schoolAgg.totalClasses} turmas</div>
                 </div>
                 <div class="stat-box-hallmark">
-                  <div class="stat-label-hallmark">Educação inclusiva (AEE)</div>
+                  <div class="stat-label-hallmark">Diversidade Funcional</div>
                   <div class="stat-value-hallmark active">${schoolAgg.inclusiveStudents} <span style="font-size:11px; font-weight:600; color:var(--text-secondary);">(${schoolAgg.inclusionRate}%)</span></div>
-                  <div style="font-size:10px; color:var(--text-secondary);">Total AEE na escola</div>
+                  <div style="font-size:10px; color:var(--text-secondary);">Total Diversidade Funcional na escola</div>
                 </div>
                 <div class="stat-box-hallmark">
                   <div class="stat-label-hallmark">Alunos regulares</div>
@@ -1337,9 +1337,9 @@
                   <div style="font-size:10px; color:var(--text-secondary);">Soma das turmas</div>
                 </div>
                 <div class="stat-box-hallmark">
-                  <div class="stat-label-hallmark">Educação inclusiva (AEE)</div>
+                  <div class="stat-label-hallmark">Diversidade Funcional</div>
                   <div class="stat-value-hallmark active">${poloAgg.inclusiveStudents} <span style="font-size:11px; font-weight:600; color:var(--text-secondary);">(${poloAgg.inclusionRate}%)</span></div>
-                  <div style="font-size:10px; color:var(--text-secondary);">Total AEE no Polo</div>
+                  <div style="font-size:10px; color:var(--text-secondary);">Total Diversidade Funcional no Polo</div>
                 </div>
                 <div class="stat-box-hallmark">
                   <div class="stat-label-hallmark">Alunos regulares</div>
@@ -1363,9 +1363,9 @@
                   <div style="font-size:10px; color:var(--text-secondary);">Crianças matriculadas</div>
                 </div>
                 <div class="stat-box-hallmark">
-                  <div class="stat-label-hallmark">Educação inclusiva (AEE)</div>
+                  <div class="stat-label-hallmark">Diversidade Funcional</div>
                   <div class="stat-value-hallmark active">${netAgg.inclusiveStudents} <span style="font-size:11px; font-weight:600; color:var(--text-secondary);">(${netAgg.inclusionRate}%)</span></div>
-                  <div style="font-size:10px; color:var(--text-secondary);">Crianças com necessidades especiais</div>
+                  <div style="font-size:10px; color:var(--text-secondary);">Crianças com Diversidade Funcional</div>
                 </div>
                 <div class="stat-box-hallmark">
                   <div class="stat-label-hallmark">Alunos regulares</div>
@@ -1484,7 +1484,7 @@
         const totStudents = typeof cls.totalStudents === 'number' ? cls.totalStudents : 20;
         const incStudents = typeof cls.inclusiveStudents === 'number' ? cls.inclusiveStudents : 0;
         const incBadge = incStudents > 0 
-          ? `<span class="badge-hallmark-active">${incStudents} AEE</span>`
+          ? `<span class="badge-hallmark-active">${incStudents} Diversidade Funcional</span>`
           : `<span style="color:var(--text-secondary); font-size:12px;">0</span>`;
 
         let teachersDisplay = '';
@@ -2331,6 +2331,217 @@
     // =========================================================================
     // GESTÃO DE PROFESSORES (SEM LOGIN, SEM COLETA DE E-MAIL, ESCRITA NA SSOT)
     // =========================================================================
+    function normalizePersonNameForMatch(name) {
+      return String(name || '')
+        .trim()
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-z0-9\s]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+    }
+
+    function getCanonicalNameTokens(name) {
+      const stopWords = new Set(['da', 'de', 'do', 'das', 'dos', 'e']);
+      const norm = normalizePersonNameForMatch(name);
+      if (!norm) return [];
+      return norm.split(' ').filter(t => t && !stopWords.has(t));
+    }
+
+    function computeLevenshteinDistance(a, b) {
+      const s1 = String(a || '');
+      const s2 = String(b || '');
+      if (s1 === s2) return 0;
+      if (!s1.length) return s2.length;
+      if (!s2.length) return s1.length;
+
+      const dp = Array.from({ length: s1.length + 1 }, (_, i) => {
+        const row = new Array(s2.length + 1);
+        row[0] = i;
+        return row;
+      });
+      for (let j = 0; j <= s2.length; j++) dp[0][j] = j;
+
+      for (let i = 1; i <= s1.length; i++) {
+        for (let j = 1; j <= s2.length; j++) {
+          const cost = s1[i - 1] === s2[j - 1] ? 0 : 1;
+          dp[i][j] = Math.min(
+            dp[i - 1][j] + 1,
+            dp[i][j - 1] + 1,
+            dp[i - 1][j - 1] + cost
+          );
+        }
+      }
+      return dp[s1.length][s2.length];
+    }
+
+    function findSimilarTeachersInBase(rawName, preferredSchool = '') {
+      const normInput = normalizePersonNameForMatch(rawName);
+      if (!normInput || normInput.length < 3) return [];
+
+      const inputTokens = getCanonicalNameTokens(rawName);
+      const inputCanonStr = inputTokens.join(' ');
+      if (!inputCanonStr) return [];
+
+      const cleanPrefSchool = normalizePersonNameForMatch(preferredSchool);
+      const members = Array.isArray(appState?.teamMembers) ? appState.teamMembers : [];
+      const matches = [];
+
+      members.forEach(m => {
+        if (!m || !m.name) return;
+        const normCand = normalizePersonNameForMatch(m.name);
+        if (!normCand) return;
+        const candTokens = getCanonicalNameTokens(m.name);
+        const candCanonStr = candTokens.join(' ');
+        if (!candCanonStr) return;
+
+        let matchLevel = null;
+        let matchLabel = '';
+        let score = 0;
+
+        if (normInput === normCand) {
+          matchLevel = 'exact';
+          matchLabel = 'Nome idêntico';
+          score = 100;
+        } else if (inputCanonStr === candCanonStr) {
+          matchLevel = 'very_similar';
+          matchLabel = 'Muito parecido';
+          score = 95;
+        } else {
+          const shorter = inputTokens.length <= candTokens.length ? inputTokens : candTokens;
+          const longer = inputTokens.length <= candTokens.length ? candTokens : inputTokens;
+
+          if (shorter.length >= 2) {
+            const longerSet = new Set(longer);
+            const allContained = shorter.every(t => longerSet.has(t));
+            if (allContained) {
+              matchLevel = 'very_similar';
+              matchLabel = 'Muito parecido';
+              score = 88;
+            }
+          }
+
+          if (!matchLevel) {
+            const maxLen = Math.max(inputCanonStr.length, candCanonStr.length);
+            const fullDist = computeLevenshteinDistance(inputCanonStr, candCanonStr);
+            const fullSim = maxLen > 0 ? (1 - fullDist / maxLen) : 0;
+
+            let matchedTokenCount = 0;
+            shorter.forEach(st => {
+              const hasCloseToken = longer.some(lt => {
+                if (st === lt) return true;
+                const tMax = Math.max(st.length, lt.length);
+                if (tMax < 3) return false;
+                const d = computeLevenshteinDistance(st, lt);
+                return d <= 1 || (1 - d / tMax) >= 0.82;
+              });
+              if (hasCloseToken) matchedTokenCount++;
+            });
+
+            const tokenCoverage = shorter.length > 0 ? (matchedTokenCount / shorter.length) : 0;
+
+            if (fullSim >= 0.80) {
+              matchLevel = 'similar';
+              matchLabel = 'Parecido';
+              score = Math.round(fullSim * 100);
+            } else if (shorter.length >= 2 && matchedTokenCount >= 2 && tokenCoverage >= 0.75) {
+              matchLevel = 'similar';
+              matchLabel = 'Parecido';
+              score = Math.round(75 + tokenCoverage * 10);
+            }
+          }
+        }
+
+        if (matchLevel) {
+          const sameSchool = Boolean(cleanPrefSchool && normalizePersonNameForMatch(m.school) === cleanPrefSchool);
+          matches.push({
+            id: m.id,
+            name: m.name,
+            school: m.school || 'Unidade não informada',
+            roleKey: m.roleKey || 'professora',
+            roleTitle: m.roleTitle || 'Docente',
+            matchLevel,
+            matchLabel,
+            score,
+            sameSchool
+          });
+        }
+      });
+
+      matches.sort((a, b) => {
+        if (b.score !== a.score) return b.score - a.score;
+        if (a.sameSchool !== b.sameSchool) return a.sameSchool ? -1 : 1;
+        if ((a.roleKey === 'professora') !== (b.roleKey === 'professora')) {
+          return a.roleKey === 'professora' ? -1 : 1;
+        }
+        return a.name.localeCompare(b.name);
+      });
+
+      return matches.slice(0, 5);
+    }
+
+    function escapeMgmtHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function checkSimilarTeachersUI() {
+      const nameInput = document.getElementById('newTeacherName');
+      const schoolSelect = document.getElementById('newTeacherSchool');
+      const warningEl = document.getElementById('newTeacherDuplicateWarning');
+      if (!nameInput || !warningEl) return [];
+
+      const rawName = (nameInput.value || '').trim();
+      const user = typeof getCurrentUser === 'function' ? getCurrentUser() : {};
+      const selectedSchool = (user.roleKey === 'coordenador') ? user.school : (schoolSelect ? schoolSelect.value : '');
+
+      const matches = findSimilarTeachersInBase(rawName, selectedSchool);
+      if (matches.length === 0) {
+        warningEl.style.display = 'none';
+        warningEl.className = 'teacher-duplicate-warning';
+        warningEl.innerHTML = '';
+        return [];
+      }
+
+      const hasExact = matches.some(m => m.matchLevel === 'exact');
+      warningEl.className = `teacher-duplicate-warning ${hasExact ? 'is-exact' : 'is-similar'}`;
+      warningEl.style.display = 'block';
+
+      const titleText = hasExact
+        ? 'Nome já cadastrado na base'
+        : 'Possível duplicidade · Nomes parecidos encontrados na base';
+
+      const itemsHtml = matches.map(m => {
+        const roleTag = m.roleKey !== 'professora' ? ` · ${escapeMgmtHtml(m.roleTitle)}` : '';
+        const schoolTag = m.sameSchool ? `${escapeMgmtHtml(m.school)} (mesma unidade)` : escapeMgmtHtml(m.school);
+        const badgeCls = m.matchLevel === 'exact' ? 'is-exact' : (m.matchLevel === 'very_similar' ? 'is-very-similar' : 'is-similar');
+        return `
+          <div class="teacher-dup-item">
+            <div class="teacher-dup-info">
+              <span class="teacher-dup-name">${escapeMgmtHtml(m.name)}</span>
+              <span class="teacher-dup-meta">${schoolTag}${roleTag}</span>
+            </div>
+            <span class="teacher-dup-badge ${badgeCls}">${escapeMgmtHtml(m.matchLabel)}</span>
+          </div>
+        `;
+      }).join('');
+
+      warningEl.innerHTML = `
+        <div class="teacher-dup-header">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+          <span>${titleText}</span>
+        </div>
+        <div class="teacher-dup-list">${itemsHtml}</div>
+        <div class="teacher-dup-foot">Verifique se não se trata do mesmo docente antes de salvar.</div>
+      `;
+
+      return matches;
+    }
+
     function openAddTeacherModal() {
       const user = getCurrentUser();
       const modalTitle = document.getElementById('modalAddTeacherTitle');
@@ -2340,6 +2551,12 @@
       const btnSave = document.getElementById('btnSaveTeacher');
 
       document.getElementById('newTeacherName').value = '';
+      const warningEl = document.getElementById('newTeacherDuplicateWarning');
+      if (warningEl) {
+        warningEl.style.display = 'none';
+        warningEl.className = 'teacher-duplicate-warning';
+        warningEl.innerHTML = '';
+      }
       schoolSelect.innerHTML = '';
 
       if (user.roleKey === 'coordenador') {
@@ -2413,6 +2630,20 @@
       if (!school) {
         showToast('Por favor, selecione a Unidade Escolar do docente.');
         return;
+      }
+
+      const similarMatches = findSimilarTeachersInBase(name, school);
+      if (similarMatches.length > 0) {
+        checkSimilarTeachersUI();
+        const hasExact = similarMatches.some(m => m.matchLevel === 'exact');
+        const listPreview = similarMatches.map(m => `• ${m.name} (${m.school}) — ${m.matchLabel}`).join('\n');
+        const confirmTitle = hasExact
+          ? 'Já existe um profissional com este nome na base:'
+          : 'Foram encontrados nomes parecidos na base:';
+        if (!window.confirm(`${confirmTitle}\n\n${listPreview}\n\nDeseja cadastrar "${name}" mesmo assim?`)) {
+          if (nameInput) nameInput.focus();
+          return;
+        }
       }
 
       let supervisor = '';

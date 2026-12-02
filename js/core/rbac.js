@@ -245,6 +245,24 @@
       }
     }
 
+    function getScopedSupportFeedbackRecords(targetYear = null) {
+      const user = getCurrentUser();
+      const records = Array.isArray(appState?.supportFeedbackRecords) ? appState.supportFeedbackRecords : [];
+      const activeYear = targetYear || (appState && appState.selectedAcademicYear) || '2026';
+
+      return records.filter(rec => {
+        if (!rec) return false;
+        if ((rec.academicYear || '2026') !== activeYear) return false;
+        if (user.roleKey === 'coordenador') {
+          const sameSchool = (user.escolaId && rec.escolaId)
+            ? rec.escolaId === user.escolaId
+            : rec.schoolName === user.school;
+          return sameSchool && (rec.targetType || 'professora') === 'professora';
+        }
+        return false;
+      });
+    }
+
     function getScopedSchedules() {
       const user = getCurrentUser();
       if (isNucleoEI(user)) {
@@ -724,6 +742,7 @@
       const deskTabNotesLabel = document.getElementById('deskTabNotesLabel');
       const deskTabRefDocs = document.getElementById('deskTabRefDocs');
       const deskTabInsumos = document.getElementById('deskTabInsumos');
+      const deskTabSupportFeedback = document.getElementById('deskTabSupportFeedback');
       const mobTabHome = document.getElementById('mobTabHome');
       const mobTabDiag = document.getElementById('mobTabDiag');
       const mobTabInsumos = document.getElementById('mobTabInsumos');
@@ -754,6 +773,7 @@
       if (deskTabNotesLabel) deskTabNotesLabel.innerText = 'Registros Formativos';
       if (deskTabRefDocs) deskTabRefDocs.style.display = 'flex';
       if (deskTabInsumos) deskTabInsumos.style.display = 'none';
+      if (deskTabSupportFeedback) deskTabSupportFeedback.style.display = 'none';
       if (mobTabHome) mobTabHome.style.display = 'flex';
       if (mobTabDiag) mobTabDiag.style.display = 'flex';
       if (mobTabInsumos) mobTabInsumos.style.display = 'none';
@@ -786,6 +806,7 @@
         if (scheduleNavTab) scheduleNavTab.style.display = 'none';
         if (deskTabNotes) deskTabNotes.style.display = 'none';
         if (deskTabRefDocs) deskTabRefDocs.style.display = 'none';
+        if (deskTabSupportFeedback) deskTabSupportFeedback.style.display = 'flex';
         if (deskTabDiagLabel) deskTabDiagLabel.innerText = 'Dados';
         if (deskTabNotesLabel) deskTabNotesLabel.innerText = 'Ocorrências';
         roleFilterGroup.style.display = 'none';
@@ -875,6 +896,7 @@
         if (deskTabDiag) deskTabDiag.style.display = 'none';
         if (deskTabNotes) deskTabNotes.style.display = 'none';
         if (deskTabRefDocs) deskTabRefDocs.style.display = 'none';
+        if (deskTabSupportFeedback) deskTabSupportFeedback.style.display = 'none';
         if (deskTabInsumos) deskTabInsumos.style.display = 'flex';
         if (mobTabHome) mobTabHome.style.display = 'none';
         if (mobTabDiag) mobTabDiag.style.display = 'none';

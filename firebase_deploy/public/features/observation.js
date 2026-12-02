@@ -1,23 +1,68 @@
     // --- 6. INSTRUMENT & OBSERVATION EXECUTION ---
+    function discardDraftAndRestartObservation(draftId) {
+      if (!draftId || !Array.isArray(appState.observations)) return;
+      const draft = appState.observations.find(o => o.id === draftId && o.status === 'draft');
+      if (!draft) {
+        if (typeof updateSetupBimesterValidationUI === 'function') updateSetupBimesterValidationUI();
+        return;
+      }
+
+      const targetLabel = draft.evaluatedType === 'coordenador'
+        ? (draft.teacherName || 'Coordenação')
+        : (draft.className || 'Turma');
+      const msg = `Deseja apagar o rascunho atual de "${targetLabel}" (${draft.bimester || ''}) e iniciar uma nova observação do zero?\n\nTodas as respostas e anotações deste rascunho serão removidas permanentemente.`;
+      if (!window.confirm(msg)) return;
+
+      appState.observations = appState.observations.filter(o => o.id !== draftId);
+      if (appState.currentObs && appState.currentObs.id === draftId) {
+        appState.currentObs = null;
+      }
+      saveState();
+      if (typeof renderHomeScreen === 'function') renderHomeScreen();
+      if (typeof renderHistoryScreen === 'function') renderHistoryScreen();
+      if (typeof updateSetupBimesterValidationUI === 'function') updateSetupBimesterValidationUI();
+      showToast('Rascunho anterior removido. Iniciando nova observação...');
+      startNewObservation();
+    }
+
     function startNewObservation() {
       const user = getCurrentUser();
       if (isNucleoEI(user)) {
         showToast('A Coordenadora do Núcleo de EI não aplica avaliações diretas.');
         return;
       }
+
+      // TRAVA ESTRITA DE ANO HISTÓRICO: Bloqueia disparo mecânico
+      if (isHistoricalAcademicYear()) {
+        showToast('Ação bloqueada: Neste ano letivo não é possível realizar observações.');
+        return;
+      }
       const schoolSelect = document.getElementById('setupSchool');
       const schoolName = schoolSelect.value;
-      const bimester = document.getElementById('setupBimester').value;
       const todayStr = getTodayDateString();
       const currentNowTime = getNowTimeString();
+      const activeYear = (appState && appState.selectedAcademicYear) || (typeof getLatestAcademicYear === 'function' ? getLatestAcademicYear() : '2026');
 
       const dateEl = document.getElementById('setupDate');
       const startEl = document.getElementById('setupStartTime');
       const endEl = document.getElementById('setupEndTime');
+      const dateGroupEl = document.getElementById('groupSetupDateTime');
+      const isDateGroupHidden = !dateGroupEl || dateGroupEl.style.display === 'none';
 
-      const chosenDate = (dateEl && dateEl.value) ? dateEl.value : todayStr;
-      const chosenStart = (startEl && startEl.value) ? startEl.value : currentNowTime;
-      const chosenEnd = (endEl && endEl.value) ? endEl.value : null;
+      const chosenDate = isDateGroupHidden ? todayStr : ((dateEl && dateEl.value) ? dateEl.value : todayStr);
+      const chosenStart = isDateGroupHidden ? currentNowTime : ((startEl && startEl.value) ? startEl.value : currentNowTime);
+      const chosenEnd = isDateGroupHidden ? null : ((endEl && endEl.value) ? endEl.value : null);
+
+      // Atribuição automática obrigatória do bimestre conforme janela definida pela Secretaria
+      const bRes = resolveBimesterForDate(chosenDate, activeYear);
+      if (!bRes.isInWindow || !bRes.bimester) {
+        showToast('Período fechado: Avaliações só podem ocorrer dentro das janelas bimestrais definidas pela Secretaria.');
+        if (typeof updateSetupBimesterValidationUI === 'function') updateSetupBimesterValidationUI();
+        return;
+      }
+      const bimester = bRes.bimester;
+      const setupBimEl = document.getElementById('setupBimester');
+      if (setupBimEl) setupBimEl.value = bimester;
 
       // Se término for informado, valida se é posterior ao início
       if (chosenEnd && chosenEnd <= chosenStart) {
@@ -29,11 +74,6 @@
       let targetClassObj = null;
       let teachersList = [];
       let teacherName = '';
-
-      const bimNumMatch = bimester.match(/([1-4])/);
-      const curBimNum = bimNumMatch ? bimNumMatch[1] : '1';
-      const BIMESTERS_SEQUENCE = ['1º Bimestre', '2º Bimestre', '3º Bimestre', '4º Bimestre'];
-      const bimIndex = BIMESTERS_SEQUENCE.findIndex(b => (b.match(/([1-4])/) || [])[1] === curBimNum);
 
       if (user.roleKey === 'coordenador') {
         const classSelect = document.getElementById('setupClass');
@@ -48,50 +88,25 @@
         teachersList = targetClassObj?.teachers || [];
         teacherName = teachersList.length > 0 ? teachersList.join(', ') : 'Professoras da Turma';
 
-        // 1. Bloqueio rigoroso de duplo lançamento para a MESMA TURMA no mesmo bimestre
-        const cleanClass = className.trim().toLowerCase();
-        const existingObs = (appState.observations || []).find(o => {
-          if (!o.className || o.className.trim().toLowerCase() !== cleanClass) return false;
-          if (o.schoolName && o.schoolName.trim().toLowerCase() !== schoolName.trim().toLowerCase()) return false;
-          const obsBimNum = (o.bimester || '').match(/([1-4])/);
-          if (!obsBimNum || obsBimNum[1] !== curBimNum) return false;
-          return o.status !== 'archived';
-        });
+        // Bloqueio rigoroso: exatamente 1 observação (formulário) por turma por bimestre
+        const existingObs = typeof findExistingObservationForTargetInBimester === 'function'
+          ? findExistingObservationForTargetInBimester({
+              roleKey: 'coordenador',
+              schoolName,
+              className,
+              bimester,
+              academicYear: activeYear
+            })
+          : null;
 
         if (existingObs) {
-          showToast(`Ação bloqueada: Já existe uma observação (rascunho ou finalizada) para a turma ${className} no ${bimester}.`);
-          return;
-        }
-
-        // 2. Bloqueio rigoroso de sequência longitudinal dos bimestres para a TURMA
-        if (bimIndex > 0) {
-          const prevBim = BIMESTERS_SEQUENCE[bimIndex - 1];
-          const prevBimNum = prevBim.match(/([1-4])/)[1];
-
-          const hasPrevFinalized = (appState.observations || []).some(o => {
-            if (!o.className || o.className.trim().toLowerCase() !== cleanClass) return false;
-            if (o.schoolName && o.schoolName.trim().toLowerCase() !== schoolName.trim().toLowerCase()) return false;
-            const obsBimNum = (o.bimester || '').match(/([1-4])/);
-            if (!obsBimNum || obsBimNum[1] !== prevBimNum) return false;
-            return o.status === 'finalized' || o.status === 'concluida';
-          });
-
-          if (!hasPrevFinalized) {
-            const hasPrevDraft = (appState.observations || []).some(o => {
-              if (!o.className || o.className.trim().toLowerCase() !== cleanClass) return false;
-              if (o.schoolName && o.schoolName.trim().toLowerCase() !== schoolName.trim().toLowerCase()) return false;
-              const obsBimNum = (o.bimester || '').match(/([1-4])/);
-              if (!obsBimNum || obsBimNum[1] !== prevBimNum) return false;
-              return o.status === 'draft';
-            });
-
-            if (hasPrevDraft) {
-              showToast(`Ação bloqueada: A observação da turma ${className} no ${prevBim} ainda está em rascunho. Conclua-a antes de iniciar o ${bimester}.`);
-            } else {
-              showToast(`Ação bloqueada: A turma ${className} não possui observação concluída no ${prevBim}. O ciclo longitudinal exige que os bimestres ocorram em sequência.`);
-            }
-            return;
+          if (typeof updateSetupBimesterValidationUI === 'function') updateSetupBimesterValidationUI();
+          if (existingObs.status === 'draft') {
+            showToast(`Só é permitida 1 observação por turma por bimestre. Continue o rascunho de ${className} ou apague-o para reiniciar.`);
+          } else {
+            showToast(`Ação bloqueada: A turma ${className} já possui observação concluída no ${bimester}.`);
           }
+          return;
         }
 
       } else {
@@ -108,32 +123,24 @@
           return;
         }
 
-        const cleanTarget = teacherName.trim().toLowerCase();
-        const existingObs = (appState.observations || []).find(o => {
-          if (!o.teacherName || o.teacherName.trim().toLowerCase() !== cleanTarget) return false;
-          const obsBimNum = (o.bimester || '').match(/([1-4])/);
-          if (!obsBimNum || obsBimNum[1] !== curBimNum) return false;
-          return o.status !== 'archived';
-        });
-        if (existingObs) {
-          showToast(`Ação bloqueada: Já existe um acompanhamento para ${teacherName} no ${bimester}.`);
-          return;
-        }
+        const existingObs = typeof findExistingObservationForTargetInBimester === 'function'
+          ? findExistingObservationForTargetInBimester({
+              roleKey: 'formador',
+              schoolName,
+              targetName: teacherName,
+              bimester,
+              academicYear: activeYear
+            })
+          : null;
 
-        // Sequência longitudinal para coordenadora
-        if (bimIndex > 0) {
-          const prevBim = BIMESTERS_SEQUENCE[bimIndex - 1];
-          const prevBimNum = prevBim.match(/([1-4])/)[1];
-          const hasPrevFinalized = (appState.observations || []).some(o => {
-            if (!o.teacherName || o.teacherName.trim().toLowerCase() !== cleanTarget) return false;
-            const obsBimNum = (o.bimester || '').match(/([1-4])/);
-            if (!obsBimNum || obsBimNum[1] !== prevBimNum) return false;
-            return o.status === 'finalized' || o.status === 'concluida';
-          });
-          if (!hasPrevFinalized) {
-            showToast(`Ação bloqueada: ${teacherName} não possui acompanhamento concluído no ${prevBim}.`);
-            return;
+        if (existingObs) {
+          if (typeof updateSetupBimesterValidationUI === 'function') updateSetupBimesterValidationUI();
+          if (existingObs.status === 'draft') {
+            showToast(`Só é permitida 1 observação por bimestre. Continue o rascunho de ${teacherName} ou apague-o para reiniciar.`);
+          } else {
+            showToast(`Ação bloqueada: ${teacherName} já possui acompanhamento concluído no ${bimester}.`);
           }
+          return;
         }
       }
 
@@ -164,14 +171,36 @@
         teacherName = teachersList.join(', ');
       }
 
+      const obsIdCanonical = typeof generateCanonicalId === 'function' ? generateCanonicalId('obs') : ('obs-' + Date.now());
+      const resolvedEscolaId = typeof resolveUnitId === 'function' ? resolveUnitId(schoolName) : null;
+      const resolvedUnitObj = typeof findUnitByIdOrName === 'function' ? findUnitByIdOrName(schoolName) : null;
+      const resolvedPoloId = (resolvedUnitObj && resolvedUnitObj.poloId) || (typeof resolvePoloId === 'function' ? resolvePoloId(resolvedUnitObj?.polo || schoolName) : null);
+      const resolvedTurmaId = targetClassObj?.id || (typeof resolveClassId === 'function' ? resolveClassId(className, resolvedEscolaId || schoolName) : null);
+      const resolvedDocenteIds = (user.roleKey === 'coordenador' && Array.isArray(teachersList) && typeof findMemberByIdOrEmailOrName === 'function')
+        ? teachersList.map(tName => findMemberByIdOrEmailOrName(tName, resolvedEscolaId || schoolName)?.id).filter(Boolean)
+        : [];
+      const resolvedAvaliadoId = (user.roleKey !== 'coordenador' && typeof findMemberByIdOrEmailOrName === 'function')
+        ? (findMemberByIdOrEmailOrName(teacherName, resolvedEscolaId || schoolName)?.id || null)
+        : null;
+
       const newObs = {
-        id: 'obs-' + Date.now(),
+        id: obsIdCanonical,
+        observacaoId: obsIdCanonical,
         scheduleId: appState.currentSetupScheduleId || null,
+        academicYear: appState.selectedAcademicYear || getLatestAcademicYear(), // <-- SSOT VINCULADA
         evaluatedType: user.roleKey === 'coordenador' ? 'turma' : 'coordenador',
         unitOfAnalysis: user.roleKey === 'coordenador' ? 'turma' : 'coordenador',
-        classId: targetClassObj?.id || null,
+        escolaId: resolvedEscolaId,
+        poloId: resolvedPoloId,
+        turmaId: resolvedTurmaId,
+        classId: resolvedTurmaId || targetClassObj?.id || null,
+        docenteIds: resolvedDocenteIds,
+        avaliadoId: resolvedAvaliadoId,
+        avaliadorId: user.id || null,
         className: className,
         classShift: targetClassObj?.shift || (isIntegral ? 'Integral' : 'Parcial Matutino'),
+        classStage: targetClassObj?.stage ? normalizeStageName(targetClassObj.stage) : null,
+        classMultiStages: Array.isArray(targetClassObj?.multiStages) ? [...targetClassObj.multiStages] : [],
         isIntegral: isIntegral,
         integralStage: isIntegral ? 'matutino' : 'concluido',
         teachersMorning: isIntegral ? finalMorningTeachers : null,
@@ -210,6 +239,7 @@
         synthesisOrg: null,
         comments: '',
         responses: {},
+        teacherResponses: {},
         criterionComments: {},
         photos: {},
         linkedNotes: [],
@@ -236,7 +266,10 @@
       appState.observations.unshift(newObs);
       appState.currentObs = newObs;
       appState.activeTabIndex = 0;
+      appState.openSubdimensions = {};
       appState.isReadOnly = false;
+      cancelSubdimAutoCollapse();
+      closeDimQuickMenu();
       saveState();
 
       renderActiveObservation();
@@ -254,8 +287,8 @@
         return;
       }
 
-      // If user is technician or supervisor viewing finalized, always read-only
-      if (obs.status === 'finalized' || isNucleoEI(user)) {
+      // Proteção de integridade histórica: Observações de anos anteriores sempre abrem em somente leitura
+      if (obs.status === 'finalized' || isNucleoEI(user) || isHistoricalAcademicYear(obs.academicYear)) {
         isReadOnly = true;
       }
 
@@ -267,8 +300,63 @@
 
       appState.currentObs = obs;
       appState.activeTabIndex = 0;
+      appState.openSubdimensions = {};
       appState.isReadOnly = isReadOnly;
+      cancelSubdimAutoCollapse();
+      closeDimQuickMenu();
       renderActiveObservation();
+    }
+
+    function findCriterionDef(obs, critId) {
+      const sections = getActiveSections(obs) || [];
+      for (let i = 0; i < sections.length; i++) {
+        const subs = sections[i].subSections || [];
+        for (let j = 0; j < subs.length; j++) {
+          const crits = subs[j].criteria || [];
+          for (let k = 0; k < crits.length; k++) {
+            if (crits[k] && crits[k].id === critId) return crits[k];
+          }
+        }
+      }
+      return null;
+    }
+
+    function escapeHtmlObs(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function isCriterionComplete(obs, critId) {
+      if (!obs) return false;
+      const crit = findCriterionDef(obs, critId);
+      if (critId === '2.3.5' || (crit && crit.type === 'material_level')) {
+        return Boolean(obs.synthesisMaterialDimension);
+      }
+      if (critId === '2.3.6' || (crit && crit.type === 'material_type')) {
+        return Boolean(obs.synthesisPredominant);
+      }
+      if (!obs.responses) return false;
+      const val = obs.responses[critId];
+      if (!val) return false;
+      const scaleCfg = typeof getCriterionScaleConfig === 'function' ? getCriterionScaleConfig(crit || critId) : { isBinary: false };
+      const needsTeacherBreakdown = scaleCfg.isBinary
+        ? (val === 'yes' || val === 'no' || val === 'consistent' || val === 'partial')
+        : (val === 'consistent' || val === 'partial');
+      if (obs.evaluatedType === 'turma' && needsTeacherBreakdown) {
+        const activeTeachers = getActiveTeachersForObs(obs);
+        for (let i = 0; i < activeTeachers.length; i++) {
+          const tName = activeTeachers[i];
+          const tResp = obs.teacherResponses && obs.teacherResponses[critId] && obs.teacherResponses[critId][tName];
+          if (!tResp || !tResp.status) return false;
+          if ((tResp.status === 'partial' || tResp.status === 'na') && (!tResp.comment || !tResp.comment.trim())) {
+            return false;
+          }
+        }
+      }
+      return true;
     }
 
     function getObservationPendencies(obs) {
@@ -277,10 +365,39 @@
       const responses = current.responses || {};
       const pendencies = [];
       const sections = getActiveSections(current);
+      const activeTeachers = current.evaluatedType === 'turma' ? getActiveTeachersForObs(current) : [];
+
       (sections || []).forEach((sec, sIdx) => {
         (sec.subSections || []).forEach(sub => {
           (sub.criteria || []).forEach(crit => {
+            if (crit.id === '2.3.5' || crit.type === 'material_level') {
+              if (!current.synthesisMaterialDimension) {
+                pendencies.push({
+                  dimensionIndex: sIdx,
+                  dimensionTitle: sec.title,
+                  criterionId: crit.id,
+                  criterionText: 'Nível de Predominância de Materiais (seleção obrigatória)'
+                });
+              }
+              return;
+            }
+            if (crit.id === '2.3.6' || crit.type === 'material_type') {
+              if (!current.synthesisPredominant) {
+                pendencies.push({
+                  dimensionIndex: sIdx,
+                  dimensionTitle: sec.title,
+                  criterionId: crit.id,
+                  criterionText: 'Tipo de Material Predominante (seleção obrigatória)'
+                });
+              }
+              return;
+            }
+
             const val = responses[crit.id];
+            const scaleCfg = typeof getCriterionScaleConfig === 'function' ? getCriterionScaleConfig(crit) : { isBinary: false };
+            const needsTeacherBreakdown = scaleCfg.isBinary
+              ? (val === 'yes' || val === 'no' || val === 'consistent' || val === 'partial')
+              : (val === 'consistent' || val === 'partial');
             if (!val) {
               pendencies.push({
                 dimensionIndex: sIdx,
@@ -288,27 +405,25 @@
                 criterionId: crit.id,
                 criterionText: crit.text
               });
-            } else if (val === 'partial' && current.evaluatedType === 'turma') {
-              // PILAR 5: Validação mandatória de Itens Parciais (Docente + Justificativa >= 5 chars)
-              const attr = (current.partialAttributions && current.partialAttributions[crit.id]) || null;
-              const hasTeachers = attr && Array.isArray(attr.teachers) && attr.teachers.length > 0;
-              const hasJustification = attr && typeof attr.justification === 'string' && attr.justification.trim().length >= 5;
-
-              if (!hasTeachers) {
-                pendencies.push({
-                  dimensionIndex: sIdx,
-                  dimensionTitle: sec.title,
-                  criterionId: crit.id,
-                  criterionText: `${crit.text} (Item Parcial requer seleção do(a) docente responsável)`
-                });
-              } else if (!hasJustification) {
-                pendencies.push({
-                  dimensionIndex: sIdx,
-                  dimensionTitle: sec.title,
-                  criterionId: crit.id,
-                  criterionText: `${crit.text} (Item Parcial requer justificativa descritiva com mínimo de 5 caracteres)`
-                });
-              }
+            } else if (current.evaluatedType === 'turma' && needsTeacherBreakdown) {
+              activeTeachers.forEach(tName => {
+                const tResp = current.teacherResponses && current.teacherResponses[crit.id] && current.teacherResponses[crit.id][tName];
+                if (!tResp || !tResp.status) {
+                  pendencies.push({
+                    dimensionIndex: sIdx,
+                    dimensionTitle: sec.title,
+                    criterionId: crit.id,
+                    criterionText: `${crit.text} (selecione a situação de ${tName})`
+                  });
+                } else if ((tResp.status === 'partial' || tResp.status === 'na') && (!tResp.comment || !tResp.comment.trim())) {
+                  pendencies.push({
+                    dimensionIndex: sIdx,
+                    dimensionTitle: sec.title,
+                    criterionId: crit.id,
+                    criterionText: `${crit.text} (justificativa obrigatória para ${tName})`
+                  });
+                }
+              });
             }
           });
         });
@@ -350,6 +465,9 @@
       if (normalized.includes('família') || normalized.includes('familia') || normalized.includes('comunidade')) {
         return `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>`;
       }
+      if (normalized.includes('mecanic') || normalized.includes('alinhamento')) {
+        return `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>`;
+      }
 
       // Ícones alternativos numerados
       const fallbacks = [
@@ -365,58 +483,74 @@
     }
 
     // --- HELPER: ACORDEÃO DE SUBDIMENSÕES ---
+    const subdimAutoCollapseTimers = {};
+    const subdimPendingAutoCollapse = {};
+
+    function cancelSubdimAutoCollapse(subId) {
+      if (subId) {
+        if (subdimAutoCollapseTimers[subId]) {
+          clearTimeout(subdimAutoCollapseTimers[subId]);
+          delete subdimAutoCollapseTimers[subId];
+        }
+        delete subdimPendingAutoCollapse[subId];
+        return;
+      }
+      Object.keys(subdimAutoCollapseTimers).forEach(k => {
+        clearTimeout(subdimAutoCollapseTimers[k]);
+        delete subdimAutoCollapseTimers[k];
+      });
+      Object.keys(subdimPendingAutoCollapse).forEach(k => {
+        delete subdimPendingAutoCollapse[k];
+      });
+    }
+
+    function scheduleSubdimAutoCollapse(subId) {
+      if (!subId) return;
+      if (subdimAutoCollapseTimers[subId]) {
+        clearTimeout(subdimAutoCollapseTimers[subId]);
+      }
+      subdimPendingAutoCollapse[subId] = true;
+      subdimAutoCollapseTimers[subId] = setTimeout(() => {
+        delete subdimAutoCollapseTimers[subId];
+        if (!subdimPendingAutoCollapse[subId]) return;
+        delete subdimPendingAutoCollapse[subId];
+
+        const obs = appState.currentObs;
+        if (!obs || appState.isReadOnly) return;
+        if (!appState.openSubdimensions || !appState.openSubdimensions[subId]) return;
+
+        const subCardEl = document.getElementById(`subdim-card-${subId}`);
+        const activeEl = document.activeElement;
+        if (subCardEl && activeEl && subCardEl.contains(activeEl) && /^(INPUT|TEXTAREA|SELECT)$/i.test(activeEl.tagName)) {
+          return;
+        }
+
+        let targetSub = null;
+        getActiveSections(obs).forEach(sec => {
+          (sec.subSections || []).forEach(sub => {
+            if (sub.id === subId) targetSub = sub;
+          });
+        });
+        if (!targetSub || !(targetSub.criteria || []).every(c => isCriterionComplete(obs, c.id))) {
+          return;
+        }
+
+        appState.openSubdimensions[subId] = false;
+        renderActiveObservation(true);
+      }, 1000);
+    }
+
     function toggleSubdimension(subId) {
+      cancelSubdimAutoCollapse(subId);
       if (!appState.openSubdimensions) appState.openSubdimensions = {};
       appState.openSubdimensions[subId] = !appState.openSubdimensions[subId];
       renderActiveObservation(true);
     }
 
-    // --- HELPER: GESTO DE SWIPE NA TELA (ARRASTAR ESQUERDA/DIREITA) ---
-    let touchStartX = 0;
-    let touchStartY = 0;
-
+    // --- HELPER: NAVEGAÇÃO DE DIMENSÕES APENAS PELAS SETAS (SWIPE BLOQUEADO) ---
     function initSwipeGesture() {
-      const screen = document.getElementById('screenActiveObs');
-      if (!screen || screen.dataset.swipeInitialized) return;
-      screen.dataset.swipeInitialized = 'true';
-
-      screen.addEventListener('touchstart', function(e) {
-        if (e.target.closest('input, textarea, select, .fab-draggable, .fab-menu-panel, .scale-opt, .btn, .photo-thumb-wrapper, .photo-del-btn, .btn-add-photo')) {
-          touchStartX = 0;
-          touchStartY = 0;
-          return;
-        }
-        touchStartX = e.changedTouches[0].screenX;
-        touchStartY = e.changedTouches[0].screenY;
-      }, { passive: true });
-
-      screen.addEventListener('touchend', function(e) {
-        if (!touchStartX && !touchStartY) return;
-        const touchEndX = e.changedTouches[0].screenX;
-        const touchEndY = e.changedTouches[0].screenY;
-        const deltaX = touchEndX - touchStartX;
-        const deltaY = touchEndY - touchStartY;
-        touchStartX = 0;
-        touchStartY = 0;
-
-        // Se o deslocamento horizontal for maior que 50px e pelo menos 1.3x o vertical
-        if (Math.abs(deltaX) > 50 && Math.abs(deltaX) > Math.abs(deltaY) * 1.3) {
-          if (deltaX < 0) {
-            // Arrastou para a esquerda -> Próxima dimensão
-            const sections = getActiveSections(appState.currentObs);
-            if (appState.activeTabIndex < sections.length - 1) {
-              nextDimension();
-            } else {
-              renderSynthesisScreen();
-            }
-          } else {
-            // Arrastou para a direita -> Dimensão anterior
-            if (appState.activeTabIndex > 0) {
-              prevDimension();
-            }
-          }
-        }
-      }, { passive: true });
+      // Navegação por deslize lateral desativada intencionalmente; usar setas ou abas de dimensão.
+      return;
     }
 
     // --- HELPER: BOTÃO FLUTUANTE ARRASTÁVEL (FAB) ---
@@ -513,6 +647,8 @@
     }
 
     function handleFabSaveDraft() {
+      cancelSubdimAutoCollapse();
+      closeDimQuickMenu();
       toggleFabMenu(false);
       saveDraftAndExit();
     }
@@ -523,6 +659,8 @@
     }
 
     function handleFabExitWithoutSaving() {
+      cancelSubdimAutoCollapse();
+      closeDimQuickMenu();
       toggleFabMenu(false);
       const isDraft = appState.currentObs && (appState.currentObs.status === 'draft' || !appState.currentObs.status);
       const confirmMsg = isDraft 
@@ -550,39 +688,122 @@
       }
     }
 
+    function escapeHtmlAttrJsArg(str) {
+      return String(str || '')
+        .replace(/\\/g, '\\\\')
+        .replace(/'/g, "\\'")
+        .replace(/"/g, '&quot;');
+    }
+
     // Helper determinístico para formatação de enunciado enxuto no mobile
     function formatCriterionMobileDisplay(crit) {
-      if (!crit || !crit.text) return { isLong: false, mainText: '', fullText: '' };
+      if (!crit || !crit.text) return { isLong: false, hasGuidance: false, mainText: '', fullText: '' };
       const text = crit.text;
+      const hasGuidance = Boolean(typeof ANTI_MECHANISM_GUIDANCE !== 'undefined' && ANTI_MECHANISM_GUIDANCE[crit.id]);
+
+      // Condição 1: Presença de parênteses explicativo longo (> 20 caracteres)
       const parenMatch = text.match(/\(([^)]+)\)/);
       if (parenMatch && parenMatch[1].length > 20) {
         let mainText = text.replace(/\s*\([^)]+\)/, '');
         mainText = mainText.replace(/\s+([.,?!;:])/g, '$1').trim();
-        return { isLong: true, mainText: mainText, fullText: text };
+        return { isLong: true, hasGuidance, mainText: mainText, fullText: text };
       }
-      return { isLong: false, mainText: text, fullText: text };
+
+      // Condição 2: Extensão total excessiva (> 90 caracteres) e divisível logicamente por ':' ou '—'
+      if (text.length > 90) {
+        if (text.includes(':')) {
+          const parts = text.split(':');
+          const prefix = parts[0].trim();
+          if (prefix.length > 0 && prefix.length <= 55) {
+            return { isLong: true, hasGuidance, mainText: prefix, fullText: text };
+          }
+        } else if (text.includes('—')) {
+          const parts = text.split('—');
+          const prefix = parts[0].trim();
+          if (prefix.length > 0 && prefix.length <= 65) {
+            return { isLong: true, hasGuidance, mainText: prefix, fullText: text };
+          }
+        }
+      }
+
+      return { isLong: false, hasGuidance, mainText: text, fullText: text };
+    }
+
+    let obsMetaExpanded = false;
+
+    function toggleActiveObsMeta() {
+      obsMetaExpanded = !obsMetaExpanded;
+      const metaEl = document.getElementById('activeObsMeta');
+      const btnEl = document.getElementById('btnToggleObsMeta');
+      if (metaEl) metaEl.style.display = obsMetaExpanded ? 'flex' : 'none';
+      if (btnEl) {
+        btnEl.setAttribute('aria-expanded', obsMetaExpanded ? 'true' : 'false');
+        btnEl.classList.toggle('is-open', obsMetaExpanded);
+      }
     }
 
     function renderActiveObservation(preserveScroll = false) {
       const obs = appState.currentObs;
       if (!obs) return;
 
-      const previousScroll = preserveScroll ? window.scrollY : 0;
+      if (!preserveScroll) {
+        obsMetaExpanded = false;
+      }
 
-      document.querySelectorAll('.app-screen').forEach(s => s.classList.remove('active'));
-      document.getElementById('screenActiveObs').classList.add('active');
+      const previousScroll = preserveScroll ? (window.scrollY || window.pageYOffset || 0) : 0;
 
-      const dateDisplay = formatObservationDateRange(obs) || formatDateBR(obs.startDate || obs.date || getTodayDateString());
+      const screenEl = document.getElementById('screenActiveObs');
+      if (screenEl && !screenEl.classList.contains('active')) {
+        document.querySelectorAll('.app-screen').forEach(s => s.classList.remove('active'));
+        screenEl.classList.add('active');
+      }
+      document.body.classList.add('obs-active-mode');
+
+      const escObs = s => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      const titleEl = document.getElementById('activeObsTeacher');
+      const bimBadgeEl = document.getElementById('activeObsBimesterBadge');
+      const metaEl = document.getElementById('activeObsMeta');
+      const metaToggleBtn = document.getElementById('btnToggleObsMeta');
+
+      if (metaEl) metaEl.style.display = obsMetaExpanded ? 'flex' : 'none';
+      if (metaToggleBtn) {
+        metaToggleBtn.setAttribute('aria-expanded', obsMetaExpanded ? 'true' : 'false');
+        metaToggleBtn.classList.toggle('is-open', obsMetaExpanded);
+      }
+
+      const bimText = obs.bimester || 'Acompanhamento';
+      const bimHtml = `<div class="obs-meta-bimester-row"><span class="obs-topbar-bimester" id="activeObsBimesterBadge">${escObs(bimText)}</span></div>`;
+
       if (obs.evaluatedType === 'turma') {
-        document.getElementById('activeObsTeacher').innerText = `Turma: ${obs.className} (${obs.bimester || 'Acompanhamento'})`;
-        const teachersDisplay = obs.teachers && obs.teachers.length > 0 ? obs.teachers.join(', ') : obs.teacherName;
-        document.getElementById('activeObsMeta').innerText = `Docentes Regentes: ${teachersDisplay} · Escola: ${obs.schoolName} · Supervisor(a): ${obs.evaluatedBy} · Data: ${dateDisplay} · Início: ${obs.startTime || '08:00'}`;
+        if (titleEl) titleEl.innerText = obs.className || 'Turma';
+
+        let resolvedStage = obs.classStage || '';
+        if (!resolvedStage && typeof getClassesForSchool === 'function') {
+          const clsObj = getClassesForSchool(obs.schoolName).find(c => c.name === obs.className);
+          if (clsObj && clsObj.stage) {
+            resolvedStage = typeof normalizeStageName === 'function' ? normalizeStageName(clsObj.stage) : clsObj.stage;
+          }
+        }
+
+        const teachersArr = Array.isArray(obs.teachers) && obs.teachers.length > 0
+          ? obs.teachers
+          : (obs.teacherName ? [obs.teacherName] : []);
+
+        if (metaEl) {
+          const stageHtml = resolvedStage ? `<div class="obs-meta-stage">${escObs(resolvedStage)}</div>` : '';
+          const teachersHtml = teachersArr.length > 0
+            ? `<div class="obs-meta-teachers">${teachersArr.map(t => `<div class="obs-meta-teacher-line">${escObs(t)}</div>`).join('')}</div>`
+            : '';
+          metaEl.innerHTML = `${bimHtml}${stageHtml}${teachersHtml}`;
+        }
       } else {
-        document.getElementById('activeObsTeacher').innerText = `${obs.teacherName} (${obs.bimester || 'Acompanhamento'})`;
-        document.getElementById('activeObsMeta').innerText = `Agrupamento: ${obs.className} · Escola: ${obs.schoolName} · Supervisor(a): ${obs.evaluatedBy} · Data: ${dateDisplay} · Início: ${obs.startTime || '08:00'}`;
+        if (titleEl) titleEl.innerText = obs.teacherName || 'Coordenação';
+        if (metaEl) {
+          metaEl.innerHTML = `${bimHtml}<div class="obs-meta-stage">${escObs(obs.className || 'Coordenação Pedagógica')}</div>`;
+        }
       }
       
-      // Oculta barra de abas inferior principal e exibe barra de dimensões
+      // Oculta barra de abas inferior principal e exibe rodapé guiado + oculta FAB legado
       const mainTabbar = document.getElementById('mainMobileTabbar') || document.querySelector('.mobile-tabbar');
       if (mainTabbar) mainTabbar.style.display = 'none';
 
@@ -590,11 +811,11 @@
       if (dimBottomBar) dimBottomBar.style.display = 'flex';
 
       const fabContainer = document.getElementById('fabActiveObsContainer');
-      if (fabContainer) fabContainer.style.display = 'block';
+      if (fabContainer) fabContainer.style.display = 'none';
       const fabBtn = document.getElementById('fabActiveObs');
-      if (fabBtn) fabBtn.style.display = 'flex';
+      if (fabBtn) fabBtn.style.display = 'none';
+      if (typeof toggleFabMenu === 'function') toggleFabMenu(false);
 
-      initDraggableFab();
       initSwipeGesture();
 
       // Exibe a tarja de modo somente leitura exclusivamente em observações finalizadas
@@ -607,6 +828,56 @@
       const isReadOnlyOrFinalized = isFinalized || appState.isReadOnly;
 
       const pendencies = getObservationPendencies(obs);
+      const sections = getActiveSections(appState.currentObs);
+
+      // Cálculo global de progresso e atualização da Sticky Topbar
+      let totalCriteria = 0;
+      let filledCriteria = 0;
+      sections.forEach(sec => {
+        (sec.subSections || []).forEach(sub => {
+          (sub.criteria || []).forEach(c => {
+            totalCriteria++;
+            if (isCriterionComplete(obs, c.id)) filledCriteria++;
+          });
+        });
+      });
+      const progressPct = totalCriteria > 0 ? Math.round((filledCriteria / totalCriteria) * 100) : 0;
+      const progBarEl = document.getElementById('activeObsProgressBar');
+      const progTextEl = document.getElementById('activeObsProgressText');
+      const pendingBtnEl = document.getElementById('obsTopbarPendingBtn');
+      const topActionsEl = document.getElementById('obsTopbarActions');
+
+      if (progBarEl) progBarEl.style.width = `${progressPct}%`;
+      if (progTextEl) progTextEl.innerText = `${filledCriteria}/${totalCriteria}`;
+      if (pendingBtnEl) {
+        pendingBtnEl.style.display = 'none';
+      }
+      if (topActionsEl) {
+        if (isReadOnlyOrFinalized) {
+          topActionsEl.style.gridTemplateColumns = '1fr';
+          topActionsEl.innerHTML = `
+            <button type="button" class="btn btn-secondary obs-topbar-btn" onclick="exitReadOnlyMode()">
+              ← Voltar
+            </button>
+          `;
+        } else {
+          topActionsEl.style.gridTemplateColumns = 'repeat(2, minmax(0, 1fr))';
+          topActionsEl.innerHTML = `
+            <button type="button" class="btn btn-secondary obs-topbar-btn" onclick="handleFabNote()" title="Registrar ocorrência qualitativa de campo">
+              Ocorrência
+            </button>
+            <button type="button" class="btn btn-primary obs-topbar-btn" onclick="handleFabSaveDraft()" title="Salvar rascunho e sair">
+              Salvar e sair
+            </button>
+          `;
+        }
+      }
+
+      const stickyTopbarEl = document.getElementById('obsStickyTopbar');
+      const navbarEl = document.querySelector('.navbar');
+      if (stickyTopbarEl && navbarEl) {
+        stickyTopbarEl.style.top = `${navbarEl.offsetHeight || 64}px`;
+      }
 
       // PILAR 4: Banner Contextual de Etapa para Turmas em Tempo Integral
       const integralBanner = document.getElementById('activeObsIntegralBanner');
@@ -621,16 +892,16 @@
           if (obs.integralStage === 'vespertino') {
             integralBanner.style.background = '#FFFBEB';
             integralBanner.style.borderColor = '#FCD34D';
-            if (iconEl) iconEl.innerText = '🌅';
+            if (iconEl) iconEl.innerHTML = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#B45309" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>`;
             if (titleEl) {
-              titleEl.innerText = 'ETAPA 2/2: TURNO VESPERTINO (TARDE)';
+              titleEl.innerText = 'Etapa 2/2: Turno Vespertino (Tarde)';
               titleEl.style.color = '#B45309';
             }
             if (descEl) {
               const mStart = obs.morningObs?.startTime || '08:00';
               const mEnd = obs.morningObs?.endTime || '11:30';
               const mDur = obs.morningObs?.durationMinutes ? `${obs.morningObs.durationMinutes}min` : '';
-              descEl.innerText = `Você está complementando a observação da turma com as práticas da tarde. A etapa matutina (${mStart} às ${mEnd}${mDur ? ' · ' + mDur : ''}) já foi registrada com sucesso.`;
+              descEl.innerText = `Complementação com as práticas da tarde. Etapa matutina (${mStart} às ${mEnd}${mDur ? ' · ' + mDur : ''}) registrada.`;
               descEl.style.color = '#92400E';
             }
             if (badgeEl) {
@@ -641,13 +912,13 @@
           } else {
             integralBanner.style.background = '#EFF6FF';
             integralBanner.style.borderColor = '#BFDBFE';
-            if (iconEl) iconEl.innerText = '☀️';
+            if (iconEl) iconEl.innerHTML = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#1D4ED8" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/></svg>`;
             if (titleEl) {
-              titleEl.innerText = 'ETAPA 1/2: TURNO MATUTINO (MANHÃ)';
+              titleEl.innerText = 'Etapa 1/2: Turno Matutino (Manhã)';
               titleEl.style.color = '#1D4ED8';
             }
             if (descEl) {
-              descEl.innerText = 'Você está observando a rotina da manhã. Ao encerrar o período matutino, salve o rascunho da manhã para retomar à tarde e concluir a turma.';
+              descEl.innerText = 'Observando a rotina da manhã. Ao encerrar o turno, toque em Salvar e sair para retomar à tarde.';
               descEl.style.color = '#1E40AF';
             }
             if (badgeEl) {
@@ -663,266 +934,406 @@
 
       const valBanner = document.getElementById('activeObsValidationBanner');
       if (valBanner) {
-        if (pendencies.length > 0 && !appState.isReadOnly) {
-          valBanner.classList.add('visible');
-          valBanner.style.display = 'flex';
-          document.getElementById('validationAlertTitle').innerText = `${pendencies.length} pergunta(s) pendente(s) no formulário`;
-          document.getElementById('validationAlertDesc').innerText = `Pelo plano SerTão Criança, o preenchimento integral é obrigatório antes da finalização. Toque para ir à primeira pendência.`;
-        } else {
-          valBanner.classList.remove('visible');
-          valBanner.style.display = 'none';
-        }
+        valBanner.classList.remove('visible');
+        valBanner.style.display = 'none';
       }
 
-      // Renderização da Barra Inferior de Dimensões (Somente Ícones)
-      if (dimBottomBar) {
-        dimBottomBar.innerHTML = '';
-        const sections = getActiveSections(appState.currentObs);
+      // Renderização das Pills Horizontais Legíveis de Dimensão (#obsDimPillsStrip)
+      const pillsStrip = document.getElementById('obsDimPillsStrip');
+      if (pillsStrip) {
+        pillsStrip.innerHTML = '';
         sections.forEach((sec, idx) => {
           let filled = 0, total = 0;
           sec.subSections.forEach(sub => sub.criteria.forEach(c => {
             total++;
-            if (obs.responses[c.id]) filled++;
+            if (isCriterionComplete(obs, c.id)) filled++;
           }));
-
-          const isPendingInDim = filled < total;
+          const isComplete = total > 0 && filled === total;
           const isActive = idx === appState.activeTabIndex;
-          const btn = document.createElement('button');
-          btn.className = `dim-icon-btn ${isActive ? 'active' : ''} ${isPendingInDim && !appState.isReadOnly ? 'pending-alert' : ''}`;
-          btn.setAttribute('title', `${idx + 1}. ${sec.title} (${filled}/${total}${isPendingInDim ? ' - Pendente' : ' - Completo'})`);
-          btn.setAttribute('aria-label', `${idx + 1}. ${(sec.title || '').replace(/^Dimens[aã]o\s*\d*\s*[:\.\-]?\s*/i, '').trim()}`);
-          
-          btn.innerHTML = `
-            ${getDimensionIconSvg(sec.key || sec.title, idx)}
-            ${isPendingInDim && !appState.isReadOnly ? `<span class="dim-pending-dot"></span>` : ''}
+          const rawTitle = (sec.title || '').replace(/^Dimens[aã]o\s*\d*\s*[:\.\-]?\s*/i, '').trim();
+          const shortTitle = rawTitle.length > 22 ? rawTitle.slice(0, 21).trim() + '…' : rawTitle;
+
+          const pill = document.createElement('button');
+          pill.type = 'button';
+          pill.className = `obs-dim-pill ${isActive ? 'active' : ''} ${isComplete ? 'is-complete' : 'is-pending'}`;
+          pill.setAttribute('title', `${idx + 1}. ${rawTitle} (${filled}/${total})`);
+          pill.innerHTML = `
+            <span class="obs-dim-pill-num">${idx + 1}.</span>
+            <span class="obs-dim-pill-title">${shortTitle}</span>
+            <span class="obs-dim-pill-status">
+              ${isComplete
+                ? `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>`
+                : `${filled}/${total}`}
+            </span>
           `;
-          btn.onclick = () => {
+          pill.onclick = () => {
+            cancelSubdimAutoCollapse();
+            closeDimQuickMenu();
             appState.activeTabIndex = idx;
             renderActiveObservation(false);
           };
-          dimBottomBar.appendChild(btn);
+          pillsStrip.appendChild(pill);
         });
 
-        // Ícone para Avançar para a Síntese Final
-        const synthBtn = document.createElement('button');
-        const isAllDone = pendencies.length === 0;
-        synthBtn.className = `dim-icon-btn synthesis-btn ${isAllDone ? 'synthesis-ready' : ''}`;
-        synthBtn.setAttribute('title', 'Síntese Final da Observação');
-        synthBtn.setAttribute('aria-label', 'Síntese Final da Observação');
-        synthBtn.innerHTML = `
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M9 11l3 3L22 4"/>
-            <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>
-          </svg>
-        `;
-        synthBtn.onclick = () => {
-          renderSynthesisScreen();
-        };
-        dimBottomBar.appendChild(synthBtn);
+        if (!preserveScroll) {
+          requestAnimationFrame(() => {
+            const activePill = pillsStrip.querySelector('.obs-dim-pill.active');
+            if (activePill) {
+              const targetLeft = activePill.offsetLeft - (pillsStrip.clientWidth / 2) + (activePill.offsetWidth / 2);
+              pillsStrip.scrollLeft = Math.max(0, targetLeft);
+            }
+          });
+        }
       }
 
-      // Helper determinístico para formatação de enunciado enxuto no mobile
-      function formatCriterionMobileDisplay(crit) {
-        if (!crit || !crit.text) return { isLong: false, mainText: '', fullText: '' };
-        const text = crit.text;
+      // Renderização do Rodapé Guiado Fixo (#dimBottomBar)
+      if (dimBottomBar) {
+        dimBottomBar.innerHTML = '';
+        const isFirstDim = appState.activeTabIndex <= 0;
+        const isLastDim = appState.activeTabIndex >= sections.length - 1;
+        const isAllDone = pendencies.length === 0;
+        const curDimTitle = (sections[appState.activeTabIndex]?.title || '')
+          .replace(/^Dimens[aã]o\s*\d*\s*[:\.\-]?\s*/i, '')
+          .trim() || `Dimensão ${appState.activeTabIndex + 1}`;
 
-        // Condição 1: Presença de parênteses explicativo longo (> 20 caracteres)
-        const parenMatch = text.match(/\(([^)]+)\)/);
-        if (parenMatch && parenMatch[1].length > 20) {
-          let mainText = text.replace(/\s*\([^)]+\)/, '');
-          mainText = mainText.replace(/\s+([.,?!;:])/g, '$1').trim();
-          return { isLong: true, mainText: mainText, fullText: text };
+        const prevBtn = document.createElement('button');
+        prevBtn.type = 'button';
+        prevBtn.className = 'btn btn-secondary obs-nav-arrow-btn';
+        prevBtn.disabled = isFirstDim;
+        prevBtn.setAttribute('aria-label', 'Dimensão anterior');
+        prevBtn.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>';
+        prevBtn.onclick = () => prevDimension();
+
+        const stepIndicator = document.createElement('button');
+        stepIndicator.type = 'button';
+        stepIndicator.className = 'obs-nav-step';
+        stepIndicator.setAttribute('aria-haspopup', 'true');
+        stepIndicator.setAttribute('aria-label', 'Escolher dimensão');
+        stepIndicator.setAttribute('title', curDimTitle);
+        stepIndicator.innerHTML = `<span class="obs-nav-step-label"></span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0; opacity:0.65;"><polyline points="18 15 12 9 6 15"/></svg>`;
+        stepIndicator.querySelector('.obs-nav-step-label').textContent = curDimTitle;
+        stepIndicator.onclick = () => toggleDimQuickMenu();
+
+        const nextBtn = document.createElement('button');
+        nextBtn.type = 'button';
+        if (isLastDim) {
+          nextBtn.className = `btn btn-primary obs-nav-btn ${isAllDone ? 'is-ready' : ''}`;
+          nextBtn.innerHTML = isReadOnlyOrFinalized ? 'Síntese →' : 'Síntese →';
+          nextBtn.onclick = () => {
+            closeDimQuickMenu();
+            renderSynthesisScreen();
+          };
+        } else {
+          nextBtn.className = 'btn btn-primary obs-nav-arrow-btn';
+          nextBtn.setAttribute('aria-label', 'Próxima dimensão');
+          nextBtn.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>';
+          nextBtn.onclick = () => nextDimension();
         }
 
-        // Condição 2: Extensão total excessiva (> 90 caracteres) e divisível logicamente por ':' ou '—'
-        if (text.length > 90) {
-          if (text.includes(':')) {
-            const parts = text.split(':');
-            const prefix = parts[0].trim();
-            if (prefix.length > 0 && prefix.length <= 55) {
-              return { isLong: true, mainText: prefix, fullText: text };
-            }
-          } else if (text.includes('—')) {
-            const parts = text.split('—');
-            const prefix = parts[0].trim();
-            if (prefix.length > 0 && prefix.length <= 65) {
-              return { isLong: true, mainText: prefix, fullText: text };
-            }
-          }
-        }
-
-        return { isLong: false, mainText: text, fullText: text };
+        dimBottomBar.appendChild(prevBtn);
+        dimBottomBar.appendChild(stepIndicator);
+        dimBottomBar.appendChild(nextBtn);
       }
 
       // Helper para renderizar os cards individuais de critérios
       function renderCriterionCard(crit, obsInstance) {
+        const isMaterialLevel = crit.id === '2.3.5' || crit.type === 'material_level';
+        const isMaterialType = crit.id === '2.3.6' || crit.type === 'material_type';
+        const isSpecialMaterial = isMaterialLevel || isMaterialType;
+
         const resp = (obsInstance.responses && obsInstance.responses[crit.id]) || null;
         const comm = (obsInstance.criterionComments && obsInstance.criterionComments[crit.id]) || '';
         const photos = (obsInstance.photos && obsInstance.photos[crit.id]) ? obsInstance.photos[crit.id] : [];
+        const isComplete = isCriterionComplete(obsInstance, crit.id);
 
         const card = document.createElement('div');
         card.id = `crit-card-${crit.id}`;
-        card.className = `crit-card ${resp === null ? 'unanswered' : ''}`;
+        card.className = `crit-card ${!isComplete ? 'unanswered' : ''}`;
 
         const mobileFormat = formatCriterionMobileDisplay(crit);
 
         let html = `
           <div class="crit-top">
+            <div class="crit-header-row">
+              <div class="crit-tag">Item ${crit.id}</div>
+              ${(!isSpecialMaterial && (mobileFormat.isLong || mobileFormat.hasGuidance)) ? `
+                <button type="button"
+                        class="btn-crit-detail-trigger ${mobileFormat.hasGuidance ? 'btn-crit-detail-has-guidance' : ''}"
+                        onclick="openCriterionDetailModal('${crit.id}')"
+                        title="${mobileFormat.hasGuidance ? 'Abrir foco formativo antimecanicismo' : 'Ver detalhes do enunciado oficial'}">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+                  <span>${mobileFormat.hasGuidance && !mobileFormat.isLong ? 'Foco formativo' : 'Detalhes'}</span>
+                </button>
+              ` : ''}
+            </div>
             <div class="crit-text">
               <span class="crit-text-desktop">${crit.text}</span>
               <span class="crit-text-mobile">${mobileFormat.mainText}</span>
-              ${mobileFormat.isLong ? `
-                <button type="button" class="btn-crit-detail-trigger" onclick="openCriterionDetailModal('${crit.id}')" title="Ver enunciado canônico oficial completo">
-                  <span>ℹ️</span> Detalhes
-                </button>
-              ` : ''}
             </div>
-            <div class="crit-tag">Item ${crit.id}</div>
           </div>
-
-          <div class="scale-4col-group">
-            <button class="scale-opt ${resp === 'consistent' ? 'active-consistent' : ''}" 
-                    onclick="setResponse('${crit.id}', 'consistent')" ${appState.isReadOnly ? 'disabled' : ''}>
-              ${obsInstance.evaluatedType === 'coordenador' ? 'Sim / Cons.' : 'Consistente'}
-            </button>
-            <button class="scale-opt ${resp === 'partial' ? 'active-partial' : ''}" 
-                    onclick="setResponse('${crit.id}', 'partial')" ${appState.isReadOnly ? 'disabled' : ''}>
-              Parcial
-            </button>
-            <button class="scale-opt ${resp === 'not_done' ? 'active-notdone' : ''}" 
-                    onclick="setResponse('${crit.id}', 'not_done')" ${appState.isReadOnly ? 'disabled' : ''}>
-              ${obsInstance.evaluatedType === 'coordenador' ? 'Não / Não R.' : 'Não Realizado'}
-            </button>
-            <button class="scale-opt ${resp === 'na' ? 'active-na' : ''}" 
-                    onclick="setResponse('${crit.id}', 'na')" ${appState.isReadOnly ? 'disabled' : ''}
-                    title="Item não aplicável na rotina deste dia">
-              Não se Aplica
-            </button>
-          </div>
-
-          ${(resp === 'partial' && obsInstance.evaluatedType === 'turma') ? `
-            <!-- PILAR 5: ATRIBUIÇÃO MANDATÓRIA (ITEM PARCIAL) -->
-            <div id="partial-attribution-box-${crit.id}" class="partial-attribution-box">
-              <div style="display:flex; align-items:center; justify-content:space-between; gap:6px; margin-bottom:6px;">
-                <div style="display:flex; align-items:center; gap:6px;">
-                  <span style="font-size:14px;">⚠️</span>
-                  <span style="font-size:12px; font-weight:800; color:#B45309; text-transform:uppercase;">
-                    Atribuição Mandatória (Item Parcial)
-                  </span>
-                </div>
-                ${obsInstance.isIntegral ? `
-                  <span style="font-size:10px; font-weight:700; padding:2px 8px; border-radius:10px; ${obsInstance.integralStage === 'matutino' ? 'background:#DBEAFE; color:#1E40AF;' : 'background:#FEF3C7; color:#92400E;'}">
-                    ${obsInstance.integralStage === 'matutino' ? '☀️ Etapa Matutina: Restrita aos Regentes da Manhã' : '🌅 Etapa Vespertina: Equipe Completa (4 Regentes)'}
-                  </span>
-                ` : ''}
-              </div>
-              <p style="font-size:11px; color:#92400E; margin-bottom:10px; line-height:1.4;">
-                ${obsInstance.isIntegral && obsInstance.integralStage === 'matutino'
-                  ? '☀️ <strong>Etapa Matutina:</strong> Indique o(a) docente regente da manhã responsável por esta fragilidade e justifique objetivamente.'
-                  : 'Indique o(a) docente regente responsável por esta prática e justifique a pontuação parcial com evidências objetivas.'}
-              </p>
-
-              <div style="margin-bottom:10px;">
-                <label style="font-size:11px; font-weight:700; color:#78350F; display:block; margin-bottom:6px;">
-                  Docente(s) Regente(s) Responsável(is):
-                </label>
-                <div style="display:flex; flex-wrap:wrap; gap:8px;">
-                  ${(() => {
-                    let teachers = (obsInstance.teachers && obsInstance.teachers.length > 0) 
-                      ? obsInstance.teachers 
-                      : (obsInstance.teacherName ? [obsInstance.teacherName] : []);
-
-                    if (obsInstance.isIntegral) {
-                      if (obsInstance.integralStage === 'matutino') {
-                        teachers = (obsInstance.teachersMorning && obsInstance.teachersMorning.length > 0)
-                          ? obsInstance.teachersMorning
-                          : teachers.slice(0, 2);
-                      } else {
-                        teachers = (obsInstance.teachers && obsInstance.teachers.length > 0)
-                          ? obsInstance.teachers
-                          : teachers;
-                      }
-                    }
-
-                    const currentAttr = (obsInstance.partialAttributions && obsInstance.partialAttributions[crit.id]) || { teachers: [], justification: '' };
-                    const selectedTeachers = currentAttr.teachers || [];
-                    const isSingle = teachers.length === 1;
-
-                    return teachers.map(tName => {
-                      const isChecked = isSingle || selectedTeachers.includes(tName);
-                      return `
-                        <label class="teacher-chip-select ${isChecked ? 'selected' : ''}">
-                          <input type="checkbox" 
-                                 value="${tName}" 
-                                 ${isChecked ? 'checked' : ''} 
-                                 ${(isSingle || appState.isReadOnly) ? 'disabled' : ''} 
-                                 onchange="setCriterionPartialTeacher('${crit.id}', '${tName}', this.checked)"
-                                 style="cursor:pointer;">
-                          <span>${tName}</span>
-                          ${isSingle ? '<span style="font-size:9px; background:#FEF3C7; padding:1px 4px; border-radius:4px; margin-left:4px;">Único Regente</span>' : ''}
-                        </label>
-                      `;
-                    }).join('');
-                  })()}
-                </div>
-              </div>
-
-              <div>
-                <label style="font-size:11px; font-weight:700; color:#78350F; display:block; margin-bottom:4px;">
-                  Justificativa da Pontuação Parcial (Mínimo de 5 caracteres):
-                </label>
-                <textarea class="form-textarea" 
-                          style="min-height:64px; background:#FFFFFF; border-color:#FDE68A; font-size:12px;"
-                          placeholder="${appState.isReadOnly ? 'Sem justificativa.' : 'Descreva a fragilidade ou aspecto parcial observado nesta prática...'}"
-                          oninput="setCriterionPartialJustification('${crit.id}', this.value)"
-                          ${appState.isReadOnly ? 'disabled' : ''}>${((obsInstance.partialAttributions && obsInstance.partialAttributions[crit.id] && obsInstance.partialAttributions[crit.id].justification) || '')}</textarea>
-              </div>
-            </div>
-          ` : ''}
-
-          <div class="crit-evidence-container">
-            <div style="display:flex; justify-content:space-between; align-items:center;">
-              <span style="font-size:11px; font-weight:700; color:var(--text-secondary); text-transform:uppercase;">
-                Evidências e Observações Pontuais
-              </span>
-              ${!appState.isReadOnly ? `
-                <button class="btn-add-photo" onclick="triggerPhotoUpload('${crit.id}')">
-                  📷 Anexar Foto
-                </button>
-              ` : ''}
-            </div>
-
-            ${(resp === 'consistent' && obsInstance.evaluatedType === 'turma') ? `
-              <div style="margin-top:8px;">
-                <span class="badge-good-practice">✨ Prática Consistente · Evidência de Boa Prática</span>
-              </div>
-            ` : ''}
-
-            <div class="photo-evidence-bar" id="photo-box-${crit.id}">
         `;
 
-        photos.forEach((photoUri, pIdx) => {
-          html += `
-            <div class="photo-thumb-wrapper">
-              <img src="${photoUri}" alt="Evidência ${crit.id}" onclick="previewImage('${photoUri}')">
-              ${!appState.isReadOnly ? `
-                <button class="photo-del-btn" onclick="removePhoto('${crit.id}', ${pIdx})">✕</button>
-              ` : ''}
-            </div>
-          `;
-        });
+        if (isMaterialLevel) {
+          const levels = (typeof SYNTHESIS_LEVELS !== 'undefined' && Array.isArray(SYNTHESIS_LEVELS)) ? SYNTHESIS_LEVELS : [];
+          html += `<div class="material-levels-list">`;
+          levels.forEach(lvl => {
+            const isSel = Number(obsInstance.synthesisMaterialDimension) === Number(lvl.level);
+            html += `
+              <div class="level-box ${isSel ? 'selected' : ''}"
+                   ${!appState.isReadOnly ? `onclick="setMaterialLevelResponse(${lvl.level})"` : ''}
+                   style="${appState.isReadOnly ? 'cursor:default;' : ''}">
+                <div class="level-box-title">${escapeHtmlObs(lvl.title)} ${isSel ? '✓' : ''}</div>
+                <div class="level-box-desc">${escapeHtmlObs(lvl.desc)}</div>
+              </div>
+            `;
+          });
+          html += `</div>`;
+        } else if (isMaterialType) {
+          const materials = (typeof SYNTHESIS_MATERIALS !== 'undefined' && Array.isArray(SYNTHESIS_MATERIALS)) ? SYNTHESIS_MATERIALS : [];
+          html += `<div class="material-opt-list">`;
+          materials.forEach(opt => {
+            const isSel = obsInstance.synthesisPredominant === opt;
+            html += `
+              <div class="material-opt-row ${isSel ? 'selected' : ''}"
+                   ${!appState.isReadOnly ? `onclick="setMaterialTypeResponse('${escapeHtmlAttrJsArg(opt)}')"` : ''}
+                   style="${appState.isReadOnly ? 'cursor:default;' : ''}">
+                <div class="material-opt-radio"></div>
+                <span class="material-opt-label">${escapeHtmlObs(opt)}</span>
+              </div>
+            `;
+          });
+          html += `</div>`;
+        } else {
+          const scaleCfg = typeof getCriterionScaleConfig === 'function' ? getCriterionScaleConfig(crit) : { isBinary: false };
+
+          if (scaleCfg.isBinary) {
+            const yesActiveCls = resp === 'yes' ? (scaleCfg.positiveValue === 'yes' ? 'active-consistent' : 'active-notdone') : '';
+            const noActiveCls = resp === 'no' ? (scaleCfg.positiveValue === 'no' ? 'active-consistent' : 'active-notdone') : '';
+            html += `
+              <div class="scale-3col-group">
+                <button class="scale-opt ${yesActiveCls}"
+                        onclick="setResponse('${crit.id}', 'yes')" ${appState.isReadOnly ? 'disabled' : ''}>
+                  Sim
+                </button>
+                <button class="scale-opt ${noActiveCls}"
+                        onclick="setResponse('${crit.id}', 'no')" ${appState.isReadOnly ? 'disabled' : ''}>
+                  Não
+                </button>
+                <button class="scale-opt ${resp === 'na' ? 'active-na' : ''}"
+                        onclick="setResponse('${crit.id}', 'na')" ${appState.isReadOnly ? 'disabled' : ''}
+                        title="Item não aplicável na rotina deste dia">
+                  Não se Aplica
+                </button>
+              </div>
+            `;
+
+            if (obsInstance.evaluatedType === 'turma' && (resp === 'yes' || resp === 'no' || resp === 'consistent' || resp === 'partial')) {
+              const activeTeachers = getActiveTeachersForObs(obsInstance);
+              const teacherResps = (obsInstance.teacherResponses && obsInstance.teacherResponses[crit.id]) || {};
+              if (activeTeachers.length > 0) {
+                html += `
+                  <div class="teacher-ratings-panel" id="teacher-ratings-panel-${crit.id}">
+                    <div class="teacher-ratings-panel-title">Avaliação por professor(a)</div>
+                `;
+                activeTeachers.forEach(tName => {
+                  const tResp = teacherResps[tName] || { status: null, comment: '' };
+                  const tStatus = tResp.status || null;
+                  const tComment = tResp.comment || '';
+                  const needsComment = tStatus === 'na';
+                  const isCommentMissing = needsComment && !tComment.trim();
+                  const safeTNameArg = escapeHtmlAttrJsArg(tName);
+                  const tYesCls = tStatus === 'yes' ? (scaleCfg.positiveValue === 'yes' ? 'active-consistent' : 'active-notdone') : '';
+                  const tNoCls = tStatus === 'no' ? (scaleCfg.positiveValue === 'no' ? 'active-consistent' : 'active-notdone') : '';
+                  html += `
+                    <div class="teacher-rating-row">
+                      <div class="teacher-rating-head">
+                        <span class="teacher-rating-name">${escapeHtmlObs(tName)}</span>
+                        <div class="teacher-scale-group is-3col">
+                          <button type="button"
+                                  class="teacher-scale-btn ${tYesCls}"
+                                  onclick="setTeacherCriterionResponse('${crit.id}', '${safeTNameArg}', 'yes')"
+                                  ${appState.isReadOnly ? 'disabled' : ''}>
+                            Sim
+                          </button>
+                          <button type="button"
+                                  class="teacher-scale-btn ${tNoCls}"
+                                  onclick="setTeacherCriterionResponse('${crit.id}', '${safeTNameArg}', 'no')"
+                                  ${appState.isReadOnly ? 'disabled' : ''}>
+                            Não
+                          </button>
+                          <button type="button"
+                                  class="teacher-scale-btn ${tStatus === 'na' ? 'active-na' : ''}"
+                                  onclick="setTeacherCriterionResponse('${crit.id}', '${safeTNameArg}', 'na')"
+                                  ${appState.isReadOnly ? 'disabled' : ''}>
+                            Não se Aplica
+                          </button>
+                        </div>
+                      </div>
+                      ${needsComment ? `
+                        <div class="teacher-rating-comment-wrap">
+                          <textarea class="form-textarea teacher-rating-comment-input ${isCommentMissing ? 'is-missing' : ''}"
+                                    rows="2"
+                                    placeholder="${appState.isReadOnly ? 'Sem justificativa.' : 'Justificativa obrigatória (Não se Aplica)...'}"
+                                    oninput="setTeacherCriterionComment('${crit.id}', '${safeTNameArg}', this.value, this)"
+                                    ${appState.isReadOnly ? 'disabled' : ''}>${escapeHtmlObs(tComment)}</textarea>
+                        </div>
+                      ` : ''}
+                    </div>
+                  `;
+                });
+                html += `</div>`;
+              }
+            }
+          } else {
+            html += `
+              <div class="scale-4col-group">
+                <button class="scale-opt ${resp === 'consistent' ? 'active-consistent' : ''}" 
+                        onclick="setResponse('${crit.id}', 'consistent')" ${appState.isReadOnly ? 'disabled' : ''}>
+                  ${obsInstance.evaluatedType === 'coordenador' ? 'Sim / Cons.' : 'Consistente'}
+                </button>
+                <button class="scale-opt ${resp === 'partial' ? 'active-partial' : ''}" 
+                        onclick="setResponse('${crit.id}', 'partial')" ${appState.isReadOnly ? 'disabled' : ''}>
+                  Parcial
+                </button>
+                <button class="scale-opt ${resp === 'not_done' ? 'active-notdone' : ''}" 
+                        onclick="setResponse('${crit.id}', 'not_done')" ${appState.isReadOnly ? 'disabled' : ''}>
+                  ${obsInstance.evaluatedType === 'coordenador' ? 'Não / Não R.' : 'Não Realizado'}
+                </button>
+                <button class="scale-opt ${resp === 'na' ? 'active-na' : ''}" 
+                        onclick="setResponse('${crit.id}', 'na')" ${appState.isReadOnly ? 'disabled' : ''}
+                        title="Item não aplicável na rotina deste dia">
+                  Não se Aplica
+                </button>
+              </div>
+            `;
+
+            if (obsInstance.evaluatedType === 'turma' && (resp === 'consistent' || resp === 'partial')) {
+              const activeTeachers = getActiveTeachersForObs(obsInstance);
+              const teacherResps = (obsInstance.teacherResponses && obsInstance.teacherResponses[crit.id]) || {};
+              if (activeTeachers.length > 0) {
+                html += `
+                  <div class="teacher-ratings-panel" id="teacher-ratings-panel-${crit.id}">
+                    <div class="teacher-ratings-panel-title">Avaliação por professor(a)</div>
+                `;
+                activeTeachers.forEach(tName => {
+                  const tResp = teacherResps[tName] || { status: null, comment: '' };
+                  const tStatus = tResp.status || null;
+                  const tComment = tResp.comment || '';
+                  const needsComment = tStatus === 'partial' || tStatus === 'na';
+                  const isCommentMissing = needsComment && !tComment.trim();
+                  const safeTNameArg = escapeHtmlAttrJsArg(tName);
+                  html += `
+                    <div class="teacher-rating-row">
+                      <div class="teacher-rating-head">
+                        <span class="teacher-rating-name">${escapeHtmlObs(tName)}</span>
+                        <div class="teacher-scale-group">
+                          <button type="button"
+                                  class="teacher-scale-btn ${tStatus === 'consistent' ? 'active-consistent' : ''}"
+                                  onclick="setTeacherCriterionResponse('${crit.id}', '${safeTNameArg}', 'consistent')"
+                                  ${appState.isReadOnly ? 'disabled' : ''}>
+                            Consistente
+                          </button>
+                          <button type="button"
+                                  class="teacher-scale-btn ${tStatus === 'partial' ? 'active-partial' : ''}"
+                                  onclick="setTeacherCriterionResponse('${crit.id}', '${safeTNameArg}', 'partial')"
+                                  ${appState.isReadOnly ? 'disabled' : ''}>
+                            Parcial
+                          </button>
+                          <button type="button"
+                                  class="teacher-scale-btn ${tStatus === 'not_done' ? 'active-notdone' : ''}"
+                                  onclick="setTeacherCriterionResponse('${crit.id}', '${safeTNameArg}', 'not_done')"
+                                  ${appState.isReadOnly ? 'disabled' : ''}>
+                            Não Realizado
+                          </button>
+                          <button type="button"
+                                  class="teacher-scale-btn ${tStatus === 'na' ? 'active-na' : ''}"
+                                  onclick="setTeacherCriterionResponse('${crit.id}', '${safeTNameArg}', 'na')"
+                                  ${appState.isReadOnly ? 'disabled' : ''}>
+                            Não se Aplica
+                          </button>
+                        </div>
+                      </div>
+                      ${needsComment ? `
+                        <div class="teacher-rating-comment-wrap">
+                          <textarea class="form-textarea teacher-rating-comment-input ${isCommentMissing ? 'is-missing' : ''}"
+                                    rows="2"
+                                    placeholder="${appState.isReadOnly ? 'Sem justificativa.' : `Justificativa obrigatória (${tStatus === 'partial' ? 'Parcial' : 'Não se Aplica'})...`}"
+                                    oninput="setTeacherCriterionComment('${crit.id}', '${safeTNameArg}', this.value, this)"
+                                    ${appState.isReadOnly ? 'disabled' : ''}>${escapeHtmlObs(tComment)}</textarea>
+                        </div>
+                      ` : ''}
+                    </div>
+                  `;
+                });
+                html += `</div>`;
+              }
+            }
+          }
+        }
+
+        const extraMap = (appState.openCriterionExtras && appState.openCriterionExtras[crit.id]) || {};
+        const hasCommentText = Boolean(comm && comm.trim().length > 0);
+        const showCommentBox = Boolean(extraMap.comment || hasCommentText);
+        const showPhotoBox = Boolean(extraMap.photo || photos.length > 0);
 
         html += `
-            </div>
+          <div class="crit-secondary-bar">
+            <button type="button"
+                    class="crit-sec-btn ${hasCommentText ? 'has-data' : ''} ${showCommentBox ? 'is-open' : ''}"
+                    onclick="toggleCriterionExtra('${crit.id}', 'comment')">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+              <span>${hasCommentText ? 'Comentário salvo' : (showCommentBox ? 'Ocultar comentário' : 'Comentário')}</span>
+            </button>
+            ${(!appState.isReadOnly || photos.length > 0) ? `
+              <button type="button"
+                      class="crit-sec-btn ${photos.length > 0 ? 'has-data' : ''} ${showPhotoBox ? 'is-open' : ''}"
+                      onclick="${(photos.length === 0 && !appState.isReadOnly) ? `triggerPhotoUpload('${crit.id}')` : `toggleCriterionExtra('${crit.id}', 'photo')`}">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+                <span>${photos.length > 0 ? `Fotos (${photos.length})` : 'Anexar foto'}</span>
+              </button>
+            ` : ''}
+          </div>
+        `;
 
+        if (showPhotoBox) {
+          html += `
+            <div class="crit-evidence-container">
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                <span style="font-size:12px; font-weight:600; color:var(--text-secondary);">Evidências fotográficas</span>
+                ${!appState.isReadOnly ? `
+                  <button type="button" class="btn-add-photo" onclick="triggerPhotoUpload('${crit.id}')">
+                    + Adicionar foto
+                  </button>
+                ` : ''}
+              </div>
+              <div class="photo-evidence-bar" id="photo-box-${crit.id}">
+          `;
+          photos.forEach((photoUri, pIdx) => {
+            html += `
+              <div class="photo-thumb-wrapper">
+                <img src="${photoUri}" alt="Evidência ${crit.id}" onclick="previewImage('${photoUri}')">
+                ${!appState.isReadOnly ? `
+                  <button class="photo-del-btn" onclick="removePhoto('${crit.id}', ${pIdx})">✕</button>
+                ` : ''}
+              </div>
+            `;
+          });
+          html += `
+              </div>
+            </div>
+          `;
+        }
+
+        if (showCommentBox) {
+          html += `
             <div class="crit-comment-input">
               <textarea class="form-textarea" 
                         placeholder="${appState.isReadOnly ? 'Sem anotações complementares.' : 'Descreva a evidência ou observação pontual...'}"
                         onchange="setComment('${crit.id}', this.value)"
                         ${appState.isReadOnly ? 'disabled' : ''}>${comm}</textarea>
             </div>
-          </div>
-        `;
+          `;
+        }
 
         card.innerHTML = html;
         return card;
@@ -950,7 +1361,7 @@
           });
         });
       } else {
-        // Instrumento da Professora: Possui subdimensões em formato acordeão
+        // Instrumento da Professora: Possui subdimensões em formato acordeão (todas podem ficar recolhidas)
         if (!appState.openSubdimensions) {
           appState.openSubdimensions = {};
         }
@@ -959,12 +1370,13 @@
           let subFilled = 0;
           const subTotal = sub.criteria.length;
           sub.criteria.forEach(c => {
-            if (obs.responses[c.id]) subFilled++;
+            if (isCriterionComplete(obs, c.id)) subFilled++;
           });
           const isSubPending = subFilled < subTotal;
           const isOpen = !!appState.openSubdimensions[sub.id];
 
           const subCard = document.createElement('div');
+          subCard.id = `subdim-card-${sub.id}`;
           subCard.className = `subdim-accordion-card ${isSubPending && !appState.isReadOnly ? 'pending-highlight' : ''}`;
 
           subCard.innerHTML = `
@@ -974,16 +1386,11 @@
                 <span class="subdim-title-text">${sub.title}</span>
               </div>
               <div class="subdim-header-right">
-                ${isSubPending && !appState.isReadOnly ? `
-                  <span class="subdim-pending-badge">
-                    <span class="subdim-dot"></span>
-                    ${subTotal - subFilled} pendente(s)
-                  </span>
-                ` : `
+                ${(!isSubPending || appState.isReadOnly) ? `
                   <span class="subdim-completed-badge">
                     ✓ ${subFilled}/${subTotal}
                   </span>
-                `}
+                ` : ''}
                 <svg class="subdim-chevron ${isOpen ? 'open' : ''}" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
               </div>
             </div>
@@ -992,6 +1399,15 @@
           `;
 
           const subBody = subCard.querySelector('.subdim-body');
+          if (subBody) {
+            const onSubBodyInteract = (e) => {
+              if (e.target && e.target.closest && e.target.closest('.scale-opt, .teacher-scale-btn, .level-box, .material-opt-row')) return;
+              cancelSubdimAutoCollapse(sub.id);
+            };
+            subBody.addEventListener('pointerdown', onSubBodyInteract, { passive: true });
+            subBody.addEventListener('focusin', () => cancelSubdimAutoCollapse(sub.id));
+            subBody.addEventListener('input', () => cancelSubdimAutoCollapse(sub.id));
+          }
 
           sub.criteria.forEach(crit => {
             const card = renderCriterionCard(crit, obs);
@@ -1002,77 +1418,264 @@
         });
       }
 
-      // Actions Footer (removido botão de salvar rascunho e próxima dimensão; na última dimensão dá opção de síntese)
+      // O rodapé #dimBottomBar já contém o botão "Síntese →" na última dimensão
       const footer = document.getElementById('obsFooterActions');
-      const isLast = appState.activeTabIndex === getActiveSections(appState.currentObs).length - 1;
       if (footer) {
-        if (isLast) {
-          footer.style.display = 'flex';
-          footer.innerHTML = `
-            <button class="btn btn-primary" onclick="renderSynthesisScreen()" style="margin-left:auto;">
-              ${appState.isReadOnly ? 'VER SÍNTESE FINAL →' : 'AVANÇAR PARA SÍNTESE →'}
-            </button>
-          `;
-        } else {
-          footer.style.display = 'none';
-          footer.innerHTML = '';
-        }
+        footer.style.display = 'none';
+        footer.innerHTML = '';
       }
 
       if (preserveScroll) {
-        window.scrollTo({ top: previousScroll, behavior: 'instant' });
+        window.scrollTo(0, previousScroll);
+        requestAnimationFrame(() => window.scrollTo(0, previousScroll));
       } else {
         window.scrollTo({ top: 0, behavior: 'smooth' });
       }
     }
 
+    function checkAndScheduleSubdimAutoCollapse(obs, critId) {
+      if (!obs || obs.evaluatedType === 'coordenador') return;
+      let targetSub = null;
+      getActiveSections(obs).forEach(sec => {
+        (sec.subSections || []).forEach(sub => {
+          if ((sub.criteria || []).some(c => c.id === critId)) {
+            targetSub = sub;
+          }
+        });
+      });
+      if (!targetSub) return;
+      const isNowComplete = (targetSub.criteria || []).every(c => isCriterionComplete(obs, c.id));
+      if (isNowComplete) {
+        scheduleSubdimAutoCollapse(targetSub.id);
+      } else {
+        cancelSubdimAutoCollapse(targetSub.id);
+      }
+    }
+
     function setResponse(critId, val) {
       if (appState.isReadOnly || !appState.currentObs) return;
-      appState.currentObs.responses[critId] = val;
+      const obs = appState.currentObs;
+      let targetSub = null;
+      if (obs.evaluatedType !== 'coordenador') {
+        getActiveSections(obs).forEach(sec => {
+          (sec.subSections || []).forEach(sub => {
+            if ((sub.criteria || []).some(c => c.id === critId)) {
+              targetSub = sub;
+            }
+          });
+        });
+      }
+      const wasSubComplete = targetSub
+        ? (targetSub.criteria || []).every(c => isCriterionComplete(obs, c.id))
+        : false;
 
-      // PILAR 5: Se for pontuado como 'partial', inicializa ou limpa partialAttributions
-      if (!appState.currentObs.partialAttributions) appState.currentObs.partialAttributions = {};
-      if (val === 'partial') {
-        if (!appState.currentObs.partialAttributions[critId]) {
-          const teachers = (appState.currentObs.teachers && appState.currentObs.teachers.length > 0)
-            ? appState.currentObs.teachers
-            : (appState.currentObs.teacherName ? [appState.currentObs.teacherName] : []);
-          appState.currentObs.partialAttributions[critId] = {
-            teachers: teachers.length === 1 ? [teachers[0]] : [],
-            justification: ''
-          };
+      const prevVal = obs.responses ? obs.responses[critId] : null;
+      if (!obs.responses) obs.responses = {};
+      obs.responses[critId] = val;
+
+      if (obs.evaluatedType === 'turma') {
+        if (!obs.teacherResponses) obs.teacherResponses = {};
+        const allTeachers = (obs.teachers && obs.teachers.length > 0)
+          ? obs.teachers
+          : (obs.teacherName ? [obs.teacherName] : []);
+        const scaleCfg = typeof getCriterionScaleConfig === 'function' ? getCriterionScaleConfig(critId) : { isBinary: false };
+
+        if (scaleCfg.isBinary) {
+          if (val === 'na') {
+            obs.teacherResponses[critId] = {};
+            allTeachers.forEach(tName => {
+              obs.teacherResponses[critId][tName] = { status: 'na', comment: '' };
+            });
+          } else if (val === 'yes' || val === 'no') {
+            if (allTeachers.length === 1) {
+              const onlyTeacher = allTeachers[0];
+              obs.teacherResponses[critId] = {
+                [onlyTeacher]: { status: val, comment: '' }
+              };
+            } else if (!obs.teacherResponses[critId] || prevVal === 'na') {
+              obs.teacherResponses[critId] = {};
+            }
+          }
+        } else if (val === 'not_done' || val === 'na') {
+          obs.teacherResponses[critId] = {};
+          allTeachers.forEach(tName => {
+            obs.teacherResponses[critId][tName] = { status: val, comment: '' };
+          });
+        } else if (val === 'consistent' || val === 'partial') {
+          if (allTeachers.length === 1) {
+            const onlyTeacher = allTeachers[0];
+            const prevT = obs.teacherResponses[critId] && obs.teacherResponses[critId][onlyTeacher];
+            const keepComment = val === 'partial' && prevT && (prevT.status === 'partial' || prevT.status === 'na');
+            obs.teacherResponses[critId] = {
+              [onlyTeacher]: { status: val, comment: keepComment ? (prevT.comment || '') : '' }
+            };
+          } else if (!obs.teacherResponses[critId] || prevVal === 'not_done' || prevVal === 'na') {
+            obs.teacherResponses[critId] = {};
+          }
         }
-      } else {
-        // Se mudou de parcial para outra nota, remove a atribuição parcial
-        delete appState.currentObs.partialAttributions[critId];
       }
 
       saveState();
       renderActiveObservation(true);
+
+      if (targetSub) {
+        const isNowComplete = (targetSub.criteria || []).every(c => isCriterionComplete(obs, c.id));
+        if (isNowComplete && (!wasSubComplete || subdimPendingAutoCollapse[targetSub.id])) {
+          scheduleSubdimAutoCollapse(targetSub.id);
+        } else {
+          cancelSubdimAutoCollapse(targetSub.id);
+        }
+      }
+    }
+
+    function setMaterialLevelResponse(level) {
+      if (appState.isReadOnly || !appState.currentObs) return;
+      const obs = appState.currentObs;
+      obs.synthesisMaterialDimension = level;
+      saveState();
+      renderActiveObservation(true);
+      checkAndScheduleSubdimAutoCollapse(obs, '2.3.5');
+    }
+
+    function setMaterialTypeResponse(materialText) {
+      if (appState.isReadOnly || !appState.currentObs) return;
+      const obs = appState.currentObs;
+      obs.synthesisPredominant = materialText;
+      saveState();
+      renderActiveObservation(true);
+      checkAndScheduleSubdimAutoCollapse(obs, '2.3.6');
+    }
+
+    function setTeacherCriterionResponse(critId, teacherName, status) {
+      if (appState.isReadOnly || !appState.currentObs) return;
+      const obs = appState.currentObs;
+      if (!obs.teacherResponses) obs.teacherResponses = {};
+      if (!obs.teacherResponses[critId]) obs.teacherResponses[critId] = {};
+      const prev = obs.teacherResponses[critId][teacherName] || { status: null, comment: '' };
+      const keepComment = (status === 'partial' || status === 'na') && (prev.status === 'partial' || prev.status === 'na');
+      obs.teacherResponses[critId][teacherName] = {
+        status: status,
+        comment: keepComment ? (prev.comment || '') : ''
+      };
+      saveState();
+      renderActiveObservation(true);
+      checkAndScheduleSubdimAutoCollapse(obs, critId);
+    }
+
+    function setTeacherCriterionComment(critId, teacherName, text, textareaEl = null) {
+      if (appState.isReadOnly || !appState.currentObs) return;
+      const obs = appState.currentObs;
+      if (!obs.teacherResponses) obs.teacherResponses = {};
+      if (!obs.teacherResponses[critId]) obs.teacherResponses[critId] = {};
+      if (!obs.teacherResponses[critId][teacherName]) {
+        obs.teacherResponses[critId][teacherName] = { status: 'partial', comment: '' };
+      }
+      obs.teacherResponses[critId][teacherName].comment = text;
+
+      const isMissing = !text || !text.trim();
+      if (textareaEl && textareaEl.classList) {
+        textareaEl.classList.toggle('is-missing', isMissing);
+      }
+      const cardEl = document.getElementById(`crit-card-${critId}`);
+      if (cardEl && cardEl.classList) {
+        cardEl.classList.toggle('unanswered', !isCriterionComplete(obs, critId));
+      }
+
+      saveState();
+      updateActiveObsHeaderValidationUI();
     }
 
     function updateActiveObsHeaderValidationUI() {
-      const obs = appState.currentObs;
-      if (!obs) return;
-      const pendencies = getObservationPendencies(obs);
       const valBanner = document.getElementById('activeObsValidationBanner');
       if (valBanner) {
-        if (pendencies.length > 0 && !appState.isReadOnly) {
-          valBanner.classList.add('visible');
-          valBanner.style.display = 'flex';
-          const titleEl = document.getElementById('validationAlertTitle');
-          const descEl = document.getElementById('validationAlertDesc');
-          if (titleEl) titleEl.innerText = `${pendencies.length} pergunta(s) pendente(s) no formulário`;
-          if (descEl) descEl.innerText = `Pelo plano SerTão Criança, o preenchimento integral é obrigatório antes da finalização. Toque para ir à primeira pendência.`;
-        } else {
-          valBanner.classList.remove('visible');
-          valBanner.style.display = 'none';
+        valBanner.classList.remove('visible');
+        valBanner.style.display = 'none';
+      }
+      const pendingBtnEl = document.getElementById('obsTopbarPendingBtn');
+      if (pendingBtnEl) {
+        pendingBtnEl.style.display = 'none';
+      }
+
+      const obs = appState.currentObs;
+      if (!obs) return;
+
+      const sections = getActiveSections(obs) || [];
+      let totalCriteria = 0;
+      let filledCriteria = 0;
+      sections.forEach(sec => {
+        (sec.subSections || []).forEach(sub => {
+          (sub.criteria || []).forEach(c => {
+            totalCriteria++;
+            if (isCriterionComplete(obs, c.id)) filledCriteria++;
+          });
+        });
+      });
+
+      const progressPct = totalCriteria > 0 ? Math.round((filledCriteria / totalCriteria) * 100) : 0;
+      const progBarEl = document.getElementById('activeObsProgressBar');
+      const progTextEl = document.getElementById('activeObsProgressText');
+      if (progBarEl) progBarEl.style.width = `${progressPct}%`;
+      if (progTextEl) progTextEl.innerText = `${filledCriteria}/${totalCriteria}`;
+
+      const pillsStrip = document.getElementById('obsDimPillsStrip');
+      if (pillsStrip) {
+        const pillEls = pillsStrip.querySelectorAll('.obs-dim-pill');
+        sections.forEach((sec, idx) => {
+          const pill = pillEls[idx];
+          if (!pill) return;
+          let filled = 0, total = 0;
+          (sec.subSections || []).forEach(sub => (sub.criteria || []).forEach(c => {
+            total++;
+            if (isCriterionComplete(obs, c.id)) filled++;
+          }));
+          const isComplete = total > 0 && filled === total;
+          pill.classList.toggle('is-complete', isComplete);
+          pill.classList.toggle('is-pending', !isComplete);
+          const statusEl = pill.querySelector('.obs-dim-pill-status');
+          if (statusEl) {
+            statusEl.innerHTML = isComplete
+              ? `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>`
+              : `${filled}/${total}`;
+          }
+        });
+      }
+
+      if (obs.evaluatedType !== 'coordenador') {
+        const currentSec = sections[appState.activeTabIndex];
+        if (currentSec && Array.isArray(currentSec.subSections)) {
+          currentSec.subSections.forEach(sub => {
+            const subCard = document.getElementById(`subdim-card-${sub.id}`);
+            if (!subCard) return;
+            let subFilled = 0;
+            const subTotal = (sub.criteria || []).length;
+            (sub.criteria || []).forEach(c => {
+              if (isCriterionComplete(obs, c.id)) subFilled++;
+            });
+            const isSubPending = subFilled < subTotal;
+            subCard.classList.toggle('pending-highlight', isSubPending && !appState.isReadOnly);
+
+            const headerRight = subCard.querySelector('.subdim-header-right');
+            if (headerRight) {
+              let completedBadge = headerRight.querySelector('.subdim-completed-badge');
+              if (!isSubPending || appState.isReadOnly) {
+                if (!completedBadge) {
+                  completedBadge = document.createElement('span');
+                  completedBadge.className = 'subdim-completed-badge';
+                  const chevron = headerRight.querySelector('.subdim-chevron');
+                  headerRight.insertBefore(completedBadge, chevron || null);
+                }
+                completedBadge.textContent = `✓ ${subFilled}/${subTotal}`;
+              } else if (completedBadge) {
+                completedBadge.remove();
+              }
+            }
+          });
         }
       }
     }
 
     // PILAR 5: Manipulação Reativa de Atribuição a Docente em Itens Parciais
-    function setCriterionPartialTeacher(critId, teacherName, isChecked) {
+    function setCriterionPartialTeacher(critId, teacherName, isChecked, inputEl = null) {
       if (appState.isReadOnly || !appState.currentObs) return;
       if (!appState.currentObs.partialAttributions) appState.currentObs.partialAttributions = {};
       if (!appState.currentObs.partialAttributions[critId]) {
@@ -1086,9 +1689,101 @@
         teachers = teachers.filter(t => t !== teacherName);
       }
       appState.currentObs.partialAttributions[critId].teachers = teachers;
+      if (inputEl && typeof inputEl.closest === 'function') {
+        const lbl = inputEl.closest('label');
+        if (lbl) lbl.classList.toggle('selected', Boolean(isChecked));
+      }
       saveState();
       // Atualiza o banner de validação e contador de pendências sem perder foco
       updateActiveObsHeaderValidationUI();
+    }
+
+
+    function getActiveTeachersForObs(obs) {
+      if (!obs) return [];
+      let teachers = (obs.teachers && obs.teachers.length > 0)
+        ? obs.teachers
+        : (obs.teacherName ? [obs.teacherName] : []);
+      if (obs.isIntegral && obs.integralStage === 'matutino') {
+        teachers = (obs.teachersMorning && obs.teachersMorning.length > 0)
+          ? obs.teachersMorning
+          : teachers.slice(0, 2);
+      }
+      return teachers;
+    }
+
+    // PILAR 16: Alternância da visibilidade da caixa de apontamento consistente
+    function toggleCriterionConsistentBox(critId) {
+      if (!appState.openConsistentBoxes) appState.openConsistentBoxes = {};
+      const nextOpen = !appState.openConsistentBoxes[critId];
+      appState.openConsistentBoxes[critId] = nextOpen;
+      if (nextOpen && appState.currentObs) {
+        const teachers = getActiveTeachersForObs(appState.currentObs);
+        if (teachers.length === 1) {
+          if (!appState.currentObs.consistentAttributions) appState.currentObs.consistentAttributions = {};
+          if (!appState.currentObs.consistentAttributions[critId]) {
+            appState.currentObs.consistentAttributions[critId] = { teachers: [teachers[0]], note: '' };
+            saveState();
+          } else if (!Array.isArray(appState.currentObs.consistentAttributions[critId].teachers) || appState.currentObs.consistentAttributions[critId].teachers.length === 0) {
+            appState.currentObs.consistentAttributions[critId].teachers = [teachers[0]];
+            saveState();
+          }
+        }
+      }
+      renderActiveObservation(true);
+    }
+
+    function toggleCriterionExtra(critId, field) {
+      if (!appState.openCriterionExtras || typeof appState.openCriterionExtras !== 'object') {
+        appState.openCriterionExtras = {};
+      }
+      if (!appState.openCriterionExtras[critId]) {
+        appState.openCriterionExtras[critId] = { comment: false, photo: false };
+      }
+      appState.openCriterionExtras[critId][field] = !appState.openCriterionExtras[critId][field];
+      renderActiveObservation(true);
+    }
+
+    // PILAR 16: Seleção reativa de docente(s) para apontamento consistente
+    function setCriterionConsistentTeacher(critId, teacherName, isChecked, inputEl = null) {
+      if (appState.isReadOnly || !appState.currentObs) return;
+      if (!appState.currentObs.consistentAttributions) appState.currentObs.consistentAttributions = {};
+      if (!appState.currentObs.consistentAttributions[critId]) {
+        appState.currentObs.consistentAttributions[critId] = { teachers: [], note: '' };
+      }
+
+      let teachers = appState.currentObs.consistentAttributions[critId].teachers || [];
+      if (isChecked) {
+        if (!teachers.includes(teacherName)) teachers.push(teacherName);
+      } else {
+        teachers = teachers.filter(t => t !== teacherName);
+      }
+      appState.currentObs.consistentAttributions[critId].teachers = teachers;
+      if (inputEl && typeof inputEl.closest === 'function') {
+        const lbl = inputEl.closest('label');
+        if (lbl) lbl.classList.toggle('selected', Boolean(isChecked));
+      }
+      saveState();
+    }
+
+    // PILAR 16: Anotação descritiva reativa em prática consistente
+    function setCriterionConsistentNote(critId, text) {
+      if (appState.isReadOnly || !appState.currentObs) return;
+      if (!appState.currentObs.consistentAttributions) appState.currentObs.consistentAttributions = {};
+      if (!appState.currentObs.consistentAttributions[critId]) {
+        const teachers = getActiveTeachersForObs(appState.currentObs);
+        appState.currentObs.consistentAttributions[critId] = {
+          teachers: teachers.length === 1 ? [teachers[0]] : [],
+          note: ''
+        };
+      } else if ((!appState.currentObs.consistentAttributions[critId].teachers || appState.currentObs.consistentAttributions[critId].teachers.length === 0)) {
+        const teachers = getActiveTeachersForObs(appState.currentObs);
+        if (teachers.length === 1) {
+          appState.currentObs.consistentAttributions[critId].teachers = [teachers[0]];
+        }
+      }
+      appState.currentObs.consistentAttributions[critId].note = text;
+      saveState();
     }
 
     // PILAR 5: Manipulação Reativa da Justificativa Descritiva em Itens Parciais
@@ -1194,11 +1889,82 @@
     }
 
     function previewImage(src) {
-      const w = window.open('');
-      w.document.write(`<img src="${src}" style="max-width:100%; height:auto; display:block; margin:20px auto; border-radius:8px;">`);
+      const modal = document.getElementById('modalImagePreview');
+      const img = document.getElementById('modalImagePreviewImg');
+      if (modal && img) {
+        img.src = src || '';
+        modal.classList.add('active');
+      }
+    }
+
+    function closeImagePreviewModal() {
+      const modal = document.getElementById('modalImagePreview');
+      const img = document.getElementById('modalImagePreviewImg');
+      if (modal) modal.classList.remove('active');
+      if (img) img.src = '';
+    }
+
+    function closeDimQuickMenu() {
+      const backdrop = document.getElementById('obsDimQuickBackdrop');
+      const menu = document.getElementById('obsDimQuickMenu');
+      if (backdrop) backdrop.style.display = 'none';
+      if (menu) menu.style.display = 'none';
+    }
+
+    function toggleDimQuickMenu() {
+      const backdrop = document.getElementById('obsDimQuickBackdrop');
+      const menu = document.getElementById('obsDimQuickMenu');
+      const obs = appState.currentObs;
+      if (!backdrop || !menu || !obs) return;
+
+      if (menu.style.display === 'flex') {
+        closeDimQuickMenu();
+        return;
+      }
+
+      const sections = getActiveSections(obs) || [];
+      menu.innerHTML = '';
+      sections.forEach((sec, idx) => {
+        let filled = 0, total = 0;
+        (sec.subSections || []).forEach(sub => (sub.criteria || []).forEach(c => {
+          total++;
+          if (isCriterionComplete(obs, c.id)) filled++;
+        }));
+        const isComplete = total > 0 && filled === total;
+        const isActive = idx === appState.activeTabIndex;
+        const rawTitle = (sec.title || '').replace(/^Dimens[aã]o\s*\d*\s*[:\.\-]?\s*/i, '').trim() || `Dimensão ${idx + 1}`;
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `obs-dim-quick-item ${isActive ? 'is-active' : ''} ${isComplete ? 'is-complete' : ''}`;
+        btn.setAttribute('role', 'menuitem');
+        const labelSpan = document.createElement('span');
+        labelSpan.textContent = `${idx + 1}. ${rawTitle}`;
+        const statusSpan = document.createElement('span');
+        statusSpan.className = 'obs-dim-quick-status';
+        if (isComplete) {
+          statusSpan.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>`;
+        } else {
+          statusSpan.textContent = `${filled}/${total}`;
+        }
+        btn.appendChild(labelSpan);
+        btn.appendChild(statusSpan);
+        btn.onclick = () => {
+          cancelSubdimAutoCollapse();
+          closeDimQuickMenu();
+          appState.activeTabIndex = idx;
+          renderActiveObservation(false);
+        };
+        menu.appendChild(btn);
+      });
+
+      backdrop.style.display = 'block';
+      menu.style.display = 'flex';
     }
 
     function nextDimension() {
+      cancelSubdimAutoCollapse();
+      closeDimQuickMenu();
       if (appState.activeTabIndex < getActiveSections(appState.currentObs).length - 1) {
         appState.activeTabIndex++;
         renderActiveObservation(false);
@@ -1207,6 +1973,8 @@
     }
 
     function prevDimension() {
+      cancelSubdimAutoCollapse();
+      closeDimQuickMenu();
       if (appState.activeTabIndex > 0) {
         appState.activeTabIndex--;
         renderActiveObservation(false);

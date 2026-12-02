@@ -32,6 +32,8 @@
         unitSelect.value = uName;
         const memberSelect = document.getElementById('indicatorsMemberFilter');
         if (memberSelect) memberSelect.value = 'ALL';
+        const teacherSelect = document.getElementById('indicatorsTeacherFilter');
+        if (teacherSelect) teacherSelect.value = 'ALL';
         renderIndicatorsScreen();
         // Rola suavemente até o topo dos indicadores
         const toolbar = document.getElementById('indicatorsFilterToolbar');
@@ -121,17 +123,19 @@
      */
     function filterDrilldownByScore(range) {
       appState._drilldownScoreFilter = range; // 'all', 'low', 'med', 'high'
+      const lowLimit = (typeof CONSISTENCY_THRESHOLDS !== 'undefined' && CONSISTENCY_THRESHOLDS.attention) ? CONSISTENCY_THRESHOLDS.attention : 50;
+      const highLimit = (typeof CONSISTENCY_THRESHOLDS !== 'undefined' && CONSISTENCY_THRESHOLDS.strong) ? CONSISTENCY_THRESHOLDS.strong : 75;
       const items = document.querySelectorAll('.drilldown-sub-item');
       items.forEach(item => {
         const scoreAttr = item.getAttribute('data-score');
         const score = scoreAttr !== null && scoreAttr !== '' ? parseInt(scoreAttr, 10) : null;
         if (range === 'all' || score === null) {
           item.style.display = '';
-        } else if (range === 'low' && score < 60) {
+        } else if (range === 'low' && score < lowLimit) {
           item.style.display = '';
-        } else if (range === 'med' && score >= 60 && score < 80) {
+        } else if (range === 'med' && score >= lowLimit && score < highLimit) {
           item.style.display = '';
-        } else if (range === 'high' && score >= 80) {
+        } else if (range === 'high' && score >= highLimit) {
           item.style.display = '';
         } else {
           item.style.display = 'none';
@@ -146,7 +150,7 @@
     /**
      * Motor Universal de Ranqueamento de Critérios (Fragilidades e Práticas Consolidadas)
      * @param {Object} scopeHierarchy Estatísticas da UE/Polo/Rede
-     * @param {Object} redeHierarchy Estatísticas consolidadas da Rede de Patos
+     * @param {Object} benchmarkHierarchy Estatísticas consolidadas do referencial
      * @param {String} mode 'lowest' (menor consistência), 'delta' (maior desvio vs rede), 'highest' (pontos fortes)
      * @param {Number} count Quantidade de registros a retornar (padrão: 3)
      */
@@ -161,8 +165,9 @@
           const subKey = `sub_${dIdx}_${sIdx}`;
           (sub.criteria || []).forEach((crit, cIdx) => {
             if (crit.validTotal > 0) {
-              const pts = crit.consistent * 1.0 + crit.partial * 0.5;
-              const score = Math.round((pts / crit.validTotal) * 100);
+              const score = crit.score !== undefined && crit.score !== null
+                ? crit.score
+                : Math.round((crit.consistent / crit.validTotal) * 100);
 
               let benchScore = null;
               if (benchmarkHierarchy && benchmarkHierarchy.dims && benchmarkHierarchy.dims[dIdx]) {
@@ -170,12 +175,17 @@
                 if (rDim.subSections && rDim.subSections[sIdx] && rDim.subSections[sIdx].criteria && rDim.subSections[sIdx].criteria[cIdx]) {
                   const rCrit = rDim.subSections[sIdx].criteria[cIdx];
                   if (rCrit.validTotal > 0) {
-                    benchScore = Math.round(((rCrit.consistent * 1.0 + rCrit.partial * 0.5) / rCrit.validTotal) * 100);
+                    benchScore = rCrit.score !== undefined && rCrit.score !== null
+                      ? rCrit.score
+                      : Math.round((rCrit.consistent / rCrit.validTotal) * 100);
                   }
                 }
               }
 
               const delta = (benchScore !== null) ? (score - benchScore) : 0;
+              const band = typeof getConsistencyBand === 'function'
+                ? getConsistencyBand(score)
+                : { severity: score < 50 ? 'critical' : (score < 75 ? 'warning' : 'stable') };
 
               allCriteria.push({
                 critId: crit.id,
@@ -194,7 +204,7 @@
                 notDone: crit.notDone,
                 na: crit.na || 0,
                 validTotal: crit.validTotal,
-                severity: score < 60 ? 'critical' : (score < 80 ? 'warning' : 'stable')
+                severity: band.severity
               });
             }
           });
@@ -240,12 +250,92 @@
       if (unitSelect) unitSelect.value = 'ALL';
       const memberSelect = document.getElementById('indicatorsMemberFilter');
       if (memberSelect) memberSelect.value = 'ALL';
+      const teacherSelect = document.getElementById('indicatorsTeacherFilter');
+      if (teacherSelect) teacherSelect.value = 'ALL';
       renderIndicatorsScreen();
     }
 
     function onIndicatorsUnitChange() {
       const memberSelect = document.getElementById('indicatorsMemberFilter');
       if (memberSelect) memberSelect.value = 'ALL';
+      const teacherSelect = document.getElementById('indicatorsTeacherFilter');
+      if (teacherSelect) teacherSelect.value = 'ALL';
+      renderIndicatorsScreen();
+    }
+
+    function doesObservationMatchTeacher(obs, teacherName) {
+      if (!obs || !teacherName) return false;
+      const clean = String(teacherName).trim().toLowerCase();
+      if (!clean) return false;
+      if ((obs.teacherName || '').trim().toLowerCase() === clean) return true;
+      if (Array.isArray(obs.teachers) && obs.teachers.some(t => (t || '').trim().toLowerCase() === clean)) return true;
+      if (Array.isArray(obs.teachersMorning) && obs.teachersMorning.some(t => (t || '').trim().toLowerCase() === clean)) return true;
+      if (Array.isArray(obs.teachersAfternoon) && obs.teachersAfternoon.some(t => (t || '').trim().toLowerCase() === clean)) return true;
+      if (obs.teacherSynthesis && typeof obs.teacherSynthesis === 'object') {
+        const synKeys = Object.keys(obs.teacherSynthesis);
+        if (synKeys.some(k => (k || '').trim().toLowerCase() === clean)) return true;
+      }
+      return false;
+    }
+
+    function syncIndicatorsMutualFilterState() {
+      const memEl = document.getElementById('indicatorsMemberFilter');
+      const teaEl = document.getElementById('indicatorsTeacherFilter');
+      const memWrap = document.getElementById('indicatorsMemberWrapper');
+      const teaWrap = document.getElementById('indicatorsTeacherWrapper');
+      const hasClass = Boolean(memEl && memEl.value && memEl.value !== 'ALL');
+      const hasTeacher = Boolean(teaEl && teaEl.value && teaEl.value !== 'ALL');
+
+      if (memWrap) {
+        memWrap.classList.toggle('is-active-filter', hasClass);
+        memWrap.classList.toggle('is-muted-by-mutual', !hasClass && hasTeacher);
+      }
+      if (teaWrap) {
+        teaWrap.classList.toggle('is-active-filter', hasTeacher);
+        teaWrap.classList.toggle('is-muted-by-mutual', !hasTeacher && hasClass);
+      }
+
+      const mobMemEl = document.getElementById('mobileIndMemberFilter');
+      const mobTeaEl = document.getElementById('mobileIndTeacherFilter');
+      const mobMemWrap = document.getElementById('mobileIndMemberGroup');
+      const mobTeaWrap = document.getElementById('mobileIndTeacherGroup');
+      const mobHasClass = Boolean(mobMemEl && mobMemEl.value && mobMemEl.value !== 'ALL');
+      const mobHasTeacher = Boolean(mobTeaEl && mobTeaEl.value && mobTeaEl.value !== 'ALL');
+
+      if (mobMemWrap) {
+        mobMemWrap.classList.toggle('is-active-filter', mobHasClass);
+        mobMemWrap.classList.toggle('is-muted-by-mutual', !mobHasClass && mobHasTeacher);
+      }
+      if (mobTeaWrap) {
+        mobTeaWrap.classList.toggle('is-active-filter', mobHasTeacher);
+        mobTeaWrap.classList.toggle('is-muted-by-mutual', !mobHasTeacher && mobHasClass);
+      }
+    }
+
+    function onIndicatorsMemberFilterChange() {
+      const memEl = document.getElementById('indicatorsMemberFilter');
+      const teaEl = document.getElementById('indicatorsTeacherFilter');
+      if (memEl && memEl.value !== 'ALL' && teaEl && teaEl.value !== 'ALL') {
+        teaEl.value = 'ALL';
+      }
+      syncIndicatorsMutualFilterState();
+      renderIndicatorsScreen();
+    }
+
+    function onIndicatorsTeacherFilterChange() {
+      const memEl = document.getElementById('indicatorsMemberFilter');
+      const teaEl = document.getElementById('indicatorsTeacherFilter');
+      if (teaEl && teaEl.value !== 'ALL' && memEl && memEl.value !== 'ALL') {
+        memEl.value = 'ALL';
+      }
+      syncIndicatorsMutualFilterState();
+      renderIndicatorsScreen();
+    }
+
+    function clearIndicatorsTeacherFilter() {
+      const teaEl = document.getElementById('indicatorsTeacherFilter');
+      if (teaEl) teaEl.value = 'ALL';
+      syncIndicatorsMutualFilterState();
       renderIndicatorsScreen();
     }
 
@@ -262,8 +352,22 @@
     }
 
     function selectTeacherForLongitudinalAnalysis(teacherName) {
+      const targetSelect = document.getElementById('indicatorsTargetTypeFilter');
+      const targetType = (targetSelect && targetSelect.value) || 'professora';
+      const teacherSelect = document.getElementById('indicatorsTeacherFilter');
       const memberSelect = document.getElementById('indicatorsMemberFilter');
-      if (memberSelect) {
+
+      if (targetType !== 'coordenador' && teacherSelect) {
+        const exists = Array.from(teacherSelect.options).some(opt => opt.value === teacherName);
+        if (!exists) {
+          const opt = document.createElement('option');
+          opt.value = teacherName;
+          opt.text = teacherName;
+          teacherSelect.appendChild(opt);
+        }
+        teacherSelect.value = teacherName;
+        if (memberSelect) memberSelect.value = 'ALL';
+      } else if (memberSelect) {
         const exists = Array.from(memberSelect.options).some(opt => opt.value === teacherName);
         if (!exists) {
           const opt = document.createElement('option');
@@ -286,6 +390,10 @@
       const memberSelect = document.getElementById('indicatorsMemberFilter');
       if (memberSelect) {
         memberSelect.value = 'ALL';
+      }
+      const teacherSelect = document.getElementById('indicatorsTeacherFilter');
+      if (teacherSelect) {
+        teacherSelect.value = 'ALL';
       }
       appState.activeIndicatorsSubTab = 'longitudinal';
       renderIndicatorsScreen();
@@ -339,6 +447,9 @@
       if (status === 'completed') {
         return `<svg class="sem-pill-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>`;
       }
+      if (status === 'missed') {
+        return `<svg class="sem-pill-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><line x1="8" y1="8" x2="16" y2="16"/></svg>`;
+      }
       if (status === 'overdue') {
         return `<svg class="sem-pill-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>`;
       }
@@ -367,22 +478,27 @@
       return `<svg class="trend-icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3" fill="currentColor"/></svg>`;
     }
 
-    function calculateCriterionTrend(responsesByBimester) {
+    function calculateCriterionTrend(responsesByBimester, critOrId = null) {
       // responsesByBimester: { '1º Bimestre': 'partial', '2º Bimestre': 'consistent', ... }
       const bimesters = ['1º Bimestre', '2º Bimestre', '3º Bimestre', '4º Bimestre'];
       const scoreMap = { 'consistent': 2, 'partial': 1, 'not_done': 0 };
 
       const validBims = [];
+      let sawNA = false;
       bimesters.forEach(bim => {
-        const r = responsesByBimester[bim];
-        if (r && r !== 'na' && scoreMap[r] !== undefined) {
-          validBims.push({ bimester: bim, val: scoreMap[r], raw: r });
+        const raw = responsesByBimester[bim];
+        const canonical = typeof normalizeResponseToCanonicalCategory === 'function'
+          ? normalizeResponseToCanonicalCategory(raw, critOrId)
+          : raw;
+        if (canonical === 'na') {
+          sawNA = true;
+        } else if (canonical && scoreMap[canonical] !== undefined) {
+          validBims.push({ bimester: bim, val: scoreMap[canonical], raw: canonical });
         }
       });
 
       if (validBims.length === 0) {
-        const hasNA = bimesters.some(bim => responsesByBimester[bim] === 'na');
-        if (hasNA) return { text: 'Não se Aplica', cssClass: 'badge-trend-diag', icon: renderTrendIconSvg('badge-trend-diag') };
+        if (sawNA) return { text: 'Não se Aplica', cssClass: 'badge-trend-diag', icon: renderTrendIconSvg('badge-trend-diag') };
         return { text: 'Sem Avaliação', cssClass: 'badge-trend-diag', icon: '—' };
       }
 
@@ -401,7 +517,7 @@
         return { text: 'Progrediu (+)', cssClass: 'badge-trend-up', icon: renderTrendIconSvg('badge-trend-up') };
       } else if (diff === 0) {
         if (last === 2) {
-          return { text: 'Consolidado (100%)', cssClass: 'badge-trend-stable', icon: renderTrendIconSvg('badge-trend-stable') };
+          return { text: 'Consolidado', cssClass: 'badge-trend-stable', icon: renderTrendIconSvg('badge-trend-stable') };
         } else if (last === 1) {
           return { text: 'Estável em Parcial', cssClass: 'badge-trend-alert', icon: renderTrendIconSvg('badge-trend-alert') };
         } else {
@@ -413,90 +529,508 @@
     }
 
     // =========================================================================
-    // PILAR 3: FUNÇÕES AUXILIARES DE BENCHMARK E AFUNILAMENTO (UE VS. REDE)
+    // MOTOR CANÔNICO DE PONTUAÇÃO HIERÁRQUICA (CONSISTÊNCIA PURA + CAMINHO B)
     // =========================================================================
+
+    function roundCategoryPercentages(cRate, pRate, ndRate) {
+      if (cRate === null || cRate === undefined || Number.isNaN(cRate)) {
+        return { consistent: null, partial: null, notDone: null };
+      }
+      const c = Math.round(cRate);
+      const pRaw = Math.round(pRate || 0);
+      const p = Math.min(100 - c, Math.max(0, pRaw));
+      const nd = Math.max(0, 100 - c - p);
+      return { consistent: c, partial: p, notDone: nd };
+    }
+
+    function formatCategoryBreakdownHtml(categoryPct, options = {}) {
+      if (!categoryPct || categoryPct.consistent === null || categoryPct.consistent === undefined) return '';
+      const compact = Boolean(options.compact);
+      const isBinaryOnly = Boolean(options.isBinaryOnly);
+      if (isBinaryOnly) {
+        return `
+          <div class="ind-cat-breakdown">
+            <span class="ind-cat-pill is-c">${compact ? 'Adeq.' : 'Adequado'} ${categoryPct.consistent}%</span>
+            <span class="ind-cat-pill is-nd">${compact ? 'Inad.' : 'Inadequado'} ${categoryPct.notDone}%</span>
+          </div>
+        `;
+      }
+      return `
+        <div class="ind-cat-breakdown">
+          <span class="ind-cat-pill is-c">${compact ? 'Cons.' : 'Consistente'} ${categoryPct.consistent}%</span>
+          <span class="ind-cat-pill is-p">${compact ? 'Parc.' : 'Parcial'} ${categoryPct.partial}%</span>
+          <span class="ind-cat-pill is-nd">${compact ? 'N. realiz.' : 'Não realiz.'} ${categoryPct.notDone}%</span>
+        </div>
+      `;
+    }
+
+    function renderDrilldownDistributionRowHtml(categoryPct, options = {}) {
+      const includeMiniBar = Boolean(options.includeMiniBar);
+      const isBinaryOnly = Boolean(options.isBinaryOnly);
+      const showNetworkRef = Boolean(options.showNetworkRef);
+      const benchPct = options.benchPct;
+      const benchRefShortName = options.benchRefShortName || 'rede';
+      const badgeHtml = options.badgeHtml || '';
+      const hasCats = Boolean(categoryPct && categoryPct.consistent !== null && categoryPct.consistent !== undefined);
+
+      let barHtml = '';
+      if (includeMiniBar && hasCats) {
+        const cPct = Number(categoryPct.consistent) || 0;
+        const pPct = Number(categoryPct.partial) || 0;
+        const ndPct = Number(categoryPct.notDone) || 0;
+        if ((cPct + pPct + ndPct) > 0) {
+          const segs = [
+            { cls: 'sf-idx-consistent', val: cPct },
+            { cls: 'sf-idx-partial', val: pPct },
+            { cls: 'sf-idx-not_done', val: ndPct }
+          ].filter(s => s.val > 0);
+          barHtml = `<span class="sf-mini-bar ind-dd-dist-bar" aria-hidden="true">${segs.map(s => `<span class="sf-dist-seg ${s.cls}" style="flex:${s.val}"></span>`).join('')}</span>`;
+        }
+      }
+
+      const refHtml = (showNetworkRef && benchPct !== null && benchPct !== undefined)
+        ? `<span class="ind-dd-ref-inline">Média da ${escapeCompareHtml(benchRefShortName)}: <strong>${benchPct}%</strong></span>`
+        : '';
+
+      if (!barHtml && !badgeHtml && !refHtml) return '';
+
+      return `
+        <div class="ind-dd-dist-row">
+          ${barHtml}
+          ${badgeHtml}
+          ${refHtml}
+        </div>
+      `;
+    }
+
+    function renderDrilldownCategoriesRowHtml(categoryPct, options = {}) {
+      const isBinaryOnly = Boolean(options.isBinaryOnly);
+      const hasCats = Boolean(categoryPct && categoryPct.consistent !== null && categoryPct.consistent !== undefined);
+      if (!hasCats) return '';
+
+      const cPct = Number(categoryPct.consistent) || 0;
+      const pPct = Number(categoryPct.partial) || 0;
+      const ndPct = Number(categoryPct.notDone) || 0;
+
+      const items = isBinaryOnly
+        ? [
+            { cls: 'sf-idx-consistent', label: 'Adequado', val: cPct },
+            { cls: 'sf-idx-not_done', label: 'Inadequado', val: ndPct }
+          ]
+        : [
+            { cls: 'sf-idx-consistent', label: 'Consistente', val: cPct },
+            { cls: 'sf-idx-partial', label: 'Parcial', val: pPct },
+            { cls: 'sf-idx-not_done', label: 'Não realizado', val: ndPct }
+          ];
+
+      const statsHtml = items.map(s => `
+        <span class="sf-idx-stat ${s.cls} ${s.val === 0 ? 'is-zero' : ''}"><i class="sf-dot" aria-hidden="true"></i>${s.label} <strong>${s.val}%</strong></span>
+      `).join('');
+
+      return `
+        <div class="ind-dd-cats-row">
+          ${statsHtml}
+        </div>
+      `;
+    }
+
+    function getObservationEntityKey(obs) {
+      if (!obs) return 'unknown';
+      const norm = (v) => String(v || '').trim().toLowerCase();
+      const stateRef = (typeof appState !== 'undefined' && appState) ? appState : null;
+
+      let resolvedSchool = obs.schoolName || '';
+      if (!resolvedSchool && obs.escolaId && stateRef && Array.isArray(stateRef.units)) {
+        const u = stateRef.units.find(item => item && item.id === obs.escolaId);
+        if (u && u.name) resolvedSchool = u.name;
+      }
+      const schoolKey = norm(resolvedSchool || obs.escolaId);
+
+      if (obs.evaluatedType === 'coordenador') {
+        let resolvedCoord = obs.teacherName || '';
+        if (!resolvedCoord && obs.avaliadoId && stateRef && Array.isArray(stateRef.teamMembers)) {
+          const m = stateRef.teamMembers.find(item => item && item.id === obs.avaliadoId);
+          if (m && m.name) resolvedCoord = m.name;
+        }
+        const targetKey = norm(resolvedCoord || obs.avaliadoId || obs.id);
+        return `coord::${schoolKey}::${targetKey}`;
+      }
+
+      const rawClsId = obs.turmaId || obs.classId;
+      let resolvedClass = '';
+      if (rawClsId && stateRef && Array.isArray(stateRef.classes)) {
+        const c = stateRef.classes.find(item => item && item.id === rawClsId);
+        if (c && c.name) resolvedClass = c.name;
+      }
+      const classKey = norm(resolvedClass || obs.className || rawClsId || obs.id);
+      return `class::${schoolKey}::${classKey}`;
+    }
+
+    function compareObservationsChronologically(a, b) {
+      const getBimNum = (o) => {
+        const m = String((o && o.bimester) || '').match(/([1-4])/);
+        return m ? parseInt(m[1], 10) : 0;
+      };
+      const bimDiff = getBimNum(a) - getBimNum(b);
+      if (bimDiff !== 0) return bimDiff;
+
+      const dateA = String((a && (a.endDate || a.date || a.startDate)) || '');
+      const dateB = String((b && (b.endDate || b.date || b.startDate)) || '');
+      const dateCmp = dateA.localeCompare(dateB);
+      if (dateCmp !== 0) return dateCmp;
+
+      const tsA = String((a && (a.finalizedAt || a.updatedAt || a.id)) || '');
+      const tsB = String((b && (b.finalizedAt || b.updatedAt || b.id)) || '');
+      return tsA.localeCompare(tsB);
+    }
+
+    function deduplicateLatestObservations(observations) {
+      if (!Array.isArray(observations) || observations.length <= 1) {
+        return Array.isArray(observations) ? observations.slice() : [];
+      }
+      const latestMap = new Map();
+      observations.forEach(obs => {
+        if (!obs) return;
+        const key = getObservationEntityKey(obs);
+        const prev = latestMap.get(key);
+        if (!prev || compareObservationsChronologically(prev, obs) <= 0) {
+          latestMap.set(key, obs);
+        }
+      });
+      return Array.from(latestMap.values());
+    }
+
+    /**
+     * Calcula a hierarquia completa (Critério -> Subdimensão -> Dimensão -> Geral)
+     * para UMA única observação mantendo precisão de ponto flutuante nos níveis intermediários.
+     */
+    function calculateSingleObservationStats(obs, activeSections) {
+      const sections = activeSections || [];
+      let totalValid = 0;
+      let totalConsistent = 0;
+      let totalPartial = 0;
+      let totalNotDone = 0;
+      let totalNA = 0;
+
+      const dims = sections.map(sec => {
+        const subStats = (sec.subSections || []).map(sub => {
+          const scaleCriteria = (sub.criteria || []).filter(crit => !(typeof isSpecialMaterialCriterion === 'function' && isSpecialMaterialCriterion(crit)));
+          let sConsistent = 0;
+          let sPartial = 0;
+          let sNotDone = 0;
+          let sNA = 0;
+          let sValid = 0;
+
+          const critStats = scaleCriteria.map(crit => {
+            const rawVal = obs && obs.responses ? obs.responses[crit.id] : null;
+            const cat = typeof normalizeResponseToCanonicalCategory === 'function'
+              ? normalizeResponseToCanonicalCategory(rawVal, crit)
+              : (rawVal === 'na' || rawVal === 'nao_observado' ? 'na' : rawVal);
+
+            let cConsistent = 0;
+            let cPartial = 0;
+            let cNotDone = 0;
+            let cNA = 0;
+            let cValid = 0;
+
+            if (cat === 'na') {
+              cNA = 1;
+              sNA++;
+              totalNA++;
+            } else if (cat === 'consistent') {
+              cConsistent = 1; cValid = 1;
+              sConsistent++; sValid++;
+              totalConsistent++; totalValid++;
+            } else if (cat === 'partial') {
+              cPartial = 1; cValid = 1;
+              sPartial++; sValid++;
+              totalPartial++; totalValid++;
+            } else if (cat === 'not_done') {
+              cNotDone = 1; cValid = 1;
+              sNotDone++; sValid++;
+              totalNotDone++; totalValid++;
+            }
+
+            return {
+              id: crit.id,
+              text: crit.text,
+              rawVal: rawVal || null,
+              category: cat || null,
+              consistent: cConsistent,
+              partial: cPartial,
+              notDone: cNotDone,
+              na: cNA,
+              validTotal: cValid
+            };
+          });
+
+          const subConsistentRate = sValid > 0 ? (sConsistent / sValid) * 100 : null;
+          const subPartialRate = sValid > 0 ? (sPartial / sValid) * 100 : null;
+          const subNotDoneRate = sValid > 0 ? (sNotDone / sValid) * 100 : null;
+
+          return {
+            id: sub.id,
+            title: sub.title,
+            consistent: sConsistent,
+            partial: sPartial,
+            notDone: sNotDone,
+            na: sNA,
+            validTotal: sValid,
+            consistentRate: subConsistentRate,
+            partialRate: subPartialRate,
+            notDoneRate: subNotDoneRate,
+            score: subConsistentRate !== null ? Math.round(subConsistentRate) : null,
+            categoryPct: roundCategoryPercentages(subConsistentRate, subPartialRate, subNotDoneRate),
+            criteria: critStats
+          };
+        });
+
+        const validSubs = subStats.filter(s => s.consistentRate !== null);
+        const dimConsistentRate = validSubs.length > 0
+          ? validSubs.reduce((acc, s) => acc + s.consistentRate, 0) / validSubs.length
+          : null;
+        const dimPartialRate = validSubs.length > 0
+          ? validSubs.reduce((acc, s) => acc + s.partialRate, 0) / validSubs.length
+          : null;
+        const dimNotDoneRate = validSubs.length > 0
+          ? validSubs.reduce((acc, s) => acc + s.notDoneRate, 0) / validSubs.length
+          : null;
+
+        return {
+          key: sec.key,
+          title: sec.title,
+          consistent: subStats.reduce((a, s) => a + s.consistent, 0),
+          partial: subStats.reduce((a, s) => a + s.partial, 0),
+          notDone: subStats.reduce((a, s) => a + s.notDone, 0),
+          na: subStats.reduce((a, s) => a + s.na, 0),
+          validTotal: subStats.reduce((a, s) => a + s.validTotal, 0),
+          consistentRate: dimConsistentRate,
+          partialRate: dimPartialRate,
+          notDoneRate: dimNotDoneRate,
+          score: dimConsistentRate !== null ? Math.round(dimConsistentRate) : null,
+          categoryPct: roundCategoryPercentages(dimConsistentRate, dimPartialRate, dimNotDoneRate),
+          subSections: subStats
+        };
+      });
+
+      const validDims = dims.filter(d => d.consistentRate !== null);
+      const overallConsistentRate = validDims.length > 0
+        ? validDims.reduce((acc, d) => acc + d.consistentRate, 0) / validDims.length
+        : null;
+      const overallPartialRate = validDims.length > 0
+        ? validDims.reduce((acc, d) => acc + d.partialRate, 0) / validDims.length
+        : null;
+      const overallNotDoneRate = validDims.length > 0
+        ? validDims.reduce((acc, d) => acc + d.notDoneRate, 0) / validDims.length
+        : null;
+
+      return {
+        dims,
+        overall: {
+          consistentRate: overallConsistentRate,
+          partialRate: overallPartialRate,
+          notDoneRate: overallNotDoneRate,
+          score: overallConsistentRate !== null ? Math.round(overallConsistentRate) : null,
+          categoryPct: roundCategoryPercentages(overallConsistentRate, overallPartialRate, overallNotDoneRate)
+        },
+        totalValid,
+        totalConsistent,
+        totalPartial,
+        totalNotDone,
+        totalNA
+      };
+    }
+
+    function calculateObservationScore(obs, activeSections) {
+      if (!obs) return null;
+      const sections = activeSections || (typeof getActiveSections === 'function' ? getActiveSections(obs) : []);
+      const single = calculateSingleObservationStats(obs, sections);
+      return single.overall ? single.overall.score : null;
+    }
 
     /**
      * Calcula as métricas consolidadas em 3 níveis (Dimensão, Subdimensão e Critério)
-     * a partir de um conjunto de observações e da matriz curricular ativa.
+     * seguindo o Caminho B:
+     * 1) Considera apenas a última observação por turma/coordenador (salvo options.latestPerEntity === false);
+     * 2) Calcula subdimensões -> dimensões -> geral por observação (excluindo N/A);
+     * 3) Agrega pela média entre observações em ponto flutuante, arredondando só na exibição.
      */
-    function calculateHierarchyStats(observations, activeSections) {
+    function calculateHierarchyStats(observations, activeSections, options = {}) {
+      const rawObs = Array.isArray(observations) ? observations : [];
+      const effectiveObs = options.latestPerEntity === false ? rawObs : deduplicateLatestObservations(rawObs);
+      const sections = activeSections || [];
+      const perObsStats = effectiveObs.map(obs => calculateSingleObservationStats(obs, sections));
+
       let totalValid = 0;
-      let totalPts = 0;
+      let totalConsistent = 0;
+      let totalPartial = 0;
+      let totalNotDone = 0;
       let totalNA = 0;
 
-      const dims = (activeSections || []).map(sec => ({
-        key: sec.key,
-        title: sec.title,
-        consistent: 0,
-        partial: 0,
-        notDone: 0,
-        na: 0,
-        validTotal: 0,
-        subSections: (sec.subSections || []).map(sub => ({
-          id: sub.id,
-          title: sub.title,
-          consistent: 0,
-          partial: 0,
-          notDone: 0,
-          na: 0,
-          validTotal: 0,
-          criteria: (sub.criteria || []).map(crit => ({
-            id: crit.id,
-            text: crit.text,
-            consistent: 0,
-            partial: 0,
-            notDone: 0,
-            na: 0,
-            validTotal: 0
-          }))
-        }))
-      }));
+      const dims = sections.map((sec, dIdx) => {
+        const subSections = (sec.subSections || []).map((sub, sIdx) => {
+          const scaleCriteria = (sub.criteria || []).filter(crit => !(typeof isSpecialMaterialCriterion === 'function' && isSpecialMaterialCriterion(crit)));
 
-      (observations || []).forEach(obs => {
-        (activeSections || []).forEach((sec, sIdx) => {
-          (sec.subSections || []).forEach((sub, subIdx) => {
-            (sub.criteria || []).forEach((crit, cIdx) => {
-              const r = obs.responses ? obs.responses[crit.id] : null;
-              if (!r) return;
+          const criteria = scaleCriteria.map((crit, cIdx) => {
+            let consistent = 0;
+            let partial = 0;
+            let notDone = 0;
+            let na = 0;
+            let validTotal = 0;
+            let singleObsRawValue = null;
+            let singleObsCategory = null;
 
-              const dStat = dims[sIdx];
-              const sStat = dStat.subSections[subIdx];
-              const cStat = sStat.criteria[cIdx];
-
-              if (r === 'na') {
-                dStat.na++;
-                sStat.na++;
-                cStat.na++;
-                totalNA++;
-              } else {
-                dStat.validTotal++;
-                sStat.validTotal++;
-                cStat.validTotal++;
-                totalValid++;
-
-                if (r === 'consistent') {
-                  dStat.consistent++;
-                  sStat.consistent++;
-                  cStat.consistent++;
-                  totalPts += 1.0;
-                } else if (r === 'partial') {
-                  dStat.partial++;
-                  sStat.partial++;
-                  cStat.partial++;
-                  totalPts += 0.5;
-                } else if (r === 'not_done') {
-                  dStat.notDone++;
-                  sStat.notDone++;
-                  cStat.notDone++;
-                }
+            perObsStats.forEach(obsStat => {
+              const cStat = obsStat.dims[dIdx] && obsStat.dims[dIdx].subSections[sIdx] && obsStat.dims[dIdx].subSections[sIdx].criteria[cIdx];
+              if (!cStat) return;
+              consistent += cStat.consistent;
+              partial += cStat.partial;
+              notDone += cStat.notDone;
+              na += cStat.na;
+              validTotal += cStat.validTotal;
+              if (perObsStats.length === 1) {
+                singleObsRawValue = cStat.rawVal;
+                singleObsCategory = cStat.category;
               }
             });
+
+            const cRate = validTotal > 0 ? (consistent / validTotal) * 100 : null;
+            const pRate = validTotal > 0 ? (partial / validTotal) * 100 : null;
+            const ndRate = validTotal > 0 ? (notDone / validTotal) * 100 : null;
+            const scaleCfg = typeof getCriterionScaleConfig === 'function' ? getCriterionScaleConfig(crit) : { isBinary: false };
+
+            return {
+              id: crit.id,
+              text: crit.text,
+              isBinary: scaleCfg.isBinary,
+              consistent,
+              partial,
+              notDone,
+              na,
+              validTotal,
+              consistentRate: cRate,
+              partialRate: pRate,
+              notDoneRate: ndRate,
+              score: cRate !== null ? Math.round(cRate) : null,
+              categoryPct: roundCategoryPercentages(cRate, pRate, ndRate),
+              singleObsRawValue,
+              singleObsCategory
+            };
           });
+
+          const obsWithSub = perObsStats
+            .map(st => st.dims[dIdx] && st.dims[dIdx].subSections[sIdx])
+            .filter(subSt => subSt && subSt.consistentRate !== null);
+
+          const subConsistentRate = obsWithSub.length > 0
+            ? obsWithSub.reduce((acc, s) => acc + s.consistentRate, 0) / obsWithSub.length
+            : null;
+          const subPartialRate = obsWithSub.length > 0
+            ? obsWithSub.reduce((acc, s) => acc + s.partialRate, 0) / obsWithSub.length
+            : null;
+          const subNotDoneRate = obsWithSub.length > 0
+            ? obsWithSub.reduce((acc, s) => acc + s.notDoneRate, 0) / obsWithSub.length
+            : null;
+
+          const subConsistent = criteria.reduce((a, c) => a + c.consistent, 0);
+          const subPartial = criteria.reduce((a, c) => a + c.partial, 0);
+          const subNotDone = criteria.reduce((a, c) => a + c.notDone, 0);
+          const subNA = criteria.reduce((a, c) => a + c.na, 0);
+          const subValidTotal = criteria.reduce((a, c) => a + c.validTotal, 0);
+          const isBinarySub = criteria.length > 0 && criteria.every(c => c.isBinary);
+
+          return {
+            id: sub.id,
+            title: sub.title,
+            isBinaryOnly: isBinarySub,
+            consistent: subConsistent,
+            partial: subPartial,
+            notDone: subNotDone,
+            na: subNA,
+            validTotal: subValidTotal,
+            consistentRate: subConsistentRate,
+            partialRate: subPartialRate,
+            notDoneRate: subNotDoneRate,
+            score: subConsistentRate !== null ? Math.round(subConsistentRate) : null,
+            categoryPct: roundCategoryPercentages(subConsistentRate, subPartialRate, subNotDoneRate),
+            criteria
+          };
         });
+
+        const obsWithDim = perObsStats
+          .map(st => st.dims[dIdx])
+          .filter(dimSt => dimSt && dimSt.consistentRate !== null);
+
+        const dimConsistentRate = obsWithDim.length > 0
+          ? obsWithDim.reduce((acc, d) => acc + d.consistentRate, 0) / obsWithDim.length
+          : null;
+        const dimPartialRate = obsWithDim.length > 0
+          ? obsWithDim.reduce((acc, d) => acc + d.partialRate, 0) / obsWithDim.length
+          : null;
+        const dimNotDoneRate = obsWithDim.length > 0
+          ? obsWithDim.reduce((acc, d) => acc + d.notDoneRate, 0) / obsWithDim.length
+          : null;
+
+        const dimConsistent = subSections.reduce((a, s) => a + s.consistent, 0);
+        const dimPartial = subSections.reduce((a, s) => a + s.partial, 0);
+        const dimNotDone = subSections.reduce((a, s) => a + s.notDone, 0);
+        const dimNA = subSections.reduce((a, s) => a + s.na, 0);
+        const dimValidTotal = subSections.reduce((a, s) => a + s.validTotal, 0);
+
+        totalConsistent += dimConsistent;
+        totalPartial += dimPartial;
+        totalNotDone += dimNotDone;
+        totalNA += dimNA;
+        totalValid += dimValidTotal;
+
+        return {
+          key: sec.key,
+          title: sec.title,
+          consistent: dimConsistent,
+          partial: dimPartial,
+          notDone: dimNotDone,
+          na: dimNA,
+          validTotal: dimValidTotal,
+          consistentRate: dimConsistentRate,
+          partialRate: dimPartialRate,
+          notDoneRate: dimNotDoneRate,
+          score: dimConsistentRate !== null ? Math.round(dimConsistentRate) : null,
+          categoryPct: roundCategoryPercentages(dimConsistentRate, dimPartialRate, dimNotDoneRate),
+          subSections
+        };
       });
 
-      return { dims, totalValid, totalPts, totalNA };
+      const obsWithOverall = perObsStats
+        .map(st => st.overall)
+        .filter(ov => ov && ov.consistentRate !== null);
+
+      const overallConsistentRate = obsWithOverall.length > 0
+        ? obsWithOverall.reduce((acc, ov) => acc + ov.consistentRate, 0) / obsWithOverall.length
+        : null;
+      const overallPartialRate = obsWithOverall.length > 0
+        ? obsWithOverall.reduce((acc, ov) => acc + ov.partialRate, 0) / obsWithOverall.length
+        : null;
+      const overallNotDoneRate = obsWithOverall.length > 0
+        ? obsWithOverall.reduce((acc, ov) => acc + ov.notDoneRate, 0) / obsWithOverall.length
+        : null;
+
+      return {
+        dims,
+        totalValid,
+        totalConsistent,
+        totalPartial,
+        totalNotDone,
+        totalPts: totalConsistent,
+        totalNA,
+        consistentRate: overallConsistentRate,
+        partialRate: overallPartialRate,
+        notDoneRate: overallNotDoneRate,
+        score: overallConsistentRate !== null ? Math.round(overallConsistentRate) : null,
+        categoryPct: roundCategoryPercentages(overallConsistentRate, overallPartialRate, overallNotDoneRate),
+        effectiveObsCount: effectiveObs.length,
+        rawObsCount: rawObs.length,
+        isSingleObservation: effectiveObs.length === 1
+      };
     }
 
     /**
@@ -553,19 +1087,24 @@
 
             // Critérios elegíveis: apenas aqueles com pelo menos 1 resposta válida no escopo
             if (crit.validTotal > 0) {
-              const pts = crit.consistent * 1.0 + crit.partial * 0.5;
-              const score = Math.round((pts / crit.validTotal) * 100);
+              const score = crit.score !== undefined && crit.score !== null
+                ? crit.score
+                : Math.round((crit.consistent / crit.validTotal) * 100);
 
               let redeScore = null;
               let delta = null;
               if (redeCrit && redeCrit.validTotal > 0) {
-                const redePts = redeCrit.consistent * 1.0 + redeCrit.partial * 0.5;
-                redeScore = Math.round((redePts / redeCrit.validTotal) * 100);
+                redeScore = redeCrit.score !== undefined && redeCrit.score !== null
+                  ? redeCrit.score
+                  : Math.round((redeCrit.consistent / redeCrit.validTotal) * 100);
                 delta = score - redeScore;
               }
 
               const dimTitle = (dim.title || '').replace(/^Dimens[aã]o\s*\d*\s*[:\.\-]?\s*/i, '').trim();
               const subTitle = (sub.title || '').replace(/^Subdimens[aã]o\s*[\d\.]*\s*[:\.\-]?\s*/i, '').trim();
+              const band = typeof getConsistencyBand === 'function'
+                ? getConsistencyBand(score)
+                : { severity: score < 50 ? 'critical' : (score < 75 ? 'warning' : 'stable') };
 
               list.push({
                 critId: crit.id,
@@ -583,7 +1122,7 @@
                 score: score,
                 redeScore: redeScore,
                 delta: delta,
-                severity: score < 60 ? 'critical' : (score < 80 ? 'warning' : 'stable')
+                severity: band.severity
               });
             }
           });
@@ -756,10 +1295,13 @@
       } else {
         listHtml = bottlenecks.map((b, idx) => {
           const rank = idx + 1;
-          const scoreColor = b.score >= 80 ? 'var(--green)' : (b.score >= 60 ? 'var(--yellow)' : 'var(--red)');
+          const scoreColor = typeof getConsistencyBand === 'function' ? getConsistencyBand(b.score).color : (b.score >= 75 ? 'var(--green)' : (b.score >= 50 ? 'var(--yellow)' : 'var(--red)'));
           const safeCritId = String(b.critId || '').replace(/'/g, "\\'");
           const safeSubKey = String(b.subKey || '').replace(/'/g, "\\'");
           const scopeShort = isConsolidatedRede ? 'Rede' : 'Escola';
+          const benchCompareShort = (benchmarkLabelText && benchmarkLabelText !== 'Rede Municipal')
+            ? benchmarkLabelText
+            : 'Média da rede';
           const showRefCompare = (sortMode === 'delta') && !isConsolidatedRede && b.redeScore !== null;
 
           return `
@@ -768,7 +1310,7 @@
               <div class="ind-priority-body">
                 <div class="ind-priority-crit"><strong>[${b.critId}]</strong> ${b.critText}</div>
                 <div class="ind-priority-meta">${b.dimTitle} · ${b.subTitle}</div>
-                ${showRefCompare ? `<div class="ind-priority-compare-line">${scopeShort}: <strong>${b.score}%</strong> · Média da rede: <strong>${b.redeScore}%</strong></div>` : ''}
+                ${showRefCompare ? `<div class="ind-priority-compare-line">${scopeShort}: <strong>${b.score}%</strong> · ${escapeCompareHtml(benchCompareShort)}: <strong>${b.redeScore}%</strong></div>` : ''}
               </div>
               <div class="ind-priority-metrics">
                 <span class="ind-priority-score" style="color:${scoreColor};">${b.score}%</span>
@@ -788,13 +1330,16 @@
         `;
       }
 
+      const deltaBtnTitle = benchmarkLabelText ? `Maior defasagem em relação a ${benchmarkLabelText}` : 'Maior defasagem em relação ao referencial';
+      const deltaBtnLabel = (benchmarkLabelText && benchmarkLabelText.startsWith('Polo')) ? 'vs. Par' : 'vs. Rede';
+
       return `
         <div class="ind-surface-card bottlenecks-priority-block" id="indicatorsSectionBottlenecks">
           <div class="ind-card-head">
             <h3 class="ind-card-title">Prioridades formativas</h3>
             <div class="bottlenecks-toggle-pill ind-segmented-mini">
               <button type="button" class="bottlenecks-toggle-btn ${sortMode === 'absolute' ? 'active' : ''}" onclick="toggleBottlenecksSortMode('absolute')" title="Menores índices no escopo">Atenção</button>
-              <button type="button" class="bottlenecks-toggle-btn ${sortMode === 'delta' ? 'active' : ''}" onclick="toggleBottlenecksSortMode('delta')" title="Maior defasagem em relação ao referencial">vs. Rede</button>
+              <button type="button" class="bottlenecks-toggle-btn ${sortMode === 'delta' ? 'active' : ''}" onclick="toggleBottlenecksSortMode('delta')" title="${escapeCompareHtml(deltaBtnTitle)}">${deltaBtnLabel}</button>
               <button type="button" class="bottlenecks-toggle-btn ${sortMode === 'highest' ? 'active' : ''}" onclick="toggleBottlenecksSortMode('highest')" title="Práticas com maior consistência">Destaques</button>
             </div>
           </div>
@@ -815,8 +1360,635 @@
     }
 
     // =========================================================================
+    // DESTAQUES SISTÊMICOS (PROBLEMAS E VIRTUDES SISTÊMICAS) & REDE DE FORMADORAS
+    // =========================================================================
+
+    function getFormadoraForPolo(poloName) {
+      if (!poloName || !Array.isArray(appState?.teamMembers)) return null;
+      const pNorm = String(poloName).trim().toLowerCase();
+      const poloObj = (typeof findPoloByIdOrName === 'function') ? findPoloByIdOrName(poloName) : null;
+      return appState.teamMembers.find(m => {
+        if (!m || m.roleKey !== 'formador') return false;
+        if (poloObj && poloObj.id && m.poloId && m.poloId === poloObj.id) return true;
+        const mSch = String(m.school || '').trim().toLowerCase();
+        return mSch === pNorm || mSch.includes(pNorm) || pNorm.includes(mSch);
+      }) || null;
+    }
+
+    function getPoloUnitsForUser(user) {
+      if (!user) return [];
+      const userPolo = String(user.school || '').trim().toLowerCase();
+      const poloUnits = (appState.units || []).filter(u => {
+        if (user.poloId && u.poloId && u.poloId === user.poloId) return true;
+        if (!u.polo) return false;
+        const up = String(u.polo).trim().toLowerCase();
+        return up === userPolo || up.includes(userPolo) || userPolo.includes(up);
+      }).map(u => u.name);
+      const supervisedCoords = (appState.teamMembers || []).filter(m =>
+        m && m.roleKey === 'coordenador' && (
+          m.supervisor === user.name ||
+          (user.id && m.supervisorId === user.id) ||
+          (m.school && poloUnits.includes(m.school))
+        )
+      );
+      return Array.from(new Set([...poloUnits, ...supervisedCoords.map(c => c.school)])).filter(Boolean);
+    }
+
+    function getFormadorasPolosDirectory(obsList = null) {
+      const polos = (typeof getAllPolosList === 'function')
+        ? getAllPolosList()
+        : Array.from(new Set((appState.polos || []).map(p => p.name || p).filter(Boolean)));
+      const sourceObs = Array.isArray(obsList) ? obsList : [];
+
+      return polos.slice().sort().map(poloName => {
+        const poloObj = (typeof findPoloByIdOrName === 'function') ? findPoloByIdOrName(poloName) : null;
+        const formadora = getFormadoraForPolo(poloName);
+        const units = getUnitsForPolo(poloName);
+        const obs = sourceObs.filter(o =>
+          (poloObj && poloObj.id && o.poloId === poloObj.id) ||
+          (o.schoolName && units.includes(o.schoolName))
+        );
+        const formadoraName = formadora ? formadora.name : '';
+        const label = formadoraName ? `${poloName} · ${formadoraName}` : poloName;
+        const shortLabel = formadoraName ? `${formadoraName.split(' ')[0]} (${poloName.replace(/^Polo Regional\s*/i, 'P')})` : poloName;
+
+        return {
+          poloName,
+          poloId: poloObj ? poloObj.id : null,
+          formadoraName,
+          formadoraId: formadora ? formadora.id : null,
+          units,
+          obs,
+          obsCount: obs.length,
+          label,
+          shortLabel
+        };
+      });
+    }
+
+    function analyzeSystemicHighlights(scopeHierarchy, benchmarkHierarchy, effectiveScopedObs, activeSections, options = {}) {
+      const result = {
+        difficulties: [],
+        virtues: [],
+        dimStatusMap: {},
+        subStatusMap: {}
+      };
+      if (!scopeHierarchy || !Array.isArray(scopeHierarchy.dims) || scopeHierarchy.dims.length === 0) {
+        return result;
+      }
+
+      const rawObs = Array.isArray(effectiveScopedObs) ? effectiveScopedObs : [];
+      const dedupObs = typeof deduplicateLatestObservations === 'function'
+        ? deduplicateLatestObservations(rawObs)
+        : rawObs;
+      const perObs = dedupObs.map(obs => ({
+        obs,
+        stats: calculateSingleObservationStats(obs, activeSections || [])
+      }));
+
+      const evaluateNode = ({ level, dimIndex, subIndex, subKey, id, title, parentTitle, score, benchScore }) => {
+        if (score === null || score === undefined || Number.isNaN(Number(score))) return;
+
+        let totalObs = 0;
+        let lowObsCount = 0;
+        let attentionObsCount = 0;
+        let highObsCount = 0;
+        let veryHighObsCount = 0;
+        const schoolBuckets = new Map();
+
+        perObs.forEach(({ obs, stats }) => {
+          const dSt = stats && stats.dims ? stats.dims[dimIndex] : null;
+          const nodeSt = level === 'dim'
+            ? dSt
+            : (dSt && dSt.subSections ? dSt.subSections[subIndex] : null);
+          if (!nodeSt || nodeSt.score === null || nodeSt.score === undefined) return;
+
+          const sVal = nodeSt.score;
+          totalObs++;
+          if (sVal < 50) lowObsCount++;
+          if (sVal < 65) attentionObsCount++;
+          if (sVal >= 75) highObsCount++;
+          if (sVal >= 80) veryHighObsCount++;
+
+          const schKey = obs.schoolName || obs.escolaId || 'Unidade';
+          if (!schoolBuckets.has(schKey)) schoolBuckets.set(schKey, []);
+          schoolBuckets.get(schKey).push(sVal);
+        });
+
+        let totalSchools = 0;
+        let lowSchoolsCount = 0;
+        let attentionSchoolsCount = 0;
+        let highSchoolsCount = 0;
+        schoolBuckets.forEach(scoresArr => {
+          if (!scoresArr.length) return;
+          totalSchools++;
+          const avg = scoresArr.reduce((a, b) => a + b, 0) / scoresArr.length;
+          if (avg < 50) lowSchoolsCount++;
+          if (avg < 65) attentionSchoolsCount++;
+          if (avg >= 75) highSchoolsCount++;
+        });
+
+        const delta = (benchScore !== null && benchScore !== undefined) ? (score - benchScore) : null;
+        const lowRatio = totalObs > 0 ? (lowObsCount / totalObs) : 0;
+        const attRatio = totalObs > 0 ? (attentionObsCount / totalObs) : 0;
+        const highRatio = totalObs > 0 ? (highObsCount / totalObs) : 0;
+
+        let status = null;
+        let tier = null;
+        let badgeLabel = '';
+
+        if (score < 50) {
+          status = 'systemic_difficulty';
+          tier = 'critical';
+          badgeLabel = (totalObs >= 2 && lowRatio >= 0.5) ? 'Dificuldade comum' : 'Dificuldade crítica';
+        } else if (score < 65 && ((totalObs >= 2 && attRatio >= 0.5) || (delta !== null && delta <= -10))) {
+          status = 'systemic_difficulty';
+          tier = 'warning';
+          badgeLabel = 'Atenção comum';
+        } else if (score >= 80) {
+          status = 'systemic_virtue';
+          tier = 'strong';
+          badgeLabel = (totalObs >= 2 && highRatio >= 0.6) ? 'Virtude comum' : 'Prática muito boa';
+        } else if (score >= 75 && ((totalObs >= 2 && highRatio >= 0.6) || (delta !== null && delta >= 10))) {
+          status = 'systemic_virtue';
+          tier = 'strong';
+          badgeLabel = 'Virtude consolidada';
+        }
+
+        if (!status) return;
+
+        const obsWord = totalObs === 1 ? 'turma' : 'turmas';
+        const schWord = totalSchools === 1 ? 'escola' : 'escolas';
+        let spreadText = '';
+        if (totalObs > 0) {
+          if (status === 'systemic_difficulty') {
+            spreadText = `${attentionObsCount} de ${totalObs} ${obsWord} em alerta`;
+          } else {
+            spreadText = `${highObsCount} de ${totalObs} ${obsWord} consolidadas`;
+          }
+          if (totalSchools > 1) {
+            spreadText += ` · ${totalSchools} ${schWord}`;
+          }
+        }
+
+        const item = {
+          level,
+          dimIndex,
+          subIndex: subIndex !== undefined ? subIndex : null,
+          subKey: subKey || null,
+          id,
+          title,
+          parentTitle: parentTitle || '',
+          score,
+          benchScore: (benchScore !== null && benchScore !== undefined) ? benchScore : null,
+          delta,
+          totalObs,
+          lowObsCount,
+          attentionObsCount,
+          highObsCount,
+          veryHighObsCount,
+          totalSchools,
+          lowSchoolsCount,
+          attentionSchoolsCount,
+          highSchoolsCount,
+          status,
+          tier,
+          badgeLabel,
+          spreadText
+        };
+
+        if (level === 'dim') {
+          result.dimStatusMap[dimIndex] = item;
+        } else if (subKey) {
+          result.subStatusMap[subKey] = item;
+        }
+
+        if (status === 'systemic_difficulty') {
+          result.difficulties.push(item);
+        } else {
+          result.virtues.push(item);
+        }
+      };
+
+      scopeHierarchy.dims.forEach((dim, dIdx) => {
+        const cleanDimTitle = (dim.title || '').replace(/^Dimens[aã]o\s*\d*\s*[:\.\-]?\s*/i, '').trim();
+        const dimDisplay = `${dIdx + 1}. ${cleanDimTitle}`;
+        const benchDim = (benchmarkHierarchy && benchmarkHierarchy.dims && benchmarkHierarchy.dims[dIdx])
+          ? benchmarkHierarchy.dims[dIdx]
+          : null;
+
+        evaluateNode({
+          level: 'dim',
+          dimIndex: dIdx,
+          subIndex: null,
+          subKey: null,
+          id: dim.key || `dim_${dIdx}`,
+          title: dimDisplay,
+          parentTitle: '',
+          score: dim.score,
+          benchScore: benchDim ? benchDim.score : null
+        });
+
+        (dim.subSections || []).forEach((sub, sIdx) => {
+          const cleanSubTitle = (sub.title || '').replace(/^Subdimens[aã]o\s*[\d\.]*\s*[:\.\-]?\s*/i, '').trim();
+          const subDisplay = `${sub.id} ${cleanSubTitle}`;
+          const benchSub = (benchDim && benchDim.subSections && benchDim.subSections[sIdx])
+            ? benchDim.subSections[sIdx]
+            : null;
+
+          evaluateNode({
+            level: 'subdim',
+            dimIndex: dIdx,
+            subIndex: sIdx,
+            subKey: `sub_${dIdx}_${sIdx}`,
+            id: sub.id,
+            title: subDisplay,
+            parentTitle: dimDisplay,
+            score: sub.score,
+            benchScore: benchSub ? benchSub.score : null
+          });
+        });
+      });
+
+      result.difficulties.sort((a, b) => {
+        if (a.score !== b.score) return a.score - b.score;
+        const ratioA = a.totalObs > 0 ? (a.attentionObsCount / a.totalObs) : 0;
+        const ratioB = b.totalObs > 0 ? (b.attentionObsCount / b.totalObs) : 0;
+        if (ratioB !== ratioA) return ratioB - ratioA;
+        if (a.delta !== null && b.delta !== null && a.delta !== b.delta) return a.delta - b.delta;
+        return a.level === 'dim' ? -1 : 1;
+      });
+
+      result.virtues.sort((a, b) => {
+        if (b.score !== a.score) return b.score - a.score;
+        const ratioA = a.totalObs > 0 ? (a.highObsCount / a.totalObs) : 0;
+        const ratioB = b.totalObs > 0 ? (b.highObsCount / b.totalObs) : 0;
+        if (ratioB !== ratioA) return ratioB - ratioA;
+        if (a.delta !== null && b.delta !== null && a.delta !== b.delta) return b.delta - a.delta;
+        return a.level === 'dim' ? -1 : 1;
+      });
+
+      return result;
+    }
+
+    function setSystemicHighlightsLevelFilter(level) {
+      appState.indicatorsSystemicLevelFilter = ['all', 'dims', 'subdims'].includes(level) ? level : 'all';
+      saveState();
+      renderIndicatorsScreen();
+    }
+
+    function toggleSystemicHighlightsShowAll() {
+      appState.indicatorsSystemicShowAll = !Boolean(appState.indicatorsSystemicShowAll);
+      saveState();
+      renderIndicatorsScreen();
+    }
+
+    function locateDimensionOrSubdimensionInDrilldown(dimIndex, subKey = null) {
+      if (!appState.expandedDrilldowns) appState.expandedDrilldowns = {};
+      appState.expandedDrilldowns[`dim_${dimIndex}`] = true;
+      if (subKey) {
+        appState.expandedDrilldowns[subKey] = true;
+      }
+      setIndicatorsLens('evolution');
+
+      setTimeout(() => {
+        let domId = `drilldownDimGroup_${dimIndex}`;
+        if (subKey && String(subKey).startsWith('sub_')) {
+          const parts = String(subKey).split('_');
+          if (parts.length === 3) {
+            domId = `drilldownSub_${parts[1]}_${parts[2]}`;
+          }
+        }
+        const targetEl = document.getElementById(domId) || document.getElementById(`drilldownDimGroup_${dimIndex}`);
+        if (targetEl) {
+          targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          targetEl.classList.remove('highlight-bottleneck-pulse');
+          void targetEl.offsetWidth;
+          targetEl.classList.add('highlight-bottleneck-pulse');
+        }
+      }, 100);
+    }
+
+    function renderSystemicHighlightsSection(systemicData, options = {}) {
+      if (!systemicData) return '';
+      const levelFilter = appState.indicatorsSystemicLevelFilter || 'all';
+      const showAll = Boolean(appState.indicatorsSystemicShowAll);
+      const showRef = Boolean(options.showNetworkRef);
+      const benchShort = options.benchRefShortName || 'rede';
+
+      const matchesLevel = (item) => {
+        if (levelFilter === 'dims') return item.level === 'dim';
+        if (levelFilter === 'subdims') return item.level === 'subdim';
+        return true;
+      };
+
+      const filteredDiffs = (systemicData.difficulties || []).filter(matchesLevel);
+      const filteredVirtues = (systemicData.virtues || []).filter(matchesLevel);
+      const visibleDiffs = showAll ? filteredDiffs : filteredDiffs.slice(0, 3);
+      const visibleVirtues = showAll ? filteredVirtues : filteredVirtues.slice(0, 3);
+      const hasOverflow = filteredDiffs.length > 3 || filteredVirtues.length > 3;
+
+      const buildItemHtml = (item, isDifficulty) => {
+        const levelTag = item.level === 'dim' ? 'Dimensão' : 'Subdimensão';
+        const subArg = item.subKey ? `'${item.subKey}'` : 'null';
+        const deltaText = (showRef && item.delta !== null)
+          ? `${item.delta > 0 ? '+' : ''}${item.delta}% vs. ${benchShort}`
+          : '';
+        const metaParts = [item.spreadText, deltaText].filter(Boolean).join(' · ');
+
+        return `
+          <button type="button" class="ind-systemic-item ${isDifficulty ? 'is-difficulty' : 'is-virtue'}" onclick="locateDimensionOrSubdimensionInDrilldown(${item.dimIndex}, ${subArg})">
+            <div class="ind-systemic-item-body">
+              <div class="ind-systemic-item-top">
+                <span class="ind-systemic-level-tag">${levelTag}</span>
+                <span class="ind-systemic-tier-tag ${item.tier === 'critical' ? 'is-critical' : (isDifficulty ? 'is-warning' : 'is-strong')}">${escapeCompareHtml(item.badgeLabel)}</span>
+              </div>
+              <div class="ind-systemic-title">${escapeCompareHtml(item.title)}</div>
+              ${item.parentTitle ? `<div class="ind-systemic-parent">${escapeCompareHtml(item.parentTitle)}</div>` : ''}
+              ${metaParts ? `<div class="ind-systemic-meta">${escapeCompareHtml(metaParts)}</div>` : ''}
+            </div>
+            <div class="ind-systemic-score-col">
+              <strong class="ind-systemic-score ${isDifficulty ? 'is-difficulty' : 'is-virtue'}">${item.score}%</strong>
+              ${renderChevronSvg(false)}
+            </div>
+          </button>
+        `;
+      };
+
+      return `
+        <div class="ind-surface-card" id="indicatorsSystemicHighlightsCard">
+          <div class="ind-card-head">
+            <div>
+              <h3 class="ind-card-title">Problemas e virtudes sistêmicas</h3>
+              <div class="ind-muted-count">Dimensões e subdimensões com maior fragilidade ou solidez neste recorte</div>
+            </div>
+            <div class="ind-segmented-mini" role="group" aria-label="Filtrar nível sistêmico">
+              <button type="button" class="bottlenecks-toggle-btn ${levelFilter === 'all' ? 'active' : ''}" onclick="setSystemicHighlightsLevelFilter('all')">Todos</button>
+              <button type="button" class="bottlenecks-toggle-btn ${levelFilter === 'dims' ? 'active' : ''}" onclick="setSystemicHighlightsLevelFilter('dims')">Dimensões</button>
+              <button type="button" class="bottlenecks-toggle-btn ${levelFilter === 'subdims' ? 'active' : ''}" onclick="setSystemicHighlightsLevelFilter('subdims')">Subdimensões</button>
+            </div>
+          </div>
+
+          <div class="ind-systemic-grid">
+            <div class="ind-systemic-col is-difficulty">
+              <div class="ind-systemic-col-head">
+                <span class="ind-systemic-col-title">Dificuldades sistêmicas</span>
+                <span class="ind-systemic-col-count">${filteredDiffs.length}</span>
+              </div>
+              <div class="ind-systemic-list">
+                ${visibleDiffs.length > 0
+                  ? visibleDiffs.map(item => buildItemHtml(item, true)).join('')
+                  : `<div class="ind-empty-subtle">Nenhuma dimensão ou subdimensão em alerta sistêmico neste recorte.</div>`}
+              </div>
+            </div>
+
+            <div class="ind-systemic-col is-virtue">
+              <div class="ind-systemic-col-head">
+                <span class="ind-systemic-col-title">Virtudes sistêmicas</span>
+                <span class="ind-systemic-col-count">${filteredVirtues.length}</span>
+              </div>
+              <div class="ind-systemic-list">
+                ${visibleVirtues.length > 0
+                  ? visibleVirtues.map(item => buildItemHtml(item, false)).join('')
+                  : `<div class="ind-empty-subtle">Nenhuma dimensão ou subdimensão acima do limiar de virtude neste recorte.</div>`}
+              </div>
+            </div>
+          </div>
+
+          ${hasOverflow ? `
+            <div class="ind-card-foot" style="justify-content:flex-end;">
+              <button type="button" class="ind-inline-link" onclick="toggleSystemicHighlightsShowAll()">
+                ${showAll ? 'Mostrar principais' : 'Ver todos os destaques'}
+              </button>
+            </div>
+          ` : ''}
+        </div>
+      `;
+    }
+
+    function collectFlatCriteriaFromHierarchy(scopeHierarchy, benchmarkHierarchy = null) {
+      const items = [];
+      if (!scopeHierarchy || !Array.isArray(scopeHierarchy.dims)) return items;
+      scopeHierarchy.dims.forEach((dim, dIdx) => {
+        (dim.subSections || []).forEach((sub, sIdx) => {
+          const subKey = `sub_${dIdx}_${sIdx}`;
+          (sub.criteria || []).forEach((crit, cIdx) => {
+            if (!crit || crit.validTotal <= 0) return;
+            const score = (crit.score !== undefined && crit.score !== null)
+              ? crit.score
+              : Math.round((crit.consistent / crit.validTotal) * 100);
+            let benchScore = null;
+            if (benchmarkHierarchy && benchmarkHierarchy.dims && benchmarkHierarchy.dims[dIdx]) {
+              const rDim = benchmarkHierarchy.dims[dIdx];
+              const rCrit = rDim.subSections && rDim.subSections[sIdx] && rDim.subSections[sIdx].criteria && rDim.subSections[sIdx].criteria[cIdx];
+              if (rCrit && rCrit.validTotal > 0) {
+                benchScore = (rCrit.score !== undefined && rCrit.score !== null)
+                  ? rCrit.score
+                  : Math.round((rCrit.consistent / rCrit.validTotal) * 100);
+              }
+            }
+            items.push({
+              critId: crit.id,
+              critText: crit.text,
+              dimIndex: dIdx,
+              subKey,
+              score,
+              delta: benchScore !== null ? (score - benchScore) : null,
+              consistent: crit.consistent || 0,
+              partial: crit.partial || 0,
+              notDone: crit.notDone || 0,
+              validTotal: crit.validTotal || 0
+            });
+          });
+        });
+      });
+      return items;
+    }
+
+    function renderItemsHighlightsSection(options = {}) {
+      const isIndividualScope = Boolean(options.isIndividualScope);
+      const scopeHierarchy = options.scopeHierarchy;
+      const benchmarkHierarchy = options.benchmarkHierarchy || null;
+      const scopedObsAllYear = Array.isArray(options.scopedObsAllYear) ? options.scopedObsAllYear : [];
+      const activeSections = options.activeSections || [];
+      const showRef = Boolean(options.showNetworkRef);
+      const benchShort = options.benchRefShortName || 'rede';
+      const showAll = Boolean(appState.indicatorsSystemicShowAll);
+
+      let cardTitle = 'Dificuldades e virtudes comuns';
+      let cardSubtitle = '5 itens menos e mais reportados como consistentes neste recorte';
+      let leftTitle = 'Dificuldades comuns';
+      let rightTitle = 'Virtudes comuns';
+      let leftEmpty = 'Nenhum item com defasagem identificado neste recorte.';
+      let rightEmpty = 'Nenhum item reportado como consistente neste recorte.';
+      let difficulties = [];
+      let virtues = [];
+      let totalDiffsCount = 0;
+      let totalVirtuesCount = 0;
+
+      if (isIndividualScope) {
+        cardTitle = 'Dificuldades e virtudes persistentes';
+        cardSubtitle = 'Itens que permaneceram não consistentes ou consistentes ao longo das observações do ano';
+        leftTitle = 'Dificuldades persistentes';
+        rightTitle = 'Virtudes persistentes';
+        leftEmpty = 'Nenhum item permaneceu não consistente nas observações analisadas.';
+        rightEmpty = 'Nenhum item permaneceu consistente nas observações analisadas.';
+
+        const yearStats = calculateHierarchyStats(scopedObsAllYear, activeSections, { latestPerEntity: false });
+        const yearCriteria = collectFlatCriteriaFromHierarchy(yearStats, null);
+        const totalYearObs = scopedObsAllYear.length;
+
+        const rawDiffs = yearCriteria.filter(it => it.consistent === 0 && (it.partial + it.notDone) > 0);
+        const rawVirtues = yearCriteria.filter(it => it.consistent === it.validTotal && it.validTotal > 0);
+
+        const multiDiffs = totalYearObs >= 2 ? rawDiffs.filter(it => it.validTotal >= 2) : rawDiffs;
+        const multiVirtues = totalYearObs >= 2 ? rawVirtues.filter(it => it.validTotal >= 2) : rawVirtues;
+
+        const orderedDiffs = (multiDiffs.length > 0 ? multiDiffs : rawDiffs).slice().sort((a, b) =>
+          (b.validTotal - a.validTotal) || (b.notDone - a.notDone) || String(a.critId).localeCompare(String(b.critId))
+        );
+        const orderedVirtues = (multiVirtues.length > 0 ? multiVirtues : rawVirtues).slice().sort((a, b) =>
+          (b.validTotal - a.validTotal) || String(a.critId).localeCompare(String(b.critId))
+        );
+
+        totalDiffsCount = orderedDiffs.length;
+        totalVirtuesCount = orderedVirtues.length;
+        difficulties = showAll ? orderedDiffs : orderedDiffs.slice(0, 5);
+        virtues = showAll ? orderedVirtues : orderedVirtues.slice(0, 5);
+      } else {
+        const flatCriteria = collectFlatCriteriaFromHierarchy(scopeHierarchy, benchmarkHierarchy);
+        if (flatCriteria.length === 0) return '';
+
+        const orderedDiffs = flatCriteria
+          .filter(it => it.score < 100)
+          .slice()
+          .sort((a, b) => (a.score - b.score) || (b.notDone - a.notDone) || (b.validTotal - a.validTotal));
+        difficulties = orderedDiffs.slice(0, 5);
+        totalDiffsCount = difficulties.length;
+
+        const diffIds = new Set(difficulties.map(d => d.critId));
+        const orderedVirtues = flatCriteria
+          .filter(it => it.score > 0 && !diffIds.has(it.critId))
+          .slice()
+          .sort((a, b) => (b.score - a.score) || (b.consistent - a.consistent) || (a.notDone - b.notDone));
+        virtues = orderedVirtues.slice(0, 5);
+        totalVirtuesCount = virtues.length;
+      }
+
+      const hasOverflow = isIndividualScope && (totalDiffsCount > 5 || totalVirtuesCount > 5);
+
+      const buildItemHtml = (item, isDifficulty) => {
+        let metaText = '';
+        let scoreDisplay = `${item.score}%`;
+        if (isIndividualScope) {
+          if (isDifficulty) {
+            metaText = item.validTotal >= 2
+              ? `Não consistente em ${item.validTotal}/${item.validTotal} observações no ano`
+              : 'Não consistente na observação registrada';
+            scoreDisplay = '0%';
+          } else {
+            metaText = item.validTotal >= 2
+              ? `Consistente em ${item.validTotal}/${item.validTotal} observações no ano`
+              : 'Consistente na observação registrada';
+            scoreDisplay = '100%';
+          }
+        } else {
+          const deltaText = (showRef && item.delta !== null)
+            ? `${item.delta > 0 ? '+' : ''}${item.delta}% vs. ${benchShort}`
+            : '';
+          metaText = [`${item.consistent}/${item.validTotal} consistentes`, deltaText].filter(Boolean).join(' · ');
+        }
+
+        return `
+          <button type="button" class="ind-systemic-item ${isDifficulty ? 'is-difficulty' : 'is-virtue'}" onclick="locateBottleneckCriterionInDrilldown('${escapeCompareHtml(item.critId)}', ${item.dimIndex}, '${escapeCompareHtml(item.subKey)}')">
+            <div class="ind-systemic-item-body">
+              <div class="ind-systemic-title"><span class="ind-item-code-tag">${escapeCompareHtml(item.critId)}</span>${escapeCompareHtml(item.critText)}</div>
+              ${metaText ? `<div class="ind-systemic-meta">${escapeCompareHtml(metaText)}</div>` : ''}
+            </div>
+            <div class="ind-systemic-score-col">
+              <strong class="ind-systemic-score ${isDifficulty ? 'is-difficulty' : 'is-virtue'}">${scoreDisplay}</strong>
+              ${renderChevronSvg(false)}
+            </div>
+          </button>
+        `;
+      };
+
+      return `
+        <div class="ind-surface-card" id="indicatorsSystemicHighlightsCard">
+          <div class="ind-card-head">
+            <div>
+              <h3 class="ind-card-title">${cardTitle}</h3>
+              <div class="ind-muted-count">${cardSubtitle}</div>
+            </div>
+          </div>
+
+          <div class="ind-systemic-grid">
+            <div class="ind-systemic-col is-difficulty">
+              <div class="ind-systemic-col-head">
+                <span class="ind-systemic-col-title">${leftTitle}</span>
+                <span class="ind-systemic-col-count">${totalDiffsCount}</span>
+              </div>
+              <div class="ind-systemic-list">
+                ${difficulties.length > 0
+                  ? difficulties.map(item => buildItemHtml(item, true)).join('')
+                  : `<div class="ind-empty-subtle">${leftEmpty}</div>`}
+              </div>
+            </div>
+
+            <div class="ind-systemic-col is-virtue">
+              <div class="ind-systemic-col-head">
+                <span class="ind-systemic-col-title">${rightTitle}</span>
+                <span class="ind-systemic-col-count">${totalVirtuesCount}</span>
+              </div>
+              <div class="ind-systemic-list">
+                ${virtues.length > 0
+                  ? virtues.map(item => buildItemHtml(item, false)).join('')
+                  : `<div class="ind-empty-subtle">${rightEmpty}</div>`}
+              </div>
+            </div>
+          </div>
+
+          ${hasOverflow ? `
+            <div class="ind-card-foot" style="justify-content:flex-end;">
+              <button type="button" class="ind-inline-link" onclick="toggleSystemicHighlightsShowAll()">
+                ${showAll ? 'Mostrar principais' : 'Ver todos'}
+              </button>
+            </div>
+          ` : ''}
+        </div>
+      `;
+    }
+
+    // =========================================================================
     // PILAR 9: CONTROLADORES DA GAVETA DESLIZANTE E GATILHO FLUTUANTE MOBILE
     // =========================================================================
+
+    function syncMobileIndicatorsNetworkRefUI() {
+      const deskWrap = document.getElementById('indicatorsNetworkRefWrap');
+      const deskLabel = document.getElementById('indicatorsNetworkRefLabel');
+      const mobGroup = document.getElementById('mobileIndNetworkRefGroup');
+      const mobBtn = document.getElementById('btnMobileIndNetworkRefToggle');
+      const mobLabel = document.getElementById('mobileIndNetworkRefLabel');
+      const isVisible = deskWrap ? (deskWrap.style.display !== 'none') : true;
+      if (mobGroup) {
+        mobGroup.style.display = isVisible ? 'block' : 'none';
+      }
+      const isOn = (appState.indicatorsShowNetworkRef !== false);
+      if (mobBtn) {
+        mobBtn.classList.toggle('is-on', isOn);
+        mobBtn.setAttribute('aria-pressed', isOn ? 'true' : 'false');
+      }
+      if (mobLabel && deskLabel && deskLabel.innerText) {
+        mobLabel.innerText = deskLabel.innerText;
+      }
+    }
+
+    function toggleMobileIndicatorsNetworkRef() {
+      if (typeof toggleIndicatorsNetworkRef === 'function') {
+        toggleIndicatorsNetworkRef();
+      }
+      syncMobileIndicatorsNetworkRefUI();
+    }
 
     function openMobileIndicatorsFiltersModal() {
       const modal = document.getElementById('modalIndicatorsFiltersMobile');
@@ -826,6 +1998,7 @@
       const deskTarget = document.getElementById('indicatorsTargetTypeFilter');
       const deskUnit = document.getElementById('indicatorsUnitFilter');
       const deskMember = document.getElementById('indicatorsMemberFilter');
+      const deskTeacher = document.getElementById('indicatorsTeacherFilter');
       const deskBim = document.getElementById('indicatorsBimesterFilter');
 
       const mobTargetGroup = document.getElementById('mobileIndTargetTypeGroup');
@@ -833,6 +2006,9 @@
       const mobUnit = document.getElementById('mobileIndUnitFilter');
       const mobMember = document.getElementById('mobileIndMemberFilter');
       const mobMemberLabel = document.getElementById('mobileIndMemberLabel');
+      const mobTeacherGroup = document.getElementById('mobileIndTeacherGroup');
+      const mobTeacher = document.getElementById('mobileIndTeacherFilter');
+      const mobClearTeacherBtn = document.getElementById('btnMobileIndClearTeacher');
       const mobBim = document.getElementById('mobileIndBimesterFilter');
       const mobClearBtn = document.getElementById('btnMobileIndClearMember');
 
@@ -861,7 +2037,8 @@
         mobUnitLabel.innerText = deskUnitLabel.innerText;
       }
 
-      // 3. Clona opções e sincroniza valor de Docente/Turma
+      // 3. Clona opções e sincroniza valor de Docente/Turma e Professor(a)
+      const targetType = (deskTarget && deskTarget.value) || 'professora';
       if (mobMember && deskMember) {
         mobMember.innerHTML = deskMember.innerHTML;
         mobMember.value = deskMember.value;
@@ -871,8 +2048,17 @@
         }
       }
       if (mobMemberLabel && deskMember) {
-        const targetType = (deskTarget && deskTarget.value) || 'professora';
         mobMemberLabel.innerText = targetType === 'coordenador' ? 'Coordenador(a)' : 'Turma';
+      }
+      if (mobTeacherGroup) {
+        mobTeacherGroup.style.display = targetType === 'coordenador' ? 'none' : 'block';
+      }
+      if (mobTeacher && deskTeacher) {
+        mobTeacher.innerHTML = deskTeacher.innerHTML;
+        mobTeacher.value = deskTeacher.value;
+        if (mobClearTeacherBtn) {
+          mobClearTeacherBtn.style.display = (mobTeacher.value && mobTeacher.value !== 'ALL') ? 'inline' : 'none';
+        }
       }
 
       // 4. Sincroniza valor de Bimestre
@@ -893,6 +2079,9 @@
         mobBenchGroup.style.display = deskBench.disabled ? 'none' : 'block';
       }
 
+      syncMobileIndicatorsNetworkRefUI();
+      syncIndicatorsMutualFilterState();
+
       modal.classList.add('active');
     }
 
@@ -906,11 +2095,16 @@
       const deskTarget = document.getElementById('indicatorsTargetTypeFilter');
       const deskUnit = document.getElementById('indicatorsUnitFilter');
       const deskMember = document.getElementById('indicatorsMemberFilter');
+      const deskTeacher = document.getElementById('indicatorsTeacherFilter');
       const deskBim = document.getElementById('indicatorsBimesterFilter');
 
       const mobTarget = document.getElementById('mobileIndTargetTypeFilter');
       const mobUnit = document.getElementById('mobileIndUnitFilter');
       const mobMember = document.getElementById('mobileIndMemberFilter');
+      const mobMemberLabel = document.getElementById('mobileIndMemberLabel');
+      const mobTeacherGroup = document.getElementById('mobileIndTeacherGroup');
+      const mobTeacher = document.getElementById('mobileIndTeacherFilter');
+      const mobClearTeacherBtn = document.getElementById('btnMobileIndClearTeacher');
       const mobBim = document.getElementById('mobileIndBimesterFilter');
       const mobClearBtn = document.getElementById('btnMobileIndClearMember');
 
@@ -935,18 +2129,56 @@
         if (mobMemberLabel && deskMember) {
           mobMemberLabel.innerText = mobTarget.value === 'coordenador' ? 'Coordenador(a)' : 'Turma';
         }
+        if (mobTeacherGroup) {
+          mobTeacherGroup.style.display = mobTarget.value === 'coordenador' ? 'none' : 'block';
+        }
+        if (deskTeacher && mobTeacher) {
+          mobTeacher.innerHTML = deskTeacher.innerHTML;
+          mobTeacher.value = deskTeacher.value;
+        }
       } else if (field === 'unit' && deskUnit && mobUnit) {
         deskUnit.value = mobUnit.value;
         onIndicatorsUnitChange();
-        // Repopula o seletor móvel de membros após mudança de unidade
+        // Repopula o seletor móvel de membros, professores e referencial após mudança de unidade
         if (deskMember && mobMember) {
           mobMember.innerHTML = deskMember.innerHTML;
           mobMember.value = deskMember.value;
         }
+        if (deskTeacher && mobTeacher) {
+          mobTeacher.innerHTML = deskTeacher.innerHTML;
+          mobTeacher.value = deskTeacher.value;
+        }
+        const deskBench = document.getElementById('indicatorsBenchmarkFilter');
+        const mobBench = document.getElementById('mobileIndBenchmarkFilter');
+        const mobBenchGroup = document.getElementById('mobileIndBenchmarkGroup');
+        if (deskBench && mobBench) {
+          mobBench.innerHTML = deskBench.innerHTML;
+          mobBench.value = deskBench.value;
+          mobBench.disabled = deskBench.disabled;
+        }
+        if (mobBenchGroup && deskBench) {
+          mobBenchGroup.style.display = deskBench.disabled ? 'none' : 'block';
+        }
+        syncMobileIndicatorsNetworkRefUI();
       } else if (field === 'member' && deskMember && mobMember) {
         deskMember.value = mobMember.value;
+        if (mobMember.value !== 'ALL') {
+          if (mobTeacher) mobTeacher.value = 'ALL';
+          if (deskTeacher) deskTeacher.value = 'ALL';
+          if (mobClearTeacherBtn) mobClearTeacherBtn.style.display = 'none';
+        }
         if (mobClearBtn) {
           mobClearBtn.style.display = (mobMember.value !== 'ALL') ? 'inline' : 'none';
+        }
+      } else if (field === 'teacher' && deskTeacher && mobTeacher) {
+        deskTeacher.value = mobTeacher.value;
+        if (mobTeacher.value !== 'ALL') {
+          if (mobMember) mobMember.value = 'ALL';
+          if (deskMember) deskMember.value = 'ALL';
+          if (mobClearBtn) mobClearBtn.style.display = 'none';
+        }
+        if (mobClearTeacherBtn) {
+          mobClearTeacherBtn.style.display = (mobTeacher.value !== 'ALL') ? 'inline' : 'none';
         }
       } else if (field === 'bimester' && deskBim && mobBim) {
         deskBim.value = mobBim.value;
@@ -958,7 +2190,9 @@
           appState.indicatorsBenchmark = mobBench.value;
           onIndicatorsBenchmarkChange();
         }
+        syncMobileIndicatorsNetworkRefUI();
       }
+      syncIndicatorsMutualFilterState();
     }
 
     function clearMobileIndicatorsMemberFilter() {
@@ -968,6 +2202,17 @@
       if (deskMember) deskMember.value = 'ALL';
       const mobClearBtn = document.getElementById('btnMobileIndClearMember');
       if (mobClearBtn) mobClearBtn.style.display = 'none';
+      syncIndicatorsMutualFilterState();
+    }
+
+    function clearMobileIndicatorsTeacherFilter() {
+      const mobTeacher = document.getElementById('mobileIndTeacherFilter');
+      const deskTeacher = document.getElementById('indicatorsTeacherFilter');
+      if (mobTeacher) mobTeacher.value = 'ALL';
+      if (deskTeacher) deskTeacher.value = 'ALL';
+      const mobClearTeacherBtn = document.getElementById('btnMobileIndClearTeacher');
+      if (mobClearTeacherBtn) mobClearTeacherBtn.style.display = 'none';
+      syncIndicatorsMutualFilterState();
     }
 
     function resetMobileIndicatorsFilters() {
@@ -975,11 +2220,13 @@
       const deskTarget = document.getElementById('indicatorsTargetTypeFilter');
       const deskUnit = document.getElementById('indicatorsUnitFilter');
       const deskMember = document.getElementById('indicatorsMemberFilter');
+      const deskTeacher = document.getElementById('indicatorsTeacherFilter');
       const deskBim = document.getElementById('indicatorsBimesterFilter');
 
       if (deskTarget) deskTarget.value = 'professora';
       if (deskUnit) deskUnit.value = (user.roleKey === 'coordenador' && user.school) ? user.school : 'ALL';
       if (deskMember) deskMember.value = 'ALL';
+      if (deskTeacher) deskTeacher.value = 'ALL';
       if (deskBim) deskBim.value = 'ALL';
 
       // Re-executa os handlers para repopular dependências
@@ -988,6 +2235,7 @@
 
       // Atualiza os seletores móveis espelhados
       openMobileIndicatorsFiltersModal();
+      syncMobileIndicatorsNetworkRefUI();
       showToast('Filtros restaurados para o padrão.');
     }
 
@@ -995,17 +2243,25 @@
       const mobTarget = document.getElementById('mobileIndTargetTypeFilter');
       const mobUnit = document.getElementById('mobileIndUnitFilter');
       const mobMember = document.getElementById('mobileIndMemberFilter');
+      const mobTeacher = document.getElementById('mobileIndTeacherFilter');
       const mobBim = document.getElementById('mobileIndBimesterFilter');
 
       const deskTarget = document.getElementById('indicatorsTargetTypeFilter');
       const deskUnit = document.getElementById('indicatorsUnitFilter');
       const deskMember = document.getElementById('indicatorsMemberFilter');
+      const deskTeacher = document.getElementById('indicatorsTeacherFilter');
       const deskBim = document.getElementById('indicatorsBimesterFilter');
 
       if (deskTarget && mobTarget && mobTarget.value) deskTarget.value = mobTarget.value;
       if (deskUnit && mobUnit && mobUnit.value) deskUnit.value = mobUnit.value;
       if (deskMember && mobMember && mobMember.value) deskMember.value = mobMember.value;
+      if (deskTeacher && mobTeacher && mobTeacher.value) deskTeacher.value = mobTeacher.value;
       if (deskBim && mobBim && mobBim.value) deskBim.value = mobBim.value;
+
+      // Garante exclusão mútua ao aplicar
+      if (deskMember && deskTeacher && deskMember.value !== 'ALL' && deskTeacher.value !== 'ALL') {
+        deskTeacher.value = 'ALL';
+      }
 
       renderIndicatorsScreen();
 
@@ -1022,10 +2278,12 @@
       const user = getCurrentUser();
       const unitSelect = document.getElementById('indicatorsUnitFilter');
       const memberSelect = document.getElementById('indicatorsMemberFilter');
+      const teacherSelect = document.getElementById('indicatorsTeacherFilter');
       const bimesterSelect = document.getElementById('indicatorsBimesterFilter');
 
       const activeUnit = (unitSelect && unitSelect.value) ? unitSelect.value : (user.school || 'Todas UEs');
       const activeMember = (memberSelect && memberSelect.value) ? memberSelect.value : 'ALL';
+      const activeTeacher = (teacherSelect && teacherSelect.value) ? teacherSelect.value : 'ALL';
       const activeBim = (bimesterSelect && bimesterSelect.value) ? bimesterSelect.value : 'ALL';
 
       const targetTypeSelect = document.getElementById('indicatorsTargetTypeFilter');
@@ -1034,11 +2292,18 @@
       let unitLabel = activeUnit === 'ALL' 
         ? (targetType === 'coordenador' ? 'Todos Polos' : 'Todas UEs') 
         : activeUnit.replace(/^(CEI|EMEI|CMEI)\s+/i, '');
-      let memberLabel = activeMember === 'ALL' ? 'Visão Geral' : activeMember.split(' ')[0];
+      let memberLabel = 'Visão Geral';
+      if (activeMember !== 'ALL') {
+        memberLabel = activeMember.startsWith('CLASS::')
+          ? activeMember.split('::').slice(2).join('::')
+          : activeMember.split(' ')[0];
+      } else if (activeTeacher !== 'ALL' && targetType !== 'coordenador') {
+        memberLabel = activeTeacher.split(' ')[0];
+      }
       let bimLabel = activeBim === 'ALL' ? 'Ano Todo' : activeBim.replace('º Bimestre', 'º Bim');
 
       badgeEl.innerText = `${unitLabel} · ${memberLabel} · ${bimLabel}`;
-      badgeEl.title = `${targetType === 'coordenador' ? 'Polo' : 'Unidade'}: ${activeUnit} | Avaliando: ${activeMember} | Período: ${activeBim}`;
+      badgeEl.title = `${targetType === 'coordenador' ? 'Polo' : 'Unidade'}: ${activeUnit} | Avaliando: ${activeMember !== 'ALL' ? activeMember : activeTeacher} | Período: ${activeBim}`;
 
       const triggerBtn = document.getElementById('btnMobileIndicatorsFilters');
       if (triggerBtn) {
@@ -1047,7 +2312,7 @@
 
       const dotEl = document.getElementById('mobileIndFilterDot');
       if (dotEl) {
-        const isFiltered = (activeUnit !== 'ALL' && activeUnit !== (user.school || '')) || activeMember !== 'ALL' || activeBim !== 'ALL';
+        const isFiltered = (activeUnit !== 'ALL' && activeUnit !== (user.school || '')) || activeMember !== 'ALL' || (activeTeacher !== 'ALL' && targetType !== 'coordenador') || activeBim !== 'ALL';
         dotEl.style.display = isFiltered ? 'block' : 'none';
       }
     }
@@ -1106,25 +2371,17 @@
       });
 
       if (finalizedObs) {
-        // Calcula consistência da observação
-        let pts = 0;
-        let valid = 0;
-        const resp = finalizedObs.responses || {};
-        Object.keys(resp).forEach(k => {
-          const r = resp[k];
-          if (r && r !== 'na') {
-            valid++;
-            if (r === 'consistent') pts += 1.0;
-            else if (r === 'partial') pts += 0.5;
-          }
-        });
-        const score = valid > 0 ? Math.round((pts / valid) * 100) : 100;
+        // Calcula consistência hierárquica pura da observação
+        const obsSections = typeof getActiveSections === 'function'
+          ? getActiveSections(finalizedObs)
+          : (appState.activeSectionsTeacher || DEFAULT_SECTIONS_TEACHER);
+        const score = calculateObservationScore(finalizedObs, obsSections);
         const dateFormatted = finalizedObs.date ? finalizedObs.date.split('-').reverse().slice(0, 2).join('/') : '';
 
         return {
           status: 'completed',
           colorKey: 'green',
-          label: `Concluída (${score}%)`,
+          label: score !== null ? `Concluída (${score}%)` : 'Concluída',
           subLabel: dateFormatted ? `Realizada em ${dateFormatted}` : 'Observação Finalizada',
           score: score,
           date: finalizedObs.date,
@@ -1137,10 +2394,10 @@
         };
       }
 
-      // 2. Busca se há observação em Rascunho (draft)
+      // 2. Busca se há observação em Rascunho (draft / rascunho)
       const draftObs = (appState.observations || []).find(o => {
         if ((o.academicYear || '2026') !== activeYear) return false;
-        if (o.status !== 'draft') return false;
+        if (o.status !== 'draft' && o.status !== 'rascunho') return false;
         if (!o.className) return false;
         const oCls = o.className.trim().toLowerCase();
         // Casamento preciso de turmas evitando colisao de numerais romanos (ex: infantil i vs infantil ii)
@@ -1158,10 +2415,23 @@
       // 3. Busca se há agendamento planejado no cronograma
       const sched = (appState.schedules || []).find(s => {
         if ((s.academicYear || '2026') !== activeYear) return false;
-        if (s.archived || s.status === 'realizado') return false;
+        if (s.archived || s.status === 'realizado' || s.status === 'cancelado' || s.status === 'cancelled') return false;
         const sTarget = (s.className || s.targetName || '').trim().toLowerCase();
         if (!sTarget) return false;
-        const matchesClass = sTarget === cleanClass || cleanClass.includes(sTarget) || sTarget.includes(cleanClass);
+        let matchesClass = (sTarget === cleanClass);
+        if (!matchesClass) {
+          const t1 = new Set(cleanClass.match(/[a-z0-9]+/g) || []);
+          const t2 = new Set(sTarget.match(/[a-z0-9]+/g) || []);
+          const romans = ['i', 'ii', 'iii', 'iv', 'v'];
+          const r1 = romans.filter(r => t1.has(r));
+          const r2 = romans.filter(r => t2.has(r));
+          const romanConflict = (r1.length > 0 && r2.length > 0 && r1[0] !== r2[0]);
+          if (!romanConflict) {
+            const isSub1 = [...t2].every(x => t1.has(x));
+            const isSub2 = [...t1].every(x => t2.has(x));
+            matchesClass = isSub1 || isSub2;
+          }
+        }
         if (!matchesClass) return false;
         if (cleanSchool && s.schoolName && s.schoolName.trim().toLowerCase() !== cleanSchool) return false;
         const sBimMatch = (s.bimester || '').match(/([1-4])/);
@@ -1169,19 +2439,29 @@
       });
 
       const schedDateFormatted = (sched && (sched.date || sched.plannedDate)) ? (sched.date || sched.plannedDate).split('-').reverse().slice(0, 2).join('/') : '';
+      const periodsMap = (typeof getBimesterPeriodsForYear === 'function')
+        ? getBimesterPeriodsForYear(activeYear)
+        : ((appState && appState.bimesterPeriods) ? appState.bimesterPeriods : DEFAULT_BIMESTER_PERIODS);
+      const bimPeriod = periodsMap[bimesterName];
+      const refIso = (typeof toIsoDateString === 'function') ? toIsoDateString(referenceDate) : getTodayDateString();
+      const windowExpired = (typeof isBimesterWindowExpired === 'function')
+        ? isBimesterWindowExpired(bimesterName, refIso, activeYear)
+        : (bimesterNum < currentBimNum);
+      const windowFuture = (typeof isBimesterWindowFuture === 'function')
+        ? isBimesterWindowFuture(bimesterName, refIso, activeYear)
+        : (bimesterNum > currentBimNum);
 
-      // 4. Se o bimestre já passou no calendário letivo (bimesterNum < currentBimNum) ➔ 🔴 VERMELHO (ATRASADO)
-      if (bimesterNum < currentBimNum) {
-        const bimPeriod = ((appState && appState.bimesterPeriods) ? appState.bimesterPeriods : DEFAULT_BIMESTER_PERIODS)[bimesterName];
+      // 4. Se a janela do bimestre já encerrou sem finalização ➔ NÃO REALIZADA (excluída dos índices agregados)
+      if (windowExpired) {
         const deadlineStr = bimPeriod && bimPeriod.endDate ? bimPeriod.endDate.split('-').reverse().slice(0, 2).join('/') : '';
-        let sub = deadlineStr ? `Prazo expirado em ${deadlineStr}` : 'Prazo expirado sem observação';
-        if (draftObs) sub = 'Rascunho não finalizado (Expirado)';
-        else if (sched) sub = `Agendamento pendente (${schedDateFormatted})`;
+        let sub = deadlineStr ? `Período encerrado em ${deadlineStr} · Excluída dos índices` : 'Período encerrado sem observação';
+        if (draftObs) sub = 'Rascunho não finalizado no período';
+        else if (sched) sub = `Agendamento não realizado (${schedDateFormatted})`;
 
         return {
-          status: 'overdue',
+          status: 'missed',
           colorKey: 'red',
-          label: draftObs ? 'Rascunho Atrasado' : sched ? 'Agend. Atrasada' : 'Atrasado',
+          label: 'Não realizada',
           subLabel: sub,
           score: null,
           date: null,
@@ -1189,14 +2469,14 @@
           hasSchedule: !!sched,
           scheduleDate: sched ? (sched.date || sched.plannedDate) : null,
           isDraft: !!draftObs,
+          isMissed: true,
           bimesterNum,
           currentBimNum
         };
       }
 
-      // 5. Se o bimestre é o atual (bimesterNum === currentBimNum) ➔ ⚪ CINZA / AZUL (NO PRAZO)
-      if (bimesterNum === currentBimNum) {
-        const bimPeriod = ((appState && appState.bimesterPeriods) ? appState.bimesterPeriods : DEFAULT_BIMESTER_PERIODS)[bimesterName];
+      // 5. Se o bimestre é o atual (janela vigente) ➔ NO PRAZO / EM ANDAMENTO
+      if (!windowFuture) {
         const deadlineStr = bimPeriod && bimPeriod.endDate ? bimPeriod.endDate.split('-').reverse().slice(0, 2).join('/') : '';
         let sub = deadlineStr ? `Prazo vigente até ${deadlineStr}` : 'Período letivo em aberto';
         if (draftObs) sub = 'Rascunho iniciado em andamento';
@@ -1218,21 +2498,47 @@
         };
       }
 
-      // 6. Se o bimestre é futuro (bimesterNum > currentBimNum) ➔ ⚪ CINZA NEUTRO (CICLO FUTURO)
+      // 6. Se o bimestre é futuro (antes do início da janela) ➔ CICLO FUTURO
       return {
         status: 'future',
         colorKey: 'gray',
-        label: sched ? `Agendada (${schedDateFormatted})` : 'Ciclo Futuro',
-        subLabel: sched ? `Planejada antecipadamente` : 'Aguardando período letivo',
+        label: draftObs ? 'Rascunho' : (sched ? `Agendada (${schedDateFormatted})` : 'Ciclo Futuro'),
+        subLabel: draftObs ? 'Rascunho iniciado antecipadamente' : (sched ? `Planejada antecipadamente` : 'Aguardando período letivo'),
         score: null,
         date: null,
-        obsId: null,
+        obsId: draftObs ? draftObs.id : null,
         hasSchedule: !!sched,
         scheduleDate: sched ? (sched.date || sched.plannedDate) : null,
-        isDraft: false,
+        isDraft: !!draftObs,
         bimesterNum,
         currentBimNum
       };
+    }
+
+    /**
+     * Retorna o próximo bimestre faltante elegível para novo agendamento da turma,
+     * considerando janela temporal vigente/futura e ausência de agendamento ou rascunho vigente.
+     */
+    function getNextSchedulableBimesterForClass(className, schoolName, referenceDate = new Date(), targetYear = null) {
+      if (!className) return null;
+      const bims = ['1º Bimestre', '2º Bimestre', '3º Bimestre', '4º Bimestre'];
+      const activeYear = targetYear || (appState && appState.selectedAcademicYear) || (typeof getLatestAcademicYear === 'function' ? getLatestAcademicYear() : '2026');
+      const refIso = (typeof toIsoDateString === 'function')
+        ? toIsoDateString(referenceDate)
+        : (typeof getTodayDateString === 'function' ? getTodayDateString() : '');
+
+      for (let i = 0; i < bims.length; i++) {
+        const bName = bims[i];
+        if (refIso && typeof isBimesterWindowExpired === 'function' && isBimesterWindowExpired(bName, refIso, activeYear)) {
+          continue;
+        }
+        const st = calculateClassBimesterStatus(className, schoolName, bName, referenceDate, activeYear);
+        if (!st || st.status === 'completed' || st.status === 'missed' || st.isDraft || st.hasSchedule) {
+          continue;
+        }
+        return bName;
+      }
+      return null;
     }
 
     /**
@@ -1267,7 +2573,29 @@
      * Atalho rápido: Abre o modal de agendamento pré-configurado para a Turma e Bimestre
      */
     function quickScheduleForClass(className, schoolName, bimesterName) {
-      openAddScheduleModal();
+      const activeYear = (appState && appState.selectedAcademicYear) || (typeof getLatestAcademicYear === 'function' ? getLatestAcademicYear() : '2026');
+      const todayIso = getTodayDateString();
+      if (bimesterName && typeof isBimesterWindowExpired === 'function' && isBimesterWindowExpired(bimesterName, todayIso, activeYear)) {
+        showToast(`O período do ${bimesterName} já encerrou. Não é possível agendar observações retroativas.`, 'warning');
+        return;
+      }
+
+      const periodsMap = (typeof getBimesterPeriodsForYear === 'function')
+        ? getBimesterPeriodsForYear(activeYear)
+        : ((appState && appState.bimesterPeriods) ? appState.bimesterPeriods : DEFAULT_BIMESTER_PERIODS);
+      const p = bimesterName ? periodsMap[bimesterName] : null;
+      let suggestedDate = todayIso;
+      if (p && p.startDate) {
+        if (p.startDate > todayIso) {
+          suggestedDate = p.startDate;
+        } else if (p.endDate && todayIso <= p.endDate) {
+          suggestedDate = todayIso;
+        } else {
+          suggestedDate = p.startDate;
+        }
+      }
+
+      openAddScheduleModal(suggestedDate);
       const schoolSelect = document.getElementById('scheduleSchool');
       if (schoolSelect && schoolName) {
         schoolSelect.value = schoolName;
@@ -1279,10 +2607,16 @@
         if (typeof onScheduleTargetChange === 'function') onScheduleTargetChange();
         else if (typeof onScheduleClassChange === 'function') onScheduleClassChange();
       }
+      const dateInput = document.getElementById('scheduleDate');
+      if (dateInput && suggestedDate) {
+        dateInput.value = suggestedDate;
+      }
       const bimSelect = document.getElementById('scheduleBimester');
       if (bimSelect && bimesterName) {
         bimSelect.value = bimesterName;
       }
+      if (typeof syncScheduleAutoBimesterUI === 'function') syncScheduleAutoBimesterUI();
+      if (typeof checkScheduleDuplicationUI === 'function') checkScheduleDuplicationUI();
     }
 
     /**
@@ -1311,6 +2645,11 @@
      * Atalho rápido ao tocar em uma célula do Semáforo
      */
     function handleSemaphoreCellClick(className, schoolName, bimesterName, statusObj) {
+      if (!statusObj) return;
+      if (statusObj.status === 'missed') {
+        showToast(`O período do ${bimesterName} encerrou. Esta observação ficou como Não realizada e não é considerada nos índices agregados.`, 'warning');
+        return;
+      }
       if (statusObj.status === 'completed' && statusObj.obsId) {
         openReadOnlyObsModal(statusObj.obsId, 'indicators');
       } else if (statusObj.isDraft && statusObj.obsId) {
@@ -1386,18 +2725,10 @@
       });
 
       if (finalizedObs) {
-        let pts = 0;
-        let valid = 0;
-        const resp = finalizedObs.responses || {};
-        Object.keys(resp).forEach(k => {
-          const r = resp[k];
-          if (r && r !== 'na') {
-            valid++;
-            if (r === 'consistent') pts += 1.0;
-            else if (r === 'partial') pts += 0.5;
-          }
-        });
-        const score = valid > 0 ? Math.round((pts / valid) * 100) : 100;
+        const obsSections = typeof getActiveSections === 'function'
+          ? getActiveSections(finalizedObs)
+          : (appState.activeSectionsTeacher || DEFAULT_SECTIONS_TEACHER);
+        const score = calculateObservationScore(finalizedObs, obsSections);
         const dateStr = formatDateBR(finalizedObs.date || finalizedObs.startDate || '');
         return {
           status: 'completed',
@@ -1460,18 +2791,26 @@
         return false;
       });
 
-      // 4. Regra temporal do Semáforo contra o bimestre letivo de referência
-      if (bimesterNum < currentBimNum) {
-        const schedDate = formatDateBR(sched ? (sched.date || sched.plannedDate || '') : '');
+      // 4. Regra temporal das janelas bimestrais definidas pela Secretaria
+      const refIsoT = (typeof toIsoDateString === 'function') ? toIsoDateString(referenceDate) : getTodayDateString();
+      const windowExpiredT = (typeof isBimesterWindowExpired === 'function')
+        ? isBimesterWindowExpired(bimesterName, refIsoT, activeYear)
+        : (bimesterNum < currentBimNum);
+      const windowFutureT = (typeof isBimesterWindowFuture === 'function')
+        ? isBimesterWindowFuture(bimesterName, refIsoT, activeYear)
+        : (bimesterNum > currentBimNum);
+
+      if (windowExpiredT) {
         return {
-          status: 'overdue',
+          status: 'missed',
           colorKey: 'red',
-          label: draftObs ? 'Rascunho Atrasado' : sched ? 'Agend. Atrasada' : 'Atrasada (Expirado)',
+          label: 'Não realizada',
           score: null,
           obsId: draftObs ? draftObs.id : null,
           scheduleId: sched ? sched.id : null,
           scheduleDate: sched ? (sched.date || sched.plannedDate) : null,
           className: defaultClassName,
+          isMissed: true,
           bimesterNum,
           currentBimNum
         };
@@ -1493,7 +2832,7 @@
         };
       }
 
-      if (bimesterNum === currentBimNum) {
+      if (!windowFutureT) {
         return {
           status: 'in_progress',
           colorKey: 'blue',
@@ -1523,7 +2862,7 @@
       const BIMESTERS_CANONICAL = ['1º Bimestre', '2º Bimestre', '3º Bimestre', '4º Bimestre'];
       for (const bName of BIMESTERS_CANONICAL) {
         const st = calculateTeacherBimesterStatus(teacherName, schoolName, bName);
-        if (st.status === 'overdue' || (st.status === 'in_progress' && !st.obsId && !st.scheduleId)) {
+        if (st.status === 'in_progress' && !st.obsId && !st.scheduleId) {
           return bName;
         }
       }
@@ -1535,6 +2874,10 @@
      */
     function handleTeacherSemaphoreCellClick(teacherName, schoolName, bimesterName, statusObj) {
       if (!statusObj) return;
+      if (statusObj.status === 'missed') {
+        showToast(`O período do ${bimesterName} encerrou. Esta observação ficou como Não realizada e não é considerada nos índices agregados.`, 'warning');
+        return;
+      }
 
       const member = (appState.teamMembers || []).find(m => m.name === teacherName);
       const targetClass = statusObj.className || member?.classAssigned || 'Infantil I - Turma A';
@@ -1584,6 +2927,7 @@
       const lensNav = document.getElementById('indicatorsLensNav');
       const contextBar = document.getElementById('indicatorsContextBar');
       const bimPillsEl = document.getElementById('indicatorsBimesterPills');
+      const controlsStrip = document.getElementById('indicatorsControlsStrip');
 
       if (typeof isReportEmbargoedForUser === 'function' && isReportEmbargoedForUser(user, activeYear, selectedBim)) {
         if (btnExportView) btnExportView.style.display = 'none';
@@ -1593,6 +2937,7 @@
         if (lensNav) lensNav.style.display = 'none';
         if (contextBar) contextBar.style.display = 'none';
         if (bimPillsEl) bimPillsEl.style.display = 'none';
+        if (controlsStrip) controlsStrip.style.display = 'none';
         container.innerHTML = `
           <div class="card" id="indicatorsEmbargoNoticeCard" style="border-left:4px solid var(--sem-amber-ink); background:var(--bg-surface); padding:24px; margin-top:8px;">
             <div style="display:flex; align-items:flex-start; gap:14px;">
@@ -1620,7 +2965,7 @@
       if (subTabsNav) subTabsNav.style.display = 'flex';
       if (lensNav) lensNav.style.display = 'grid';
       if (contextBar) contextBar.style.display = '';
-      if (bimPillsEl) bimPillsEl.style.display = '';
+      if (controlsStrip) controlsStrip.style.display = '';
 
       const targetTypeSelect = document.getElementById('indicatorsTargetTypeFilter');
       const targetTypeBadge = document.getElementById('indicatorsTargetTypeBadge');
@@ -1742,26 +3087,54 @@
             }
           } else if (user.roleKey === 'formador') {
             const formadorPolo = user.school || 'Polo Regional 1 (Norte)';
-            const poloUnits = getUnitsForPolo(formadorPolo);
-            const supervisedCoords = (appState.teamMembers || []).filter(m => 
-              m.roleKey === 'coordenador' && (m.supervisor === user.name || (m.school && poloUnits.includes(m.school)))
-            );
-            availableUnits = Array.from(new Set([...poloUnits, ...supervisedCoords.map(c => c.school)])).filter(Boolean);
-            if (availableUnits.length === 0) availableUnits = (appState.units || []).map(u => u.name);
+            const ownUnits = getPoloUnitsForUser(user);
+            availableUnits = ownUnits.length > 0 ? ownUnits : (appState.units || []).map(u => u.name);
 
-            // Opção 1: Seu Polo vs. Rede
-            unitOptionsHtml += `<option value="ALL">Meu Polo: ${formadorPolo} [vs. Rede Municipal]</option>`;
+            const polosDir = getFormadorasPolosDirectory();
+            const otherPolos = polosDir.filter(p => p.poloName !== formadorPolo);
+            const allUnitsObjs = (appState.units || []).slice().sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+            const otherUnitsObjs = allUnitsObjs.filter(u => !availableUnits.includes(u.name));
 
-            // Grupo: Unidades do Polo (UE vs. Respectivo Polo)
-            unitOptionsHtml += `<optgroup label="── UNIDADES DO MEU POLO (UE vs. ${formadorPolo}) ──">`;
-            availableUnits.sort().forEach(uName => {
-              unitOptionsHtml += `<option value="${uName}">${uName}</option>`;
+            // Opção 1: Seu Polo (Padrão)
+            unitOptionsHtml += `<option value="ALL">Meu Polo: ${escapeCompareHtml(formadorPolo)} (Padrão)</option>`;
+            // Opção 2: Rede Consolidada (Consulta aberta)
+            unitOptionsHtml += `<option value="REDE">Rede Consolidada (Média Geral de Patos/PB)</option>`;
+
+            // Grupo 1: Unidades do Próprio Polo
+            unitOptionsHtml += `<optgroup label="── UNIDADES DO MEU POLO (${escapeCompareHtml(formadorPolo)}) ──">`;
+            availableUnits.slice().sort().forEach(uName => {
+              unitOptionsHtml += `<option value="${escapeCompareHtml(uName)}">${escapeCompareHtml(uName)}</option>`;
             });
             unitOptionsHtml += `</optgroup>`;
 
+            // Grupo 2: Outros Polos / Formadoras (Consulta e Comparação entre Pares)
+            if (otherPolos.length > 0) {
+              unitOptionsHtml += `<optgroup label="── OUTROS POLOS / FORMADORAS (Consulta) ──">`;
+              otherPolos.forEach(p => {
+                unitOptionsHtml += `<option value="POLO:${escapeCompareHtml(p.poloName)}">Polo: ${escapeCompareHtml(p.label)}</option>`;
+              });
+              unitOptionsHtml += `</optgroup>`;
+            }
+
+            // Grupo 3: Escolas de Outros Polos (Consulta)
+            if (otherUnitsObjs.length > 0) {
+              unitOptionsHtml += `<optgroup label="── ESCOLAS DE OUTROS POLOS (Consulta) ──">`;
+              otherUnitsObjs.forEach(u => {
+                const poloTag = u.polo ? ` (${u.polo})` : '';
+                unitOptionsHtml += `<option value="${escapeCompareHtml(u.name)}">${escapeCompareHtml(u.name + poloTag)}</option>`;
+              });
+              unitOptionsHtml += `</optgroup>`;
+            }
+
             unitSelect.innerHTML = unitOptionsHtml;
             unitSelect.disabled = false;
-            if (availableUnits.includes(currentSelectedUnit) || currentSelectedUnit === 'ALL') {
+            const validFormadorOptions = [
+              'ALL',
+              'REDE',
+              ...allUnitsObjs.map(u => u.name),
+              ...otherPolos.map(p => `POLO:${p.poloName}`)
+            ];
+            if (validFormadorOptions.includes(currentSelectedUnit)) {
               unitSelect.value = currentSelectedUnit;
             } else {
               unitSelect.value = 'ALL';
@@ -1780,7 +3153,7 @@
       const rawUnitFilter = (unitSelect && unitSelect.value) ? unitSelect.value : 'ALL';
 
       // Determinação do estado de foco e opções permitidas de Referencial Comparativo
-      const isFocusedOnUnit = Boolean(rawUnitFilter && rawUnitFilter !== 'ALL' && !rawUnitFilter.startsWith('POLO:'));
+      const isFocusedOnUnit = Boolean(rawUnitFilter && rawUnitFilter !== 'ALL' && rawUnitFilter !== 'REDE' && !rawUnitFilter.startsWith('POLO:'));
       let activeBenchmarkChoice = appState.indicatorsBenchmark || 'polo';
 
       if (benchSelect) {
@@ -1790,51 +3163,51 @@
           benchSelect.value = 'rede';
           benchSelect.disabled = true;
           activeBenchmarkChoice = 'rede';
-        } else if (user.roleKey === 'formador') {
-          const formadorPolo = user.school || 'Meu Polo Regional';
-          if (!isFocusedOnUnit) {
-            // Formador em Polo vs. Rede
+        } else if (user.roleKey === 'formador' || isNucleoEI(user)) {
+          const formadorPolo = user.school || 'Polo Regional 1 (Norte)';
+          const focusedPoloCtx = isFocusedOnUnit
+            ? (getPoloForSchool(rawUnitFilter) || formadorPolo)
+            : (rawUnitFilter.startsWith('POLO:') ? rawUnitFilter.replace('POLO:', '').trim() : formadorPolo);
+          const polosDirBench = getFormadorasPolosDirectory();
+          const otherPolosBench = polosDirBench.filter(p => p.poloName !== focusedPoloCtx);
+
+          if (rawUnitFilter === 'REDE' || (isNucleoEI(user) && rawUnitFilter === 'ALL')) {
+            // Visão consolidada da Rede Municipal
             benchSelect.innerHTML = `<option value="rede">Rede Municipal (Patos/PB)</option>`;
             benchSelect.value = 'rede';
             benchSelect.disabled = true;
             activeBenchmarkChoice = 'rede';
+          } else if (!isFocusedOnUnit) {
+            // Foco em Polo: pode comparar com a Rede Municipal ou diretamente com outra Formadora/Polo
+            let benchOpts = `<option value="rede">Rede Municipal (Patos/PB)</option>`;
+            otherPolosBench.forEach(p => {
+              benchOpts += `<option value="POLO:${escapeCompareHtml(p.poloName)}">Comparar com: ${escapeCompareHtml(p.label)}</option>`;
+            });
+            benchSelect.innerHTML = benchOpts;
+            benchSelect.disabled = (otherPolosBench.length === 0);
+
+            const savedBench = appState.indicatorsBenchmark || 'rede';
+            const validBenchVals = ['rede', ...otherPolosBench.map(p => `POLO:${p.poloName}`)];
+            activeBenchmarkChoice = validBenchVals.includes(savedBench) ? savedBench : 'rede';
+            benchSelect.value = activeBenchmarkChoice;
           } else {
-            // Formador com Unidade em foco: unidade vs seu polo OU unidade vs rede
-            benchSelect.innerHTML = `
-              <option value="polo">Meu Polo (${formadorPolo})</option>
+            // Foco em Unidade Escolar: comparar com seu Polo, Rede Municipal ou outro Polo/Formadora
+            const uPolo = getPoloForSchool(rawUnitFilter) || formadorPolo;
+            const poloPrefix = (user.roleKey === 'formador' && uPolo === formadorPolo) ? 'Meu Polo' : 'Polo Regional';
+            let benchOpts = `
+              <option value="polo">${escapeCompareHtml(poloPrefix)} (${escapeCompareHtml(uPolo)})</option>
               <option value="rede">Rede Municipal (Patos/PB)</option>
             `;
+            otherPolosBench.forEach(p => {
+              benchOpts += `<option value="POLO:${escapeCompareHtml(p.poloName)}">Outro Polo: ${escapeCompareHtml(p.label)}</option>`;
+            });
+            benchSelect.innerHTML = benchOpts;
             benchSelect.disabled = false;
-            if (appState.indicatorsBenchmark === 'rede') {
-              benchSelect.value = 'rede';
-              activeBenchmarkChoice = 'rede';
-            } else {
-              benchSelect.value = 'polo';
-              activeBenchmarkChoice = 'polo';
-            }
-          }
-        } else if (isNucleoEI(user)) {
-          // 3. COORDENADOR NO NÚCLEO: TUDO ABERTO
-          if (!isFocusedOnUnit) {
-            // Visão geral de Rede ou Polo
-            benchSelect.innerHTML = `<option value="rede">Rede Municipal (Patos/PB)</option>`;
-            benchSelect.value = 'rede';
-            benchSelect.disabled = true;
-            activeBenchmarkChoice = 'rede';
-          } else {
-            const uPolo = getPoloForSchool(rawUnitFilter) || 'Polo Regional';
-            benchSelect.innerHTML = `
-              <option value="polo">Polo Regional (${uPolo})</option>
-              <option value="rede">Rede Municipal (Patos/PB)</option>
-            `;
-            benchSelect.disabled = false;
-            if (appState.indicatorsBenchmark === 'rede') {
-              benchSelect.value = 'rede';
-              activeBenchmarkChoice = 'rede';
-            } else {
-              benchSelect.value = 'polo';
-              activeBenchmarkChoice = 'polo';
-            }
+
+            const savedBench = appState.indicatorsBenchmark || 'polo';
+            const validBenchVals = ['polo', 'rede', ...otherPolosBench.map(p => `POLO:${p.poloName}`)];
+            activeBenchmarkChoice = validBenchVals.includes(savedBench) ? savedBench : 'polo';
+            benchSelect.value = activeBenchmarkChoice;
           }
         }
       }
@@ -1850,7 +3223,7 @@
           isPoloFocus = true;
           focusedPoloName = user.school || 'Polo Regional';
         } else {
-          if (rawUnitFilter === 'ALL') {
+          if (rawUnitFilter === 'ALL' || rawUnitFilter === 'REDE') {
             isRedeConsolidated = true;
           } else {
             isPoloFocus = true;
@@ -1858,7 +3231,9 @@
           }
         }
       } else {
-        if (rawUnitFilter.startsWith('POLO:')) {
+        if (rawUnitFilter === 'REDE') {
+          isRedeConsolidated = true;
+        } else if (rawUnitFilter.startsWith('POLO:')) {
           isPoloFocus = true;
           focusedPoloName = rawUnitFilter.replace('POLO:', '').trim();
         } else if (rawUnitFilter === 'ALL') {
@@ -1880,6 +3255,7 @@
 
       // 2. Base Geral de Observações Concluídas da Rede (ano todo e com filtro de bimestre)
       const redeObsAllYear = (appState.observations || []).filter(o => {
+        if ((o.academicYear || '2026') !== activeYear) return false;
         if (o.status !== 'finalized' && o.status !== 'concluida') return false;
         if (targetType === 'coordenador') {
           return o.evaluatedType === 'coordenador';
@@ -1901,7 +3277,16 @@
         targetSchoolsInFocus = [focusedUnitName];
       }
 
-      let scopedAvaliandos = getScopedAvaliandos(targetType);
+      const ownFormadorUnits = (user.roleKey === 'formador') ? getPoloUnitsForUser(user) : [];
+      const isViewingExternalScopeForFormadora = (user.roleKey === 'formador') && (
+        isRedeConsolidated ||
+        (isPoloFocus && focusedPoloName && focusedPoloName !== (user.school || '')) ||
+        (focusedUnitName && !ownFormadorUnits.includes(focusedUnitName))
+      );
+
+      let scopedAvaliandos = isViewingExternalScopeForFormadora
+        ? (appState.teamMembers || []).filter(m => m && m.roleKey === targetType)
+        : getScopedAvaliandos(targetType);
       const scopedObsAllYear = redeObsAllYear.filter(o => o.schoolName && targetSchoolsInFocus.includes(o.schoolName));
       let scopedObs = redeObs.filter(o => o.schoolName && targetSchoolsInFocus.includes(o.schoolName));
 
@@ -1927,6 +3312,8 @@
       let benchmarkLabelText = '';
       let benchmarkBadgeHtml = '';
 
+      const isPeerPoloBenchmark = !isRedeConsolidated && typeof activeBenchmarkChoice === 'string' && activeBenchmarkChoice.startsWith('POLO:');
+
       if (isRedeConsolidated) {
         // PANORAMA GERAL DA REDE
         scopeLabelText = 'Rede Consolidada';
@@ -1937,14 +3324,32 @@
             <span><strong>Panorama Geral da Rede Municipal:</strong> Média consolidada de Patos/PB.</span>
           </div>
         `;
+      } else if (isPeerPoloBenchmark) {
+        const benchPoloName = activeBenchmarkChoice.replace('POLO:', '').trim();
+        const benchFormadora = getFormadoraForPolo(benchPoloName);
+        const benchPoloUnits = getUnitsForPolo(benchPoloName);
+        benchmarkObs = redeObs.filter(o => o.schoolName && benchPoloUnits.includes(o.schoolName));
+        if (isPoloFocus) {
+          const isOwn = (user.roleKey === 'formador') && focusedPoloName === (user.school || '');
+          scopeLabelText = isOwn ? `Meu Polo (${focusedPoloName})` : focusedPoloName;
+        } else {
+          scopeLabelText = focusedUnitName;
+        }
+        benchmarkLabelText = benchFormadora ? `${benchPoloName} (${benchFormadora.name})` : benchPoloName;
+        benchmarkBadgeHtml = `
+          <div class="benchmark-info-bar ind-benchmark-strip">
+            <span><strong>Comparativo entre Formadoras / Polos:</strong> ${escapeCompareHtml(scopeLabelText)} vs. ${escapeCompareHtml(benchmarkLabelText)}.</span>
+          </div>
+        `;
       } else if (isPoloFocus) {
         // POLO VS. REDE
-        scopeLabelText = (user.roleKey === 'formador') ? `Meu Polo (${focusedPoloName})` : focusedPoloName;
+        const isOwn = (user.roleKey === 'formador') && focusedPoloName === (user.school || '');
+        scopeLabelText = isOwn ? `Meu Polo (${focusedPoloName})` : focusedPoloName;
         benchmarkLabelText = 'Rede Municipal';
         benchmarkObs = redeObs;
         benchmarkBadgeHtml = `
           <div class="benchmark-info-bar ind-benchmark-strip">
-            <span><strong>Referencial da Rede Municipal:</strong> ${focusedPoloName} vs. Média de Patos/PB.</span>
+            <span><strong>Referencial da Rede Municipal:</strong> ${escapeCompareHtml(focusedPoloName)} vs. Média de Patos/PB.</span>
           </div>
         `;
       } else {
@@ -1957,7 +3362,7 @@
           benchmarkObs = redeObs;
           benchmarkBadgeHtml = `
             <div class="benchmark-info-bar ind-benchmark-strip">
-              <span><strong>Referencial da Rede Municipal:</strong> ${focusedUnitName} vs. Média de Patos/PB.</span>
+              <span><strong>Referencial da Rede Municipal:</strong> ${escapeCompareHtml(focusedUnitName)} vs. Média de Patos/PB.</span>
             </div>
           `;
         } else {
@@ -1968,7 +3373,7 @@
           benchmarkObs = poloObservations.length > 0 ? poloObservations : redeObs;
           benchmarkBadgeHtml = `
             <div class="benchmark-info-bar ind-benchmark-strip">
-              <span><strong>Referencial do Polo Regional:</strong> ${focusedUnitName} vs. ${focusedPoloName || 'Polo Regional'}.</span>
+              <span><strong>Referencial do Polo Regional:</strong> ${escapeCompareHtml(focusedUnitName)} vs. ${escapeCompareHtml(focusedPoloName || 'Polo Regional')}.</span>
             </div>
           `;
         }
@@ -1999,14 +3404,33 @@
       // Oculta filtros travados na toolbar desktop e exibe contexto limpo no cabeçalho
       const unitWrapperEl = document.getElementById('indicatorsUnitWrapper');
       const benchWrapperEl = document.getElementById('indicatorsBenchmarkWrapper');
+      const teacherWrapperEl = document.getElementById('indicatorsTeacherWrapper');
+      const teacherSelect = document.getElementById('indicatorsTeacherFilter');
       if (unitWrapperEl && unitSelect) {
         unitWrapperEl.style.display = unitSelect.disabled ? 'none' : '';
       }
       if (benchWrapperEl && benchSelect) {
         benchWrapperEl.style.display = benchSelect.disabled ? 'none' : '';
       }
+      if (teacherWrapperEl) {
+        teacherWrapperEl.style.display = (targetType === 'coordenador') ? 'none' : '';
+      }
       const headerScopeSubEl = document.getElementById('indicatorsHeaderScopeSub');
       const showNetworkRef = (appState.indicatorsShowNetworkRef !== false) && !isRedeConsolidated;
+      const benchRefShortNameEarly = (benchmarkLabelText === 'Rede Municipal') ? 'rede' : benchmarkLabelText;
+      const netRefWrapEl = document.getElementById('indicatorsNetworkRefWrap');
+      const netRefBtnEl = document.getElementById('btnIndicatorsNetworkRefToggle');
+      const netRefLabelEl = document.getElementById('indicatorsNetworkRefLabel');
+      if (netRefWrapEl) {
+        netRefWrapEl.style.display = isRedeConsolidated ? 'none' : 'flex';
+      }
+      if (netRefBtnEl) {
+        netRefBtnEl.classList.toggle('is-on', showNetworkRef);
+        netRefBtnEl.setAttribute('aria-pressed', showNetworkRef ? 'true' : 'false');
+      }
+      if (netRefLabelEl) {
+        netRefLabelEl.innerText = `Comparar com a ${benchRefShortNameEarly}`;
+      }
       if (headerScopeSubEl) {
         const cleanScope = (scopeLabelText || 'Rede Municipal').replace(/^Meu Polo\s*\(([^)]+)\)$/i, '$1');
         headerScopeSubEl.innerText = isRedeConsolidated
@@ -2033,6 +3457,7 @@
               <div class="compare-submode-switcher">
                 <button type="button" class="compare-submode-btn ${activeKey === 'bimesters' ? 'active' : ''}" onclick="setIndicatorsLens('compare', 'bimesters')">Entre bimestres</button>
                 <button type="button" class="compare-submode-btn ${activeKey === 'classes' ? 'active' : ''}" onclick="setIndicatorsLens('compare', 'classes')">Entre turmas</button>
+                <button type="button" class="compare-submode-btn ${activeKey === 'teachers' ? 'active' : ''}" onclick="setIndicatorsLens('compare', 'teachers')">Entre professores</button>
               </div>
             `;
           }
@@ -2041,35 +3466,98 @@
           return `
             <div class="compare-submode-switcher">
               <button type="button" class="compare-submode-btn ${activeKey === firstMode ? 'active' : ''}" onclick="setIndicatorsLens('compare', '${firstMode}')">${firstLabel}</button>
+              <button type="button" class="compare-submode-btn ${activeKey === 'formadoras' ? 'active' : ''}" onclick="setIndicatorsLens('compare', 'formadoras')">Entre formadoras</button>
               <button type="button" class="compare-submode-btn ${activeKey === 'bimesters' ? 'active' : ''}" onclick="setIndicatorsLens('compare', 'bimesters')">Entre bimestres</button>
               <button type="button" class="compare-submode-btn ${activeKey === 'classes' ? 'active' : ''}" onclick="setIndicatorsLens('compare', 'classes')">Entre turmas</button>
+              <button type="button" class="compare-submode-btn ${activeKey === 'teachers' ? 'active' : ''}" onclick="setIndicatorsLens('compare', 'teachers')">Entre professores</button>
             </div>
           `;
         };
 
-        if (effectiveSubMode === 'bimesters') {
+        if (effectiveSubMode === 'formadoras') {
           if (classCompareBar) classCompareBar.style.display = 'none';
+          container.innerHTML = `
+            ${buildCompareSubSwitcher('formadoras')}
+            <div id="compareContentInner"></div>
+          `;
+          const innerEl = document.getElementById('compareContentInner');
+          renderFormadorasComparisonView(innerEl, redeObs, activeSections, user, {
+            targetSchoolsInFocus,
+            scopeLabelText,
+            activeBimesterFilter
+          });
+        } else if (effectiveSubMode === 'bimesters') {
+          if (classCompareBar) classCompareBar.style.display = 'none';
+          if (bimPillsEl) bimPillsEl.style.display = 'none';
+          const activeMemberVal = (memberSelect && memberSelect.value) ? memberSelect.value : 'ALL';
+          const activeTeacherVal = (teacherSelect && teacherSelect.value) ? teacherSelect.value : 'ALL';
+          let bimesterObsAllYear = scopedObsAllYear;
+          let compareScopeSentence = 'Comparação entre períodos da Rede Municipal no geral (considerando todas as turmas observadas em cada bimestre)';
+          if (activeMemberVal.startsWith('CLASS::')) {
+            const parts = activeMemberVal.split('::');
+            const clsSchool = parts[1] || '';
+            const clsName = parts.slice(2).join('::');
+            const clsLower = clsName.trim().toLowerCase();
+            bimesterObsAllYear = scopedObsAllYear.filter(o =>
+              o.schoolName === clsSchool &&
+              (o.className || '').trim().toLowerCase() === clsLower
+            );
+            compareScopeSentence = `Comparação entre períodos da turma ${clsName}`;
+          } else if (activeMemberVal !== 'ALL') {
+            bimesterObsAllYear = scopedObsAllYear.filter(o => doesObservationMatchTeacher(o, activeMemberVal));
+            compareScopeSentence = `Comparação entre períodos de ${activeMemberVal}`;
+          } else if (activeTeacherVal !== 'ALL') {
+            bimesterObsAllYear = scopedObsAllYear.filter(o => doesObservationMatchTeacher(o, activeTeacherVal));
+            compareScopeSentence = `Comparação entre períodos do(a) professor(a) ${activeTeacherVal}`;
+          } else if (focusedUnitName) {
+            compareScopeSentence = `Comparação entre períodos da escola ${focusedUnitName} no geral (considerando todas as turmas observadas em cada bimestre)`;
+          } else if (isPoloFocus && focusedPoloName) {
+            compareScopeSentence = `Comparação entre períodos do polo ${focusedPoloName} no geral (considerando todas as turmas observadas em cada bimestre)`;
+          }
           container.innerHTML = `
             ${buildCompareSubSwitcher('bimesters')}
             <div id="compareContentInner"></div>
           `;
           const innerEl = document.getElementById('compareContentInner');
-          renderBimesterVsBimesterComparison(innerEl, scopedObsAllYear, activeSections, user, {
+          renderBimesterVsBimesterComparison(innerEl, bimesterObsAllYear, activeSections, user, {
             targetSchoolsInFocus,
-            scopeLabelText
+            scopeLabelText,
+            compareScopeSentence
           });
         } else if (effectiveSubMode === 'classes') {
           if (classCompareBar) classCompareBar.style.display = 'block';
+          const sideALabelEl = document.getElementById('compareSideALabelText');
+          const sideBLabelEl = document.getElementById('compareSideBLabelText');
+          if (sideALabelEl) sideALabelEl.innerText = 'Turma 1';
+          if (sideBLabelEl) sideBLabelEl.innerText = 'Turma 2';
+          if (bimPillsEl) bimPillsEl.style.display = 'none';
           container.innerHTML = `
             ${buildCompareSubSwitcher('classes')}
             <div id="compareContentInner"></div>
           `;
           const innerEl = document.getElementById('compareContentInner');
-          renderClassVsClassComparison(innerEl, scopedObs, activeSections, user, {
+          renderClassVsClassComparison(innerEl, scopedObsAllYear, activeSections, user, {
             targetSchoolsInFocus,
             scopeLabelText,
             activeBimesterFilter
           });
+        } else if (effectiveSubMode === 'teachers') {
+          if (classCompareBar) classCompareBar.style.display = 'block';
+          const sideALabelEl = document.getElementById('compareSideALabelText');
+          const sideBLabelEl = document.getElementById('compareSideBLabelText');
+          if (sideALabelEl) sideALabelEl.innerText = 'Professor(a) 1';
+          if (sideBLabelEl) sideBLabelEl.innerText = 'Professor(a) 2';
+          if (bimPillsEl) bimPillsEl.style.display = 'none';
+          container.innerHTML = `
+            ${buildCompareSubSwitcher('teachers')}
+            <div id="compareContentInner"></div>
+          `;
+          const innerEl = document.getElementById('compareContentInner');
+          renderTeacherVsTeacherComparison(innerEl, scopedObsAllYear, activeSections, user, {
+            targetSchoolsInFocus,
+            scopeLabelText,
+            activeBimesterFilter
+          }, scopedAvaliandos);
         } else if (user.roleKey === 'formador') {
           if (classCompareBar) classCompareBar.style.display = 'none';
           container.innerHTML = `
@@ -2105,7 +3593,7 @@
         if (subTabsNav) subTabsNav.style.display = 'flex';
       }
 
-      // 3. Popula ou sincroniza opções do Seletor de Turma (ou Coordenador)
+      // 3. Popula ou sincroniza opções do Seletor de Turma (ou Coordenador) e de Professor(a)
       let selectedClassFilterObj = null;
       if (memberSelect) {
         const currentSelectedMember = memberSelect.value || 'ALL';
@@ -2150,13 +3638,6 @@
             });
           }
 
-          // Preserva acesso ao Raio-X individual de docente se acionado pela aba Cobertura
-          const isTeacherRayX = currentSelectedMember !== 'ALL' && !currentSelectedMember.startsWith('CLASS::') &&
-            (scopedAvaliandos.some(m => m.name === currentSelectedMember) || (appState.teamMembers || []).some(m => m.name === currentSelectedMember));
-          if (isTeacherRayX) {
-            memberOptionsHtml += `<option value="${escapeCompareHtml(currentSelectedMember)}">Professora: ${escapeCompareHtml(currentSelectedMember)}</option>`;
-          }
-
           memberSelect.innerHTML = memberOptionsHtml;
           const validValues = new Set(Array.from(memberSelect.options).map(o => o.value));
           memberSelect.value = validValues.has(currentSelectedMember) ? currentSelectedMember : 'ALL';
@@ -2170,9 +3651,54 @@
         }
       }
 
+      // 3B. Popula ou sincroniza opções do Seletor de Professor(a) (mutuamente exclusivo com Turma)
+      let selectedTeacherFilterName = '';
+      if (teacherSelect) {
+        if (targetType === 'coordenador') {
+          teacherSelect.value = 'ALL';
+        } else {
+          const currentSelectedTeacher = teacherSelect.value || 'ALL';
+          const comparableTeachers = getComparableTeachersForScope(scopedObsAllYear, targetSchoolsInFocus, scopedAvaliandos);
+          let teacherOptionsHtml = `<option value="ALL">Todos os professores</option>`;
+
+          const bySchoolT = {};
+          comparableTeachers.forEach(t => {
+            const sch = t.school || 'Unidade Escolar';
+            if (!bySchoolT[sch]) bySchoolT[sch] = [];
+            bySchoolT[sch].push(t);
+          });
+          const schoolListT = Object.keys(bySchoolT).sort();
+
+          if (schoolListT.length > 1 && !focusedUnitName) {
+            schoolListT.forEach(sch => {
+              teacherOptionsHtml += `<optgroup label="${escapeCompareHtml(sch)}">`;
+              bySchoolT[sch].sort((a, b) => a.name.localeCompare(b.name)).forEach(t => {
+                teacherOptionsHtml += `<option value="${escapeCompareHtml(t.name)}">${escapeCompareHtml(t.name)}</option>`;
+              });
+              teacherOptionsHtml += `</optgroup>`;
+            });
+          } else {
+            comparableTeachers.slice().sort((a, b) => a.name.localeCompare(b.name)).forEach(t => {
+              teacherOptionsHtml += `<option value="${escapeCompareHtml(t.name)}">${escapeCompareHtml(t.name)}</option>`;
+            });
+          }
+
+          teacherSelect.innerHTML = teacherOptionsHtml;
+          const validTeachers = new Set(Array.from(teacherSelect.options).map(o => o.value));
+          if (selectedClassFilterObj) {
+            teacherSelect.value = 'ALL';
+          } else {
+            teacherSelect.value = validTeachers.has(currentSelectedTeacher) ? currentSelectedTeacher : 'ALL';
+          }
+          if (teacherSelect.value && teacherSelect.value !== 'ALL') {
+            selectedTeacherFilterName = teacherSelect.value;
+          }
+        }
+      }
+
       const activeMemberFilter = (memberSelect && memberSelect.value) ? memberSelect.value : 'ALL';
 
-      // Se uma TURMA específica foi selecionada, filtra diretamente as coleções do escopo
+      // Se uma TURMA ou um(a) PROFESSOR(A) específico(a) foi selecionado(a), filtra diretamente as coleções do escopo
       let effectiveScopedObs = scopedObs;
       let effectiveScopedObsAllYear = scopedObsAllYear;
       if (selectedClassFilterObj) {
@@ -2182,13 +3708,17 @@
           (o.className || '').trim().toLowerCase() === targetClsLower;
         effectiveScopedObs = scopedObs.filter(matchClassObs);
         effectiveScopedObsAllYear = scopedObsAllYear.filter(matchClassObs);
+      } else if (selectedTeacherFilterName) {
+        const matchTeacherObs = (o) => doesObservationMatchTeacher(o, selectedTeacherFilterName);
+        effectiveScopedObs = scopedObs.filter(matchTeacherObs);
+        effectiveScopedObsAllYear = scopedObsAllYear.filter(matchTeacherObs);
       }
 
-      // 5. Computação Hierárquica Dupla: Escopo em Foco (ou Turma selecionada) vs. Benchmark Ativo
+      // 5. Computação Hierárquica Dupla: Escopo em Foco (ou Turma/Professor selecionado) vs. Benchmark Ativo
       const scopeHierarchy = calculateHierarchyStats(effectiveScopedObs, activeSections);
       const benchmarkHierarchy = calculateHierarchyStats(benchmarkObs, activeSections);
 
-      // Atualiza o rótulo, resumo mobile e botão de limpar do seletor
+      // Atualiza rótulos, resumo mobile e botões de limpar dos seletores (e feedback visual mútuo)
       const memberLabelEl = document.getElementById('indicatorsMemberLabel');
       if (memberLabelEl) {
         memberLabelEl.innerText = targetType === 'coordenador' ? 'Coordenador(a)' : 'Turma';
@@ -2198,6 +3728,11 @@
         btnClearMember.style.display = (activeMemberFilter !== 'ALL') ? 'inline' : 'none';
         btnClearMember.innerText = targetType === 'coordenador' ? 'Ver todos' : 'Ver todas';
       }
+      const btnClearTeacher = document.getElementById('btnIndicatorsClearTeacher');
+      if (btnClearTeacher) {
+        btnClearTeacher.style.display = selectedTeacherFilterName ? 'inline' : 'none';
+      }
+      syncIndicatorsMutualFilterState();
       if (typeof updateIndicatorsContextSummary === 'function') {
         updateIndicatorsContextSummary();
       }
@@ -2211,12 +3746,11 @@
             <polyline points="14 2 14 8 20 8"></polyline>
             <line x1="16" y1="13" x2="8" y2="13"></line>
             <line x1="16" y1="17" x2="8" y2="17"></line>
-            <polyline points="10 9 9 9 8 9"></polyline>
           </svg>
-          <span>Exportar PDF</span>
+          <span>PDF</span>
         `;
-        btnExportHeader.className = 'btn btn-secondary indicators-filter-btn';
-        btnExportHeader.title = activeMemberFilter !== 'ALL' ? 'Exportar Ficha Individual em PDF' : 'Exportar Relatório Geral em PDF';
+        btnExportHeader.className = 'btn btn-secondary ind-compact-pdf-btn';
+        btnExportHeader.title = (activeMemberFilter !== 'ALL' || selectedTeacherFilterName) ? 'Exportar Ficha Individual em PDF' : 'Exportar Relatório Geral em PDF';
       }
 
       const bimesters = ['1º Bimestre', '2º Bimestre', '3º Bimestre', '4º Bimestre'];
@@ -2229,8 +3763,9 @@
       const pillDrilldownLabel = document.getElementById('pillIndDrilldownLabel');
       const pillLongitudinalLabel = document.getElementById('pillIndLongitudinalLabel');
 
-      if (activeMemberFilter !== 'ALL') {
-        const shortName = activeMemberFilter.split(' ')[0];
+      if (activeMemberFilter !== 'ALL' || selectedTeacherFilterName) {
+        const displayTargetName = selectedTeacherFilterName || activeMemberFilter;
+        const shortName = displayTargetName.split(' ')[0];
         if (pillKpisLabel) {
           pillKpisLabel.innerHTML = `
             <span class="tab-text-full">Dossiê & KPIs (${shortName})</span>
@@ -2278,9 +3813,9 @@
       if (activeBtn) activeBtn.classList.add('active');
 
       // =========================================================================
-      // CASO B: PROFESSOR/COORDENADOR ESPECÍFICO SELECIONADO (RAIO-X INDIVIDUAL)
+      // CASO B: COORDENADOR ESPECÍFICO SELECIONADO (RAIO-X INDIVIDUAL)
       // =========================================================================
-      if (activeMemberFilter !== 'ALL' && !selectedClassFilterObj) {
+      if (targetType === 'coordenador' && activeMemberFilter !== 'ALL' && !selectedClassFilterObj) {
         const selectedMember = scopedAvaliandos.find(m => m.name === activeMemberFilter) || 
                                (appState.teamMembers || []).find(m => m.name === activeMemberFilter);
         
@@ -2324,28 +3859,18 @@
         const memberClass = memberClassDisplay;
         const memberSupervisor = selectedMember?.supervisor || (memberObs[0]?.evaluatedBy) || user.name;
 
-        // Cálculos bimestrais do profissional
+        // Cálculos bimestrais do profissional (média hierárquica de consistência pura)
         const bimData = {};
+        const bimSingleStats = {};
         bimesters.forEach(bim => {
           const obs = memberObs.find(o => o.bimester === bim);
           if (obs) {
-            let pts = 0;
-            let valid = 0;
-            activeSections.forEach(sec => {
-              sec.subSections.forEach(sub => {
-                sub.criteria.forEach(crit => {
-                  const r = obs.responses ? obs.responses[crit.id] : null;
-                  if (r && r !== 'na') {
-                    valid++;
-                    if (r === 'consistent') pts += 1.0;
-                    else if (r === 'partial') pts += 0.5;
-                  }
-                });
-              });
-            });
-            const pct = valid > 0 ? Math.round((pts / valid) * 100) : 0;
+            const obsStats = calculateSingleObservationStats(obs, activeSections);
+            bimSingleStats[bim] = obsStats;
+            const pct = obsStats.overall && obsStats.overall.score !== null ? obsStats.overall.score : 0;
             bimData[bim] = {
               pct: pct,
+              categoryPct: obsStats.overall ? obsStats.overall.categoryPct : null,
               date: obs.date,
               materialDim: obs.synthesisMaterialDimension || null,
               materialText: obs.synthesisPredominant || 'Não informado',
@@ -2363,6 +3888,7 @@
         activeSections.forEach(sec => {
           sec.subSections.forEach(sub => {
             sub.criteria.forEach(crit => {
+              if (typeof isSpecialMaterialCriterion === 'function' && isSpecialMaterialCriterion(crit)) return;
               countTotalCriteria++;
               const responsesByBim = {};
               bimesters.forEach(bim => {
@@ -2371,7 +3897,7 @@
                   responsesByBim[bim] = obs.responses[crit.id];
                 }
               });
-              const trend = calculateCriterionTrend(responsesByBim);
+              const trend = calculateCriterionTrend(responsesByBim, crit);
               if (trend.cssClass === 'badge-trend-up') countUp++;
               else if (trend.cssClass === 'badge-trend-stable') countStable++;
               else if (trend.cssClass === 'badge-trend-alert' || trend.cssClass === 'badge-trend-down') countAlert++;
@@ -2438,13 +3964,17 @@
                   const bData = bimData[bim];
                   const hasData = Boolean(bData);
                   const pct = hasData ? bData.pct : null;
-                  const color = !hasData ? 'var(--ink-subtle)' : (pct >= 80 ? 'var(--green)' : pct >= 60 ? 'var(--yellow)' : 'var(--red)');
-                  const bg = !hasData ? 'var(--bg-ground)' : (pct >= 80 ? 'var(--sem-green-bg)' : pct >= 60 ? 'var(--sem-amber-bg)' : 'var(--sem-red-bg)');
-                  const border = !hasData ? 'var(--border-rule)' : (pct >= 80 ? 'var(--sem-green-border)' : pct >= 60 ? 'var(--sem-amber-border)' : 'var(--sem-red-border)');
+                  const isMissed = !hasData && typeof isBimesterWindowExpired === 'function' && isBimesterWindowExpired(bim, null, activeYear);
+                  const bimBand = hasData && typeof getConsistencyBand === 'function' ? getConsistencyBand(pct) : null;
+                  const color = !hasData ? (isMissed ? 'var(--red)' : 'var(--ink-subtle)') : (bimBand ? bimBand.color : (pct >= 75 ? 'var(--green)' : pct >= 50 ? 'var(--yellow)' : 'var(--red)'));
+                  const bg = !hasData ? (isMissed ? '#FEF2F2' : 'var(--bg-ground)') : (bimBand ? bimBand.bgColor : (pct >= 75 ? 'var(--sem-green-bg)' : pct >= 50 ? 'var(--sem-amber-bg)' : 'var(--sem-red-bg)'));
+                  const border = !hasData ? (isMissed ? '#FECACA' : 'var(--border-rule)') : (bimBand ? bimBand.borderColor : (pct >= 75 ? 'var(--sem-green-border)' : pct >= 50 ? 'var(--sem-amber-border)' : 'var(--sem-red-border)'));
+                  const valLabel = hasData ? `${pct}%` : (isMissed ? 'Não realiz.' : '—');
+                  const titleText = hasData ? `${bim}: ${pct}%` : (isMissed ? `${bim}: Não realizada (período encerrado · excluída dos índices)` : `${bim}: Sem registro`);
                   return `
-                    <div class="ind-dossier-bim-cell" style="background:${bg}; border-color:${border};" title="${bim}: ${hasData ? pct + '%' : 'Sem registro'}">
+                    <div class="ind-dossier-bim-cell" style="background:${bg}; border-color:${border};" title="${titleText}">
                       <span class="ind-dossier-bim-label">${idx + 1}º Bim</span>
-                      <span class="ind-dossier-bim-val" style="color:${color};">${hasData ? pct + '%' : '—'}</span>
+                      <span class="ind-dossier-bim-val" style="color:${color}; ${isMissed ? 'font-size:11px; font-weight:700;' : ''}">${valLabel}</span>
                     </div>
                   `;
                 }).join('')}
@@ -2483,29 +4013,18 @@
 
             const dimBimScores = {};
             bimesters.forEach(bim => {
-              const obs = memberObs.find(o => o.bimester === bim);
-              if (!obs) return;
-              let pts = 0;
-              let valid = 0;
-              sec.subSections.forEach(sub => {
-                sub.criteria.forEach(crit => {
-                  const r = obs.responses ? obs.responses[crit.id] : null;
-                  if (r && r !== 'na') {
-                    valid++;
-                    if (r === 'consistent') pts += 1.0;
-                    else if (r === 'partial') pts += 0.5;
-                  }
-                });
-              });
-              if (valid > 0) dimBimScores[bim] = Math.round((pts / valid) * 100);
+              const obsStats = bimSingleStats[bim];
+              const dStat = obsStats && obsStats.dims ? obsStats.dims[sIdx] : null;
+              if (dStat && dStat.score !== null) dimBimScores[bim] = dStat.score;
             });
 
             const dimBimPills = bimesters.map(b => {
               const shortName = b.replace(/º? Bimestre$/, 'º').replace(/ºº/g, 'º');
               const val = dimBimScores[b];
               if (val !== undefined) {
-                const col = val >= 80 ? 'var(--sem-green-ink)' : val >= 60 ? 'var(--sem-amber-ink)' : 'var(--sem-red-ink)';
-                const bg = val >= 80 ? 'var(--sem-green-bg)' : val >= 60 ? 'var(--sem-amber-bg)' : 'var(--sem-red-bg)';
+                const band = typeof getConsistencyBand === 'function' ? getConsistencyBand(val) : null;
+                const col = band ? band.inkColor : (val >= 75 ? 'var(--sem-green-ink)' : val >= 50 ? 'var(--sem-amber-ink)' : 'var(--sem-red-ink)');
+                const bg = band ? band.bgColor : (val >= 75 ? 'var(--sem-green-bg)' : val >= 50 ? 'var(--sem-amber-bg)' : 'var(--sem-red-bg)');
                 return `<div class="ind-rx-bim-pill" style="background:${bg}; color:${col};">${shortName}: ${val}%</div>`;
               }
               return `<div class="ind-rx-bim-pill is-empty">${shortName}: —</div>`;
@@ -2536,27 +4055,18 @@
 
               const subBimScores = {};
               bimesters.forEach(bim => {
-                const obs = memberObs.find(o => o.bimester === bim);
-                if (!obs) return;
-                let pts = 0;
-                let valid = 0;
-                sub.criteria.forEach(crit => {
-                  const r = obs.responses ? obs.responses[crit.id] : null;
-                  if (r && r !== 'na') {
-                    valid++;
-                    if (r === 'consistent') pts += 1.0;
-                    else if (r === 'partial') pts += 0.5;
-                  }
-                });
-                if (valid > 0) subBimScores[bim] = Math.round((pts / valid) * 100);
+                const obsStats = bimSingleStats[bim];
+                const subStat = obsStats && obsStats.dims && obsStats.dims[sIdx] && obsStats.dims[sIdx].subSections ? obsStats.dims[sIdx].subSections[subIdx] : null;
+                if (subStat && subStat.score !== null) subBimScores[bim] = subStat.score;
               });
 
               const subBimPills = bimesters.map(b => {
                 const shortName = b.replace(/º? Bimestre$/, 'º').replace(/ºº/g, 'º');
                 const val = subBimScores[b];
                 if (val !== undefined) {
-                  const col = val >= 80 ? 'var(--sem-green-ink)' : val >= 60 ? 'var(--sem-amber-ink)' : 'var(--sem-red-ink)';
-                  const bg = val >= 80 ? 'var(--sem-green-bg)' : val >= 60 ? 'var(--sem-amber-bg)' : 'var(--sem-red-bg)';
+                  const band = typeof getConsistencyBand === 'function' ? getConsistencyBand(val) : null;
+                  const col = band ? band.inkColor : (val >= 75 ? 'var(--sem-green-ink)' : val >= 50 ? 'var(--sem-amber-ink)' : 'var(--sem-red-ink)');
+                  const bg = band ? band.bgColor : (val >= 75 ? 'var(--sem-green-bg)' : val >= 50 ? 'var(--sem-amber-bg)' : 'var(--sem-red-bg)');
                   return `<div class="ind-rx-bim-pill" style="background:${bg}; color:${col};">${shortName}: ${val}%</div>`;
                 }
                 return `<div class="ind-rx-bim-pill is-empty">${shortName}: —</div>`;
@@ -2585,6 +4095,7 @@
               let mobileCardsHtml = '';
 
               sub.criteria.forEach((crit) => {
+                if (typeof isSpecialMaterialCriterion === 'function' && isSpecialMaterialCriterion(crit)) return;
                 const responsesByBim = {};
                 const commentsByBim = [];
 
@@ -2605,11 +4116,23 @@
                   }
                 });
 
-                const trend = calculateCriterionTrend(responsesByBim);
+                const trend = calculateCriterionTrend(responsesByBim, crit);
 
                 const renderBimCell = (bimName) => {
                   const r = responsesByBim[bimName];
                   if (!r) return `<td style="text-align:center; color:var(--ink-subtle);">—</td>`;
+                  if (typeof formatCriterionResponseMeta === 'function') {
+                    const meta = formatCriterionResponseMeta(r, crit, targetType === 'coordenador');
+                    const styleMap = {
+                      'is-consistent': 'background:var(--sem-green-bg); color:var(--sem-green-ink);',
+                      'is-partial': 'background:var(--sem-amber-bg); color:var(--sem-amber-ink);',
+                      'is-notdone': 'background:var(--sem-red-bg); color:var(--sem-red-ink);',
+                      'is-na': 'background:var(--bg-surface-subtle); color:var(--ink-muted);'
+                    };
+                    const stStyle = styleMap[meta.badgeClass] || 'background:var(--bg-surface-subtle); color:var(--ink-muted);';
+                    const cellLabel = meta.badgeClass === 'is-na' ? 'N/A' : meta.label;
+                    return `<td style="text-align:center;"><span style="${stStyle} padding:3px 7px; border-radius:4px; font-weight:700; font-size:11px;">${cellLabel}</span></td>`;
+                  }
                   if (r === 'consistent') return `<td style="text-align:center;"><span style="background:var(--sem-green-bg); color:var(--sem-green-ink); padding:3px 7px; border-radius:4px; font-weight:700; font-size:11px;">Consistente</span></td>`;
                   if (r === 'partial') return `<td style="text-align:center;"><span style="background:var(--sem-amber-bg); color:var(--sem-amber-ink); padding:3px 7px; border-radius:4px; font-weight:700; font-size:11px;">Parcial</span></td>`;
                   if (r === 'not_done') return `<td style="text-align:center;"><span style="background:var(--sem-red-bg); color:var(--sem-red-ink); padding:3px 7px; border-radius:4px; font-weight:700; font-size:11px;">Não realizado</span></td>`;
@@ -2653,9 +4176,17 @@
                   let bg = 'var(--bg-surface-subtle)';
                   let text = 'N/A';
                   let col = 'var(--ink-muted)';
-                  if (r === 'consistent') { bg = 'var(--sem-green-bg)'; text = 'Consist.'; col = 'var(--sem-green-ink)'; }
-                  else if (r === 'partial') { bg = 'var(--sem-amber-bg)'; text = 'Parcial'; col = 'var(--sem-amber-ink)'; }
-                  else if (r === 'not_done') { bg = 'var(--sem-red-bg)'; text = 'Não realiz.'; col = 'var(--sem-red-ink)'; }
+                  if (typeof formatCriterionResponseMeta === 'function') {
+                    const meta = formatCriterionResponseMeta(r, crit, targetType === 'coordenador');
+                    text = meta.shortLabel;
+                    if (meta.badgeClass === 'is-consistent') { bg = 'var(--sem-green-bg)'; col = 'var(--sem-green-ink)'; }
+                    else if (meta.badgeClass === 'is-partial') { bg = 'var(--sem-amber-bg)'; col = 'var(--sem-amber-ink)'; }
+                    else if (meta.badgeClass === 'is-notdone') { bg = 'var(--sem-red-bg)'; col = 'var(--sem-red-ink)'; }
+                  } else {
+                    if (r === 'consistent') { bg = 'var(--sem-green-bg)'; text = 'Consist.'; col = 'var(--sem-green-ink)'; }
+                    else if (r === 'partial') { bg = 'var(--sem-amber-bg)'; text = 'Parcial'; col = 'var(--sem-amber-ink)'; }
+                    else if (r === 'not_done') { bg = 'var(--sem-red-bg)'; text = 'Não realiz.'; col = 'var(--sem-red-ink)'; }
+                  }
                   return `
                     <div class="rx-bimester-cell" style="background:${bg}; border-color:transparent;">
                       <div style="font-size:10px; font-weight:700; color:${col};">${shortName}</div>
@@ -2759,10 +4290,11 @@
       // PILAR 7: CÁLCULO ESTRUTURADO DOS 4 KPIS DECISÓRIOS (EXTINÇÃO DE MÉTRICAS CARTORIAIS)
       // =========================================================================
 
-      // 1. KPI 1: ÍNDICE DE CONSISTÊNCIA GERAL (Média Ponderada Formativa)
-      const overallPercent = totalValidResp > 0 ? Math.round((totalPts / totalValidResp) * 100) : null;
-      const overallColor = overallPercent === null ? 'var(--text-secondary)' : (overallPercent >= 80 ? 'var(--green)' : overallPercent >= 60 ? 'var(--yellow)' : 'var(--red)');
-      const overallLabel = overallPercent === null ? 'Sem Observações Finalizadas' : (overallPercent >= 80 ? 'Consistência Forte' : overallPercent >= 60 ? 'Atenção Necessária' : 'Alerta de Fragilidade');
+      // 1. KPI 1: ÍNDICE DE CONSISTÊNCIA GERAL (Média Hierárquica de Consistência Pura · Caminho B)
+      const overallPercent = scopeHierarchy.score !== undefined && scopeHierarchy.score !== null ? scopeHierarchy.score : null;
+      const overallBand = typeof getConsistencyBand === 'function' ? getConsistencyBand(overallPercent) : null;
+      const overallColor = overallBand ? overallBand.color : (overallPercent === null ? 'var(--text-secondary)' : (overallPercent >= 75 ? 'var(--green)' : overallPercent >= 50 ? 'var(--yellow)' : 'var(--red)'));
+      const overallLabel = overallBand ? overallBand.label : (overallPercent === null ? 'Sem Observações Finalizadas' : (overallPercent >= 75 ? 'Consistência Forte' : overallPercent >= 50 ? 'Atenção Necessária' : 'Alerta de Fragilidade'));
       const overallDisplay = overallPercent !== null ? `${overallPercent}%` : '—';
 
       // 2. KPI 2: COBERTURA NO BIMESTRE CORRENTE (DESTAQUE MÁXIMO DO PILAR 7)
@@ -2799,6 +4331,8 @@
           return (c.name || '').trim().toLowerCase() === targetClsLower &&
             (!targetSchLower || !cSch || cSch === targetSchLower);
         });
+        scopedObs = effectiveScopedObs;
+      } else if (selectedTeacherFilterName) {
         scopedObs = effectiveScopedObs;
       }
 
@@ -2899,8 +4433,8 @@
         let candidateIdx = -1;
 
         scopeHierarchy.dims.forEach((d, idx) => {
-          if (d.validTotal > 0) {
-            const score = Math.round(((d.consistent * 1.0 + d.partial * 0.5) / d.validTotal) * 100);
+          if (d.score !== null && d.score !== undefined) {
+            const score = d.score;
             if (score < minScore) {
               minScore = score;
               candidateDim = d;
@@ -2911,7 +4445,9 @@
 
         if (candidateDim) {
           lowestDimPct = minScore;
-          lowestDimColor = lowestDimPct >= 80 ? 'var(--green)' : (lowestDimPct >= 60 ? 'var(--yellow)' : 'var(--red)');
+          lowestDimColor = typeof getConsistencyBand === 'function'
+            ? getConsistencyBand(lowestDimPct).color
+            : (lowestDimPct >= 75 ? 'var(--green)' : (lowestDimPct >= 50 ? 'var(--yellow)' : 'var(--red)'));
           
           const cleanDimTitle = (candidateDim.title || '')
             .replace(/^Dimens[aã]o\s*\d*\s*[:\.\-]?\s*/i, '')
@@ -2920,12 +4456,11 @@
 
           // Delta em relação ao benchmark ativo (Rede ou Respectivo Polo)
           const benchCandidate = (benchmarkHierarchy.dims && benchmarkHierarchy.dims[candidateIdx]) ? benchmarkHierarchy.dims[candidateIdx] : null;
-          if (benchCandidate && benchCandidate.validTotal > 0) {
-            const benchScore = Math.round(((benchCandidate.consistent * 1.0 + benchCandidate.partial * 0.5) / benchCandidate.validTotal) * 100);
-            lowestDimDelta = lowestDimPct - benchScore;
+          if (benchCandidate && benchCandidate.score !== null && benchCandidate.score !== undefined) {
+            lowestDimDelta = lowestDimPct - benchCandidate.score;
           }
 
-          if (lowestDimPct >= 80) {
+          if (lowestDimPct >= ((typeof CONSISTENCY_THRESHOLDS !== 'undefined' && CONSISTENCY_THRESHOLDS.strong) ? CONSISTENCY_THRESHOLDS.strong : 75)) {
             lowestDimSubtitle = 'Todas as dimensões consistentes';
           } else {
             lowestDimSubtitle = lowestDimDelta !== null 
@@ -2935,9 +4470,9 @@
         }
       }
 
-      // Renderiza Tabela Executiva de UEs quando escopo consolidado para Núcleo ou Formadora
+      // Renderiza Tabela Executiva de UEs quando escopo consolidado (Rede ou Polo) para Núcleo ou Formadora
       let executiveUETableHtml = '';
-      if ((rawUnitFilter === 'ALL' || isRedeConsolidated) && (isNucleoEI(user) || user.roleKey === 'formador')) {
+      if ((rawUnitFilter === 'ALL' || rawUnitFilter === 'REDE' || isPoloFocus || isRedeConsolidated) && (isNucleoEI(user) || user.roleKey === 'formador')) {
         const currentBim = getCurrentSchoolBimester();
         const currentBimNum = parseInt((currentBim.match(/([1-4])/) || [null, '1'])[1], 10);
 
@@ -2977,8 +4512,8 @@
             const covColor = covPct >= 80 ? 'var(--green)' : (covPct >= 50 ? 'var(--yellow)' : 'var(--red)');
 
             const pHierarchy = calculateHierarchyStats(poloObs, activeSections);
-            const pScore = pHierarchy.totalValid > 0 ? Math.round((pHierarchy.totalPts / pHierarchy.totalValid) * 100) : null;
-            const pScoreColor = pScore === null ? 'var(--text-secondary)' : (pScore >= 80 ? 'var(--green)' : pScore >= 60 ? 'var(--yellow)' : 'var(--red)');
+            const pScore = pHierarchy.score !== undefined ? pHierarchy.score : null;
+            const pScoreColor = typeof getConsistencyBand === 'function' ? getConsistencyBand(pScore).color : (pScore === null ? 'var(--text-secondary)' : (pScore >= 75 ? 'var(--green)' : pScore >= 50 ? 'var(--yellow)' : 'var(--red)'));
 
             rowsHtml += `
               <tr>
@@ -3046,10 +4581,10 @@
             </div>
           `;
         } else {
-          // Lógica anterior preservada para docentes
-          const uesList = (user.roleKey === 'formador')
-            ? availableUnits
-            : (appState.units || []).map(u => u.name);
+          // Lógica para docentes: usa escolas do recorte ativo (meu polo, outro polo ou rede completa)
+          const uesList = targetSchoolsInFocus.length > 0
+            ? targetSchoolsInFocus
+            : ((user.roleKey === 'formador') ? availableUnits : (appState.units || []).map(u => u.name));
 
           let rowsHtml = '';
           uesList.forEach(uName => {
@@ -3073,8 +4608,8 @@
 
             // Consistência da UE
             const uHierarchy = calculateHierarchyStats(uObs, activeSections);
-            const uScore = uHierarchy.totalValid > 0 ? Math.round((uHierarchy.totalPts / uHierarchy.totalValid) * 100) : null;
-            const uScoreColor = uScore === null ? 'var(--text-secondary)' : (uScore >= 80 ? 'var(--green)' : uScore >= 60 ? 'var(--yellow)' : 'var(--red)');
+            const uScore = uHierarchy.score !== undefined ? uHierarchy.score : null;
+            const uScoreColor = typeof getConsistencyBand === 'function' ? getConsistencyBand(uScore).color : (uScore === null ? 'var(--text-secondary)' : (uScore >= 75 ? 'var(--green)' : uScore >= 50 ? 'var(--yellow)' : 'var(--red)'));
 
             const uObj = (appState.units || []).find(u => u.name === uName);
             const uPolo = uObj?.polo || '—';
@@ -3155,51 +4690,69 @@
 
       // Montagem do Bloco de Evolução ao Longo do Ano (1º -> 4º Bimestre)
       const evoBimesters = ['1º Bimestre', '2º Bimestre', '3º Bimestre', '4º Bimestre'];
-      const evoPoints = evoBimesters.map((bim, idx) => {
+      const evoPoints = evoBimesters.map((bim) => {
         const bObs = effectiveScopedObsAllYear.filter(o => o.bimester === bim);
-        if (bObs.length === 0) return { bim, short: `${idx + 1}º Bim`, pct: null, count: 0 };
+        if (bObs.length === 0) return { bim, short: bim, pct: null, count: 0 };
         const st = calculateHierarchyStats(bObs, activeSections);
-        const pct = st.totalValid > 0 ? Math.round((st.totalPts / st.totalValid) * 100) : null;
-        return { bim, short: `${idx + 1}º Bim`, pct, count: bObs.length };
+        const pct = st.score !== undefined ? st.score : null;
+        return { bim, short: bim, pct, count: st.effectiveObsCount || bObs.length };
       });
       const validEvoPoints = evoPoints.filter(p => p.pct !== null);
       let evoSummaryText = 'Sem observações finalizadas';
       let evoSummaryCls = 'is-neutral';
       if (validEvoPoints.length === 1) {
-        evoSummaryText = `Apenas ${validEvoPoints[0].short} registrado`;
+        evoSummaryText = `Apenas ${validEvoPoints[0].bim} registrado`;
       } else if (validEvoPoints.length >= 2) {
         const firstP = validEvoPoints[0];
         const lastP = validEvoPoints[validEvoPoints.length - 1];
         const diff = lastP.pct - firstP.pct;
         if (diff > 0) {
-          evoSummaryText = `+${diff}% do ${firstP.short} para o ${lastP.short}`;
+          evoSummaryText = `+${diff}% do ${firstP.bim} para o ${lastP.bim}`;
           evoSummaryCls = 'is-pos';
         } else if (diff < 0) {
-          evoSummaryText = `${diff}% do ${firstP.short} para o ${lastP.short}`;
+          evoSummaryText = `${diff}% do ${firstP.bim} para o ${lastP.bim}`;
           evoSummaryCls = 'is-neg';
         } else {
-          evoSummaryText = `Estável do ${firstP.short} para o ${lastP.short}`;
+          evoSummaryText = `Estável do ${firstP.bim} para o ${lastP.bim}`;
         }
+      }
+
+      let evolutionScopeName = scopeLabelText || 'Rede Municipal';
+      if (selectedClassFilterObj) {
+        evolutionScopeName = selectedClassFilterObj.name;
+      } else if (selectedTeacherFilterName) {
+        evolutionScopeName = selectedTeacherFilterName;
+      } else if (activeMemberFilter !== 'ALL') {
+        evolutionScopeName = activeMemberFilter;
+      } else if (isRedeConsolidated) {
+        evolutionScopeName = 'Rede Municipal';
+      } else if (isPoloFocus) {
+        evolutionScopeName = focusedPoloName || 'Polo Regional';
+      } else if (focusedUnitName) {
+        evolutionScopeName = focusedUnitName;
       }
 
       const schoolEvolutionHtml = `
         <div class="ind-surface-card ind-evolution-card">
           <div class="ind-card-head">
-            <h3 class="ind-card-title">Evolução ao longo do ano</h3>
+            <h3 class="ind-card-title">Evolução ao longo do ano · ${escapeCompareHtml(evolutionScopeName)}</h3>
             <span class="ind-evo-summary ${evoSummaryCls}">${evoSummaryText}</span>
           </div>
           <div class="ind-evo-grid">
             ${evoPoints.map(p => {
               const isSelected = activeBimesterFilter === p.bim;
-              const barColor = p.pct === null ? 'var(--border-rule)' : (p.pct >= 80 ? 'var(--green)' : (p.pct >= 60 ? 'var(--yellow)' : 'var(--red)'));
+              const isMissedBim = p.pct === null && typeof isBimesterWindowExpired === 'function' && isBimesterWindowExpired(p.bim, null, activeYear);
+              const barColor = p.pct === null ? (isMissedBim ? '#FECACA' : 'var(--border-rule)') : (typeof getConsistencyBand === 'function' ? getConsistencyBand(p.pct).color : (p.pct >= 75 ? 'var(--green)' : (p.pct >= 50 ? 'var(--yellow)' : 'var(--red)')));
               const nextVal = isSelected ? 'ALL' : p.bim;
+              const pctText = p.pct !== null ? `${p.pct}%` : (isMissedBim ? 'Não realiz.' : '—');
+              const titleText = p.pct !== null ? `${p.bim}: ${p.pct}%` : (isMissedBim ? `${p.bim}: Não realizada (período encerrado · fora dos índices agregados)` : `${p.bim}: Sem dados`);
               return `
-                <button type="button" class="ind-evo-col ${isSelected ? 'is-selected' : ''}" onclick="selectIndicatorsBimesterPill('${nextVal}')" title="${p.bim}: ${p.pct !== null ? p.pct + '%' : 'Sem dados'}">
-                  <strong class="ind-evo-pct" style="color:${p.pct === null ? 'var(--ink-subtle)' : 'var(--ink-primary)'};">${p.pct !== null ? p.pct + '%' : '—'}</strong>
+                <button type="button" class="ind-evo-col ${isSelected ? 'is-selected' : ''}" onclick="selectIndicatorsBimesterPill('${nextVal}')" title="${titleText}">
+                  <strong class="ind-evo-pct" style="color:${p.pct === null ? (isMissedBim ? 'var(--red)' : 'var(--ink-subtle)') : 'var(--ink-primary)'}; ${isMissedBim ? 'font-size:10px;' : ''}">${pctText}</strong>
                   <div class="ind-evo-bar-wrap">
                     <div class="ind-evo-bar-fill" style="height:${p.pct !== null ? Math.max(8, p.pct) : 4}%; background:${barColor};"></div>
                   </div>
-                  <span class="ind-evo-label">${p.short}</span>
+                  <span class="ind-evo-label">${p.bim}</span>
                 </button>
               `;
             }).join('')}
@@ -3208,12 +4761,28 @@
       `;
 
       const benchRefShortName = (benchmarkLabelText === 'Rede Municipal') ? 'rede' : benchmarkLabelText;
-      const scopeEntityShort = selectedClassFilterObj ? 'Turma' : (isRedeConsolidated ? 'Rede' : (isPoloFocus ? 'Polo' : 'Escola'));
-      const networkToggleHtml = !isRedeConsolidated ? `
-        <button type="button" class="ind-net-toggle-btn ${showNetworkRef ? 'is-on' : ''}" onclick="toggleIndicatorsNetworkRef()" aria-pressed="${showNetworkRef ? 'true' : 'false'}">
-          <span class="ind-net-toggle-dot"></span>
-          <span>Comparar com a ${benchRefShortName}</span>
-        </button>
+      const scopeEntityShort = selectedClassFilterObj ? 'Turma' : (selectedTeacherFilterName ? 'Professor(a)' : (isRedeConsolidated ? 'Rede' : (isPoloFocus ? 'Polo' : 'Escola')));
+      const networkToggleHtml = '';
+
+      // Análise Sistêmica (Mantida para badges na visão por Dimensões) e Destaques de Itens para o Resumo
+      const systemicAnalysis = analyzeSystemicHighlights(scopeHierarchy, benchmarkHierarchy, effectiveScopedObs, activeSections);
+      const isIndividualHighlightsScope = Boolean(selectedClassFilterObj || selectedTeacherFilterName || activeMemberFilter !== 'ALL');
+      const systemicHighlightsHtml = (isIndividualHighlightsScope ? effectiveScopedObsAllYear.length > 0 : (effectiveScopedObs && effectiveScopedObs.length > 0))
+        ? renderItemsHighlightsSection({
+            isIndividualScope: isIndividualHighlightsScope,
+            scopeHierarchy,
+            benchmarkHierarchy,
+            scopedObsAllYear: effectiveScopedObsAllYear,
+            activeSections,
+            showNetworkRef,
+            benchRefShortName
+          })
+        : '';
+
+      const externalScopeBannerHtml = isViewingExternalScopeForFormadora ? `
+        <div class="ind-readonly-scope-banner" id="indicatorsExternalScopeBanner">
+          <span><strong>Modo de consulta aberta:</strong> visualizando dados de <strong>${escapeCompareHtml(scopeLabelText)}</strong> para comparação e aprendizagem entre pares.</span>
+        </div>
       ` : '';
 
       // Montagem do Painel Síntese das Dimensões (Lista limpa em card único)
@@ -3221,20 +4790,35 @@
       if (scopeHierarchy.dims && scopeHierarchy.dims.length > 0) {
         let dimRowsHtml = '';
         scopeHierarchy.dims.forEach((d, idx) => {
-          const dPts = d.consistent * 1.0 + d.partial * 0.5;
-          const dScore = d.validTotal > 0 ? Math.round((dPts / d.validTotal) * 100) : null;
-          const dColor = dScore === null ? 'var(--ink-muted)' : (dScore >= 80 ? 'var(--green)' : dScore >= 60 ? 'var(--yellow)' : 'var(--red)');
+          const dScore = d.score !== undefined ? d.score : null;
+          const dColor = typeof getConsistencyBand === 'function'
+            ? getConsistencyBand(dScore).mutedColor
+            : (dScore === null ? 'var(--ink-muted)' : (dScore >= 75 ? 'var(--green)' : dScore >= 50 ? 'var(--yellow)' : 'var(--red)'));
 
           const benchD = (benchmarkHierarchy.dims && benchmarkHierarchy.dims[idx]) ? benchmarkHierarchy.dims[idx] : null;
-          const benchPts = benchD ? (benchD.consistent * 1.0 + benchD.partial * 0.5) : 0;
-          const benchScore = (benchD && benchD.validTotal > 0) ? Math.round((benchPts / benchD.validTotal) * 100) : null;
+          const benchScore = (benchD && benchD.score !== undefined) ? benchD.score : null;
 
           const cleanTitle = (d.title || '').replace(/^Dimens[aã]o\s*\d*\s*[:\.\-]?\s*/i, '').trim();
+          const isBinaryDim = Array.isArray(d.subSections) && d.subSections.length > 0 && d.subSections.every(s => s.isBinaryOnly);
+          const dimCatHtml = formatCategoryBreakdownHtml(d.categoryPct, { compact: true, isBinaryOnly: isBinaryDim });
+          const dimSys = systemicAnalysis.dimStatusMap ? systemicAnalysis.dimStatusMap[idx] : null;
+          const dimSysBadgeHtml = dimSys
+            ? `<span class="ind-systemic-badge ${dimSys.status === 'systemic_difficulty' ? 'is-difficulty' : 'is-virtue'}">${escapeCompareHtml(dimSys.badgeLabel)}</span>`
+            : '';
+
+          const highlightedSubsHtml = (d.subSections || []).map((sub, sIdx) => {
+            const subKey = `sub_${idx}_${sIdx}`;
+            const subSys = systemicAnalysis.subStatusMap ? systemicAnalysis.subStatusMap[subKey] : null;
+            if (!subSys) return '';
+            const cleanSub = (sub.title || '').replace(/^Subdimens[aã]o\s*[\d\.]*\s*[:\.\-]?\s*/i, '').trim();
+            const isDiff = subSys.status === 'systemic_difficulty';
+            return `<span role="button" tabindex="0" class="ind-sub-chip ${isDiff ? 'is-difficulty' : 'is-virtue'}" onclick="event.stopPropagation(); locateDimensionOrSubdimensionInDrilldown(${idx}, '${subKey}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();event.stopPropagation();locateDimensionOrSubdimensionInDrilldown(${idx}, '${subKey}');}" title="${escapeCompareHtml(subSys.badgeLabel)}">${escapeCompareHtml(sub.id + ' ' + cleanSub)} · ${subSys.score}%</span>`;
+          }).filter(Boolean).join('');
 
           dimRowsHtml += `
             <button type="button" class="ind-dim-row dim-summary-card" onclick="openDimensionInLens(${idx})">
               <div class="ind-dim-row-top">
-                <span class="ind-dim-title">${idx + 1}. ${cleanTitle}</span>
+                <span class="ind-dim-title">${idx + 1}. ${cleanTitle} ${dimSysBadgeHtml}</span>
                 <span class="ind-dim-right">
                   <strong class="ind-dim-score" style="color:${dColor};">${dScore !== null ? dScore + '%' : '—'}</strong>
                   ${renderChevronSvg(false)}
@@ -3244,6 +4828,8 @@
                 <div class="ind-dim-fill" style="width:${dScore || 0}%; background:${dColor};"></div>
                 ${(showNetworkRef && benchScore !== null) ? `<span class="ind-dim-bench-tick" style="left:${benchScore}%;"></span>` : ''}
               </div>
+              ${dimCatHtml}
+              ${highlightedSubsHtml ? `<div class="ind-dim-sub-highlights">${highlightedSubsHtml}</div>` : ''}
               ${(showNetworkRef && benchScore !== null) ? `
                 <div class="ind-dim-ref-sub">Média da ${benchRefShortName}: ${benchScore}%</div>
               ` : ''}
@@ -3334,46 +4920,75 @@
 
         pendingListItemsHtml = pendingClassesList.map(cls => {
           const schLabel = cls.school || focusedUnitName || 'Unidade Escolar';
+          const canSchedPending = !(user.roleKey === 'formador' && ownFormadorUnits.length > 0 && !ownFormadorUnits.includes(schLabel));
+          const curBimSt = calculateClassBimesterStatus(cls.name, schLabel, currentBimester);
+          const allowSchedBtn = canSchedPending && curBimSt.status !== 'completed' && curBimSt.status !== 'missed' && !curBimSt.isDraft && !curBimSt.hasSchedule;
           return `
             <div class="pending-class-item">
               <div>
                 <strong>${cls.name}</strong>
                 <span style="font-size:11px; color:var(--ink-muted); margin-left:6px;">${schLabel}</span>
               </div>
-              <button type="button" class="btn btn-primary" style="font-size:11px; padding:4px 10px; min-height:32px;" onclick="quickScheduleForClass('${cls.name.replace(/'/g, "\\'")}', '${schLabel.replace(/'/g, "\\'")}', '${currentBimester}')">
-                Agendar
-              </button>
+              ${allowSchedBtn ? `
+                <button type="button" class="btn btn-primary" style="font-size:11px; padding:4px 10px; min-height:32px;" onclick="quickScheduleForClass('${cls.name.replace(/'/g, "\\'")}', '${schLabel.replace(/'/g, "\\'")}', '${currentBimester}')">
+                  Agendar
+                </button>
+              ` : `<span style="font-size:11px; color:var(--ink-muted);">${canSchedPending ? escapeCompareHtml(curBimSt.label || 'Indisponível') : 'Consulta'}</span>`}
             </div>
           `;
         }).join('');
       }
 
-      const benchOverallPercent = benchmarkHierarchy.totalValid > 0
-        ? Math.round((benchmarkHierarchy.totalPts / benchmarkHierarchy.totalValid) * 100)
+      const benchOverallPercent = (benchmarkHierarchy && benchmarkHierarchy.score !== undefined)
+        ? benchmarkHierarchy.score
         : null;
       const overallDelta = (overallPercent !== null && benchOverallPercent !== null && !isRedeConsolidated)
         ? (overallPercent - benchOverallPercent)
         : null;
-      const overallPillCls = overallPercent === null
-        ? 'pill-neutral'
-        : (overallPercent >= 80 ? 'pill-green' : (overallPercent >= 60 ? 'pill-amber' : 'pill-red'));
+      const overallPillCls = overallBand ? overallBand.pillClass : (overallPercent === null ? 'pill-neutral' : (overallPercent >= 75 ? 'pill-green' : (overallPercent >= 50 ? 'pill-amber' : 'pill-red')));
       const entityUnitWord = targetType === 'coordenador' ? 'coord.' : 'turmas';
       const classObservedBimsCount = selectedClassFilterObj
         ? ['1º Bimestre', '2º Bimestre', '3º Bimestre', '4º Bimestre'].filter(bim =>
             effectiveScopedObsAllYear.some(o => o.bimester === bim)
           ).length
         : 0;
+      const teacherObservedBimsCount = selectedTeacherFilterName
+        ? ['1º Bimestre', '2º Bimestre', '3º Bimestre', '4º Bimestre'].filter(bim =>
+            effectiveScopedObsAllYear.some(o => o.bimester === bim)
+          ).length
+        : 0;
+      let heroConsistencyEyebrow = 'Consistência geral da escola';
+      if (selectedClassFilterObj) {
+        heroConsistencyEyebrow = `Consistência geral da turma · ${escapeCompareHtml(selectedClassFilterObj.name)}`;
+      } else if (selectedTeacherFilterName) {
+        heroConsistencyEyebrow = `Consistência geral do(a) professor(a) · ${escapeCompareHtml(selectedTeacherFilterName)}`;
+      } else if (activeMemberFilter !== 'ALL') {
+        heroConsistencyEyebrow = targetType === 'coordenador'
+          ? `Consistência geral da coordenadora · ${escapeCompareHtml(activeMemberFilter)}`
+          : `Consistência geral da docente · ${escapeCompareHtml(activeMemberFilter)}`;
+      } else if (isRedeConsolidated) {
+        heroConsistencyEyebrow = 'Consistência geral da rede';
+      } else if (isPoloFocus) {
+        heroConsistencyEyebrow = 'Consistência geral do polo';
+      }
+
       const heroCovEyebrow = selectedClassFilterObj
-        ? 'Cobertura anual'
-        : `Cobertura · ${currentBimester}`;
-      const heroCovNum = selectedClassFilterObj ? classObservedBimsCount : evaluatedEntitiesCurrentBim;
-      const heroCovDenom = selectedClassFilterObj ? 4 : totalEntitiesCount;
-      const heroCovUnit = selectedClassFilterObj ? 'bimestres' : entityUnitWord;
+        ? 'Bimestres já observados nesta turma'
+        : (selectedTeacherFilterName
+            ? `Bimestres já observados · ${escapeCompareHtml(selectedTeacherFilterName)}`
+            : (targetType === 'coordenador'
+                ? `Quantidade de coordenadoras já observadas no ${currentBimester}`
+                : `Quantidade de turmas já observadas no ${currentBimester}`));
+      const heroCovNum = selectedClassFilterObj
+        ? classObservedBimsCount
+        : (selectedTeacherFilterName ? teacherObservedBimsCount : evaluatedEntitiesCurrentBim);
+      const heroCovDenom = (selectedClassFilterObj || selectedTeacherFilterName) ? 4 : totalEntitiesCount;
+      const heroCovUnit = (selectedClassFilterObj || selectedTeacherFilterName) ? 'bimestres' : entityUnitWord;
       const heroCovPct = selectedClassFilterObj
         ? Math.round((classObservedBimsCount / 4) * 100)
-        : coverageCurrentBimPct;
+        : (selectedTeacherFilterName ? Math.round((teacherObservedBimsCount / 4) * 100) : coverageCurrentBimPct);
 
-      let heroCompareMetaHtml = `${scopedObs.length} ${scopedObs.length === 1 ? 'observação' : 'observações'}`;
+      let heroCompareMetaHtml = '';
       if (showNetworkRef && overallDelta !== null && benchOverallPercent !== null) {
         if (overallDelta > 0) {
           heroCompareMetaHtml = `<span class="ind-hero-delta is-pos">${overallDelta}% acima</span> da média da ${benchRefShortName} (${benchOverallPercent}%)`;
@@ -3383,35 +4998,52 @@
           heroCompareMetaHtml = `<strong>Na média</strong> da ${benchRefShortName} (${benchOverallPercent}%)`;
         }
       }
+      const catPct = scopeHierarchy.categoryPct;
+      let heroCategoryHtml = '';
+      if (catPct && catPct.consistent !== null && catPct.consistent !== undefined) {
+        const cPct = Number(catPct.consistent) || 0;
+        const pPct = Number(catPct.partial) || 0;
+        const ndPct = Number(catPct.notDone) || 0;
+        heroCategoryHtml = `
+          <div class="ind-hero-cat-inline">
+            <span class="ind-hero-cat-chip is-c"><i class="ind-hero-cat-dot"></i>Consistente <strong>${cPct}%</strong></span>
+            <span class="ind-hero-cat-chip is-p"><i class="ind-hero-cat-dot"></i>Parcial <strong>${pPct}%</strong></span>
+            <span class="ind-hero-cat-chip is-nd"><i class="ind-hero-cat-dot"></i>Não realizada <strong>${ndPct}%</strong></span>
+          </div>
+        `;
+      }
 
-      // 1. Lente Resumo: Hero Único + Evolução da Escola + Dimensões + (UEs/Polos para Formadora/Núcleo) + Prioridades + Materiais
+      // 1. Lente Resumo: Banner (se consulta externa) + Hero Único + Dificuldades/Virtudes + Evolução + UEs
       let html = `
         <div id="indicatorsSectionKPIs" style="display:${currentSubTab === 'kpis' ? 'block' : 'none'};">
+          ${externalScopeBannerHtml}
           <div class="ind-surface-card ind-hero-summary-card">
             <div class="ind-hero-grid">
               <div class="ind-hero-col">
-                <div class="ind-hero-eyebrow">Consistência geral</div>
+                <div class="ind-hero-eyebrow">${heroConsistencyEyebrow}</div>
                 <div class="ind-hero-value-row">
                   <span class="ind-hero-value" style="color:${overallColor};">${overallDisplay}</span>
-                  <span class="status-pill-subtle ${overallPillCls}">${overallLabel}</span>
+                  ${heroCompareMetaHtml ? `<span class="ind-hero-meta-inline">${heroCompareMetaHtml}</span>` : ''}
                 </div>
-                <div class="ind-hero-meta">${heroCompareMetaHtml}</div>
+                ${heroCategoryHtml}
               </div>
 
               <div class="ind-hero-col ind-hero-col-sep">
                 <div class="ind-hero-eyebrow">${heroCovEyebrow}</div>
-                <div class="ind-hero-value-row">
-                  <span class="ind-hero-value">${heroCovNum}<span class="ind-hero-denom">/${heroCovDenom}</span></span>
-                  <span class="ind-hero-unit">${heroCovUnit}</span>
+                <div class="ind-hero-value-row is-cov-row">
+                  <div class="ind-hero-cov-metric">
+                    <span class="ind-hero-value">${heroCovNum}<span class="ind-hero-denom">/${heroCovDenom}</span></span>
+                    <span class="ind-hero-unit">${heroCovUnit}</span>
+                  </div>
+                  <div class="ind-hero-cov-actions">
+                    ${(!selectedClassFilterObj && !selectedTeacherFilterName && pendingEntitiesCurrentBim > 0 && targetType === 'professora') ? `
+                      <button type="button" class="ind-inline-link is-amber" onclick="togglePendingClassesDrawer()">${pendingEntitiesCurrentBim} pendente(s)</button>
+                    ` : ''}
+                    <button type="button" class="ind-inline-link" onclick="setIndicatorsLens('coverage')">Ver cobertura →</button>
+                  </div>
                 </div>
                 <div class="ind-hero-bar-track">
                   <div class="ind-hero-bar-fill" style="width:${heroCovPct}%; background:${heroCovPct >= 80 ? 'var(--green)' : (heroCovPct >= 50 ? 'var(--yellow)' : 'var(--red)')};"></div>
-                </div>
-                <div class="ind-hero-actions">
-                  <button type="button" class="ind-inline-link" onclick="setIndicatorsLens('coverage')">Ver cobertura →</button>
-                  ${(!selectedClassFilterObj && pendingEntitiesCurrentBim > 0 && targetType === 'professora') ? `
-                    <button type="button" class="ind-inline-link is-amber" onclick="togglePendingClassesDrawer()">${pendingEntitiesCurrentBim} pendente(s)</button>
-                  ` : ''}
                 </div>
               </div>
             </div>
@@ -3426,40 +5058,34 @@
 
           ${schoolEvolutionHtml}
 
-          ${dimensionsSummaryHtml}
+          ${systemicHighlightsHtml}
 
           ${executiveUETableHtml}
-
-          ${renderBottlenecksPrioritySection(scopeHierarchy, benchmarkHierarchy, scopeLabelText, targetType, benchmarkLabelText)}
-
-          ${materialsDistributionHtml}
         </div>
       `;
 
-      // 2. Lente Dimensões (Árvore de Critérios limpa)
+      // 2. Lente Dimensões (Modelo limpo inspirado no Feedback e Apoio)
+      const activeScoreFilter = appState._drilldownScoreFilter || 'all';
       html += `
         <div id="indicatorsSectionDrilldown" style="display:${currentSubTab === 'drilldown' ? 'block' : 'none'};">
-          ${benchmarkBadgeHtml}
-
           <div class="ind-drilldown-toolbar">
             <input type="search" id="drilldownSearchInput" class="form-control ind-drilldown-search" placeholder="Buscar critério..." oninput="onDrilldownSearch(this.value)">
 
-            <div class="ind-drilldown-chips-row">
-              <button type="button" class="btn btn-secondary drilldown-chip-btn active" data-range="all" onclick="filterDrilldownByScore('all')">Todos</button>
-              <button type="button" class="btn btn-secondary drilldown-chip-btn" data-range="low" onclick="filterDrilldownByScore('low')">
-                <span class="score-chip-dot dot-red"></span> &lt; 60%
-              </button>
-              <button type="button" class="btn btn-secondary drilldown-chip-btn" data-range="med" onclick="filterDrilldownByScore('med')">
-                <span class="score-chip-dot dot-yellow"></span> 60–79%
-              </button>
-              <button type="button" class="btn btn-secondary drilldown-chip-btn" data-range="high" onclick="filterDrilldownByScore('high')">
-                <span class="score-chip-dot dot-green"></span> ≥ 80%
-              </button>
-            </div>
+            <div class="ind-drilldown-controls-row">
+              <div class="ind-drilldown-chips-row">
+                <button type="button" class="btn btn-secondary drilldown-chip-btn ${activeScoreFilter === 'all' ? 'active' : ''}" data-range="all" onclick="filterDrilldownByScore('all')">Todos</button>
+                <button type="button" class="btn btn-secondary drilldown-chip-btn ${activeScoreFilter === 'low' ? 'active' : ''}" data-range="low" onclick="filterDrilldownByScore('low')">
+                  <span class="score-chip-dot dot-red"></span> &lt; 50%
+                </button>
+                <button type="button" class="btn btn-secondary drilldown-chip-btn ${activeScoreFilter === 'med' ? 'active' : ''}" data-range="med" onclick="filterDrilldownByScore('med')">
+                  <span class="score-chip-dot dot-yellow"></span> 50–74%
+                </button>
+                <button type="button" class="btn btn-secondary drilldown-chip-btn ${activeScoreFilter === 'high' ? 'active' : ''}" data-range="high" onclick="filterDrilldownByScore('high')">
+                  <span class="score-chip-dot dot-green"></span> ≥ 75%
+                </button>
+              </div>
 
-            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; padding-top:4px; border-top:1px solid var(--border-subtle);">
-              ${networkToggleHtml || '<span></span>'}
-              <span class="ind-drilldown-expand-actions" style="margin-left:auto;">
+              <span class="ind-drilldown-expand-actions">
                 <button type="button" class="ind-inline-link" onclick="expandAllDrilldown()">Expandir</button>
                 <span style="color:var(--border-rule);">·</span>
                 <button type="button" class="ind-inline-link" onclick="collapseAllDrilldown()">Recolher</button>
@@ -3479,101 +5105,139 @@
           </div>
         `;
       } else {
+        html += `<div class="ind-dd-sf-list">`;
         scopeHierarchy.dims.forEach((dim, sIdx) => {
-          const benchDim = (benchmarkHierarchy.dims && benchmarkHierarchy.dims[sIdx]) ? benchmarkHierarchy.dims[sIdx] : { validTotal: 0, consistent: 0, partial: 0 };
+          const benchDim = (benchmarkHierarchy.dims && benchmarkHierarchy.dims[sIdx]) ? benchmarkHierarchy.dims[sIdx] : { score: null, subSections: [] };
 
-          const dimPts = dim.consistent * 1.0 + dim.partial * 0.5;
-          const dimPct = dim.validTotal > 0 ? Math.round((dimPts / dim.validTotal) * 100) : null;
-          const dimCol = dimPct === null ? 'var(--ink-muted)' : (dimPct >= 80 ? 'var(--green)' : dimPct >= 60 ? 'var(--yellow)' : 'var(--red)');
+          const dimPct = dim.score !== undefined ? dim.score : null;
+          const dimCol = typeof getConsistencyBand === 'function'
+            ? getConsistencyBand(dimPct).mutedColor
+            : (dimPct === null ? 'var(--ink-muted)' : (dimPct >= 75 ? 'var(--green)' : dimPct >= 50 ? 'var(--yellow)' : 'var(--red)'));
 
-          const benchDimPts = benchDim.consistent * 1.0 + benchDim.partial * 0.5;
-          const benchDimPct = benchDim.validTotal > 0 ? Math.round((benchDimPts / benchDim.validTotal) * 100) : null;
-          const dimDelta = (dimPct !== null && benchDimPct !== null && !isRedeConsolidated) ? (dimPct - benchDimPct) : null;
+          const benchDimPct = benchDim.score !== undefined ? benchDim.score : null;
           const isDimOpen = Boolean(appState.expandedDrilldowns[`dim_${sIdx}`]);
+          const isBinaryDim = Array.isArray(dim.subSections) && dim.subSections.length > 0 && dim.subSections.every(s => s.isBinaryOnly);
+          const ddDimSys = systemicAnalysis.dimStatusMap ? systemicAnalysis.dimStatusMap[sIdx] : null;
+          const ddDimBadge = ddDimSys
+            ? `<span class="ind-systemic-badge ${ddDimSys.status === 'systemic_difficulty' ? 'is-difficulty' : 'is-virtue'}">${escapeCompareHtml(ddDimSys.badgeLabel)}</span>`
+            : '';
+          const dimDistRowHtml = renderDrilldownDistributionRowHtml(dim.categoryPct, {
+            includeMiniBar: true,
+            showNetworkRef,
+            benchPct: benchDimPct,
+            benchRefShortName,
+            badgeHtml: ddDimBadge
+          });
+          const dimCatsRowHtml = renderDrilldownCategoriesRowHtml(dim.categoryPct, {
+            isBinaryOnly: isBinaryDim
+          });
+          const dimAttnCls = dimPct !== null ? (dimPct < 50 ? 'has-attn' : (dimPct < 75 ? 'has-partial' : '')) : '';
+          const cleanDimTitle = (dim.title || '').replace(/^Dimens[aã]o\s*\d*\s*[:\.\-]?\s*/i, '').trim();
 
           html += `
-            <div class="drilldown-group" id="drilldownDimGroup_${sIdx}">
-              <div class="drilldown-header ${isDimOpen ? 'expanded' : ''}" onclick="toggleDrilldown('dim_${sIdx}')">
-                <div style="display:flex; align-items:center; gap:10px; flex:1; min-width:0;">
-                  ${renderChevronSvg(isDimOpen)}
-                  <div style="min-width:0; flex:1;">
-                    <div class="ind-dd-dim-title">
-                      ${sIdx + 1}. ${(dim.title || '').replace(/^Dimens[aã]o\s*\d*\s*[:\.\-]?\s*/i, '').trim()}
-                    </div>
-                    <div class="ind-dim-track" style="margin-top:6px;">
-                      <div class="ind-dim-fill" style="width:${dimPct || 0}%; background:${dimCol};"></div>
-                      ${(showNetworkRef && benchDimPct !== null) ? `<span class="ind-dim-bench-tick" style="left:${benchDimPct}%;"></span>` : ''}
-                    </div>
-                    ${(showNetworkRef && benchDimPct !== null) ? `<div class="ind-dim-ref-sub">Média da ${benchRefShortName}: ${benchDimPct}%</div>` : ''}
-                  </div>
+            <div class="drilldown-group sf-portrait-dim ind-dd-dim ${isDimOpen ? 'is-open' : ''} ${dimAttnCls}" id="drilldownDimGroup_${sIdx}">
+              <button type="button" class="drilldown-header sf-portrait-dim-toggle ind-dd-dim-toggle ${isDimOpen ? 'expanded' : ''}" onclick="toggleDrilldown('dim_${sIdx}')" aria-expanded="${isDimOpen ? 'true' : 'false'}">
+                <div class="sf-accordion-title-row ind-dd-title-row">
+                  <svg class="sf-accordion-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>
+                  <span class="sf-portrait-dim-title">${sIdx + 1} - ${escapeCompareHtml(cleanDimTitle)}</span>
+                  <strong class="ind-dd-pct-val" style="color:${dimCol};">${dimPct !== null ? dimPct + '%' : '—'}</strong>
                 </div>
-                <div class="ind-dd-score-col">
-                  <strong style="color:${dimCol}; font-size:15px; font-variant-numeric:tabular-nums;">${dimPct !== null ? dimPct + '%' : '—'}</strong>
-                </div>
-              </div>
+                ${dimDistRowHtml}
+                ${dimCatsRowHtml}
+              </button>
 
-              <div class="drilldown-content ${isDimOpen ? 'show' : ''}">
+              <div class="drilldown-content sf-portrait-dim-body ind-dd-dim-body ${isDimOpen ? 'show' : ''}">
           `;
 
           dim.subSections.forEach((sub, subIdx) => {
-            const benchSub = (benchDim.subSections && benchDim.subSections[subIdx]) ? benchDim.subSections[subIdx] : { criteria: [] };
+            const benchSub = (benchDim.subSections && benchDim.subSections[subIdx]) ? benchDim.subSections[subIdx] : { score: null, criteria: [] };
             const subKey = `sub_${sIdx}_${subIdx}`;
             const isSubOpen = Boolean(appState.expandedDrilldowns[subKey]);
 
-            const subPts = sub.criteria.reduce((acc, c) => acc + (c.consistent * 1.0 + c.partial * 0.5), 0);
-            const subValid = sub.criteria.reduce((acc, c) => acc + c.validTotal, 0);
-            const subPct = subValid > 0 ? Math.round((subPts / subValid) * 100) : null;
-            const subCol = subPct === null ? 'var(--ink-muted)' : (subPct >= 80 ? 'var(--green)' : subPct >= 60 ? 'var(--yellow)' : 'var(--red)');
+            const subPct = sub.score !== undefined ? sub.score : null;
+            const subCol = typeof getConsistencyBand === 'function'
+              ? getConsistencyBand(subPct).mutedColor
+              : (subPct === null ? 'var(--ink-muted)' : (subPct >= 75 ? 'var(--green)' : subPct >= 50 ? 'var(--yellow)' : 'var(--red)'));
 
-            const benchSubPts = benchSub.criteria.reduce((acc, c) => acc + (c.consistent * 1.0 + c.partial * 0.5), 0);
-            const benchSubValid = benchSub.criteria.reduce((acc, c) => acc + c.validTotal, 0);
-            const benchSubPct = benchSubValid > 0 ? Math.round((benchSubPts / benchSubValid) * 100) : null;
+            const benchSubPct = benchSub.score !== undefined ? benchSub.score : null;
+            const ddSubSys = systemicAnalysis.subStatusMap ? systemicAnalysis.subStatusMap[subKey] : null;
+            const ddSubBadge = ddSubSys
+              ? `<span class="ind-systemic-badge ${ddSubSys.status === 'systemic_difficulty' ? 'is-difficulty' : 'is-virtue'}">${escapeCompareHtml(ddSubSys.badgeLabel)}</span>`
+              : '';
+            const subDistRowHtml = renderDrilldownDistributionRowHtml(sub.categoryPct, {
+              includeMiniBar: true,
+              showNetworkRef,
+              benchPct: benchSubPct,
+              benchRefShortName,
+              badgeHtml: ddSubBadge
+            });
+            const subCatsRowHtml = renderDrilldownCategoriesRowHtml(sub.categoryPct, {
+              isBinaryOnly: Boolean(sub.isBinaryOnly)
+            });
+            const cleanSubTitle = (sub.title || '').replace(/^Subdimens[aã]o\s*[\d\.]*\s*[:\.\-]?\s*/i, '').trim();
 
             html += `
-              <div class="drilldown-subgroup">
-                <div class="drilldown-subheader ${isSubOpen ? 'expanded' : ''}" onclick="toggleDrilldown('${subKey}')">
-                  <div style="display:flex; align-items:center; gap:8px; flex:1; min-width:0;">
-                    ${renderChevronSvg(isSubOpen)}
-                    <div style="min-width:0; flex:1;">
-                      <div style="font-size:13px; font-weight:700; color:var(--ink-primary); line-height:1.3;">
-                        ${sub.id} ${(sub.title || '').replace(/^Subdimens[aã]o\s*[\d\.]*\s*[:\.\-]?\s*/i, '').trim()}
-                      </div>
-                      ${(showNetworkRef && benchSubPct !== null) ? `<div class="ind-dim-ref-sub">Média da ${benchRefShortName}: ${benchSubPct}%</div>` : ''}
-                    </div>
+              <div class="drilldown-subgroup sf-portrait-sub ind-dd-sub ${isSubOpen ? 'is-open' : ''}" id="drilldownSub_${sIdx}_${subIdx}">
+                <button type="button" class="drilldown-subheader sf-portrait-sub-toggle ind-dd-sub-toggle ${isSubOpen ? 'expanded' : ''}" onclick="toggleDrilldown('${subKey}')" aria-expanded="${isSubOpen ? 'true' : 'false'}">
+                  <div class="sf-accordion-title-row ind-dd-title-row">
+                    <svg class="sf-accordion-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>
+                    <span class="sf-portrait-sub-title">${escapeCompareHtml(sub.id)} - ${escapeCompareHtml(cleanSubTitle)}</span>
+                    <strong class="ind-dd-pct-val is-sub" style="color:${subCol};">${subPct !== null ? subPct + '%' : '—'}</strong>
                   </div>
-                  <div class="ind-dd-score-col">
-                    <strong style="color:${subCol}; font-size:13px; font-variant-numeric:tabular-nums;">${subPct !== null ? subPct + '%' : '—'}</strong>
-                  </div>
-                </div>
+                  ${subDistRowHtml}
+                  ${subCatsRowHtml}
+                </button>
 
-                <div class="drilldown-subcontent ${isSubOpen ? 'show' : ''}">
+                <div class="drilldown-subcontent sf-portrait-sub-body ind-dd-sub-body ${isSubOpen ? 'show' : ''}">
             `;
 
             sub.criteria.forEach((crit, cIdx) => {
-              const benchCrit = (benchSub.criteria && benchSub.criteria[cIdx]) ? benchSub.criteria[cIdx] : { validTotal: 0, consistent: 0, partial: 0 };
+              const benchCrit = (benchSub.criteria && benchSub.criteria[cIdx]) ? benchSub.criteria[cIdx] : { validTotal: 0, consistent: 0, partial: 0, score: null };
 
-              const critPts = crit.consistent * 1.0 + crit.partial * 0.5;
-              const critPct = crit.validTotal > 0 ? Math.round((critPts / crit.validTotal) * 100) : null;
-              const critCol = critPct === null ? 'var(--ink-muted)' : (critPct >= 80 ? 'var(--green)' : critPct >= 60 ? 'var(--yellow)' : 'var(--red)');
+              const critPct = crit.score !== undefined ? crit.score : (crit.validTotal > 0 ? Math.round((crit.consistent / crit.validTotal) * 100) : null);
+              const critCol = typeof getConsistencyBand === 'function'
+                ? getConsistencyBand(critPct).mutedColor
+                : (critPct === null ? 'var(--ink-muted)' : (critPct >= 75 ? 'var(--green)' : critPct >= 50 ? 'var(--yellow)' : 'var(--red)'));
 
-              const benchCritPts = benchCrit.consistent * 1.0 + benchCrit.partial * 0.5;
-              const benchCritPct = benchCrit.validTotal > 0 ? Math.round((benchCritPts / benchCrit.validTotal) * 100) : null;
+              const benchCritPct = benchCrit.score !== undefined ? benchCrit.score : (benchCrit.validTotal > 0 ? Math.round((benchCrit.consistent / benchCrit.validTotal) * 100) : null);
 
               const critDomId = `drilldownCrit_${crit.id.replace(/\./g, '_')}`;
               const safeCritId = String(crit.id || '').replace(/'/g, "\\'");
+              const critSevClass = critPct === null ? 'sf-st-na' : (critPct < 50 ? 'sf-st-not_done' : (critPct < 75 ? 'sf-st-partial' : 'sf-st-consistent'));
+
+              let critMetaHtml = '';
+              if (scopeHierarchy.isSingleObservation) {
+                const respMeta = typeof formatCriterionResponseMeta === 'function'
+                  ? formatCriterionResponseMeta(crit.singleObsRawValue, crit, targetType === 'coordenador')
+                  : { label: crit.singleObsRawValue || 'Sem resposta', badgeClass: 'is-empty' };
+                critMetaHtml = `
+                  <span class="synth-badge ${respMeta.badgeClass}">${respMeta.label}</span>
+                  ${(showNetworkRef && benchCritPct !== null) ? `<span class="ind-dd-ref-inline">· Média da ${escapeCompareHtml(benchRefShortName)}: <strong>${benchCritPct}%</strong></span>` : ''}
+                `;
+              } else {
+                const countsText = crit.isBinary
+                  ? `Adequado ${crit.consistent} · Inadequado ${crit.notDone}${crit.na ? ` · N/A ${crit.na}` : ''}`
+                  : `Consistente ${crit.consistent} · Parcial ${crit.partial} · Não realizado ${crit.notDone}`;
+                critMetaHtml = `
+                  <span>${escapeCompareHtml(scopeEntityShort)}: <strong style="color:${critCol}; font-variant-numeric:tabular-nums;">${critPct !== null ? critPct + '%' : '—'}</strong></span>
+                  ${(showNetworkRef && benchCritPct !== null) ? `<span class="ind-dd-ref-inline">· Média da ${escapeCompareHtml(benchRefShortName)}: <strong>${benchCritPct}%</strong></span>` : ''}
+                  <span class="ind-dd-counts-inline">· ${countsText}</span>
+                `;
+              }
 
               html += `
-                <div class="drilldown-sub-item ind-dd-crit-row" id="${critDomId}" data-score="${critPct !== null ? critPct : ''}">
-                  <div class="ind-dd-crit-top">
-                    <div class="ind-dd-crit-text">
-                      <strong>[${crit.id}]</strong> ${crit.text}
+                <div class="drilldown-sub-item sf-portrait-item ind-dd-crit ${critSevClass}" id="${critDomId}" data-score="${critPct !== null ? critPct : ''}">
+                  <div class="sf-portrait-item-body">
+                    <div class="sf-portrait-item-head">
+                      <span class="sf-crit-code">${escapeCompareHtml(crit.id)}</span>
+                      <span class="sf-crit-text">${escapeCompareHtml(crit.text)}</span>
                     </div>
-                    <button type="button" class="ind-crit-info-btn" onclick="openCriterionDetailModal('${safeCritId}')" title="O que observar" aria-label="Detalhes do critério ${crit.id}">?</button>
+                    <div class="ind-dd-crit-meta">
+                      ${critMetaHtml}
+                    </div>
                   </div>
-                  <div class="ind-dd-crit-meta">
-                    <span>${scopeEntityShort}: <strong style="color:${critCol}; font-variant-numeric:tabular-nums;">${critPct !== null ? critPct + '%' : '—'}</strong></span>
-                    ${(showNetworkRef && benchCritPct !== null) ? `<span>· Média da ${benchRefShortName}: <strong style="color:var(--ink-primary); font-variant-numeric:tabular-nums;">${benchCritPct}%</strong></span>` : ''}
-                    <div class="ind-dd-counts-row">Consistente: ${crit.consistent} · Parcial: ${crit.partial} · Não realizado: ${crit.notDone}</div>
+                  <div class="sf-portrait-item-action">
+                    <button type="button" class="ind-crit-info-btn" onclick="openCriterionDetailModal('${safeCritId}')" title="O que observar" aria-label="Detalhes do critério ${crit.id}">?</button>
                   </div>
                 </div>
               `;
@@ -3590,6 +5254,7 @@
             </div>
           `;
         });
+        html += `</div>`;
       }
 
       // =======================================================================
@@ -3599,7 +5264,7 @@
       const curBim = getCurrentSchoolBimester();
       const curBimNum = parseInt(curBim.match(/([1-4])/)[1], 10);
       
-      const viewMode = appState.longitudinalViewMode || (targetType === 'coordenador' ? 'teachers' : 'classes');
+      const viewMode = (targetType === 'coordenador') ? 'teachers' : 'classes';
       const statusFilter = appState.activeSemaphoreStatusFilter || 'all';
 
       // 1. Coleta estatística de turmas no escopo
@@ -3619,7 +5284,7 @@
           const st = calculateClassBimesterStatus(cls.name, cls.school, bName);
           bimesterStatuses[bName] = st;
           if (st.status === 'completed') completedCount++;
-          if (st.status === 'overdue') hasOverdue = true;
+          if (st.status === 'overdue' || st.status === 'missed') hasOverdue = true;
           if (st.status === 'in_progress' && st.bimesterNum === curBimNum) hasCurrentPending = true;
         });
 
@@ -3672,7 +5337,7 @@
           const st = calculateTeacherBimesterStatus(member.name, member.school, bName);
           bimesterStatuses[bName] = st;
           if (st.status === 'completed') completedCount++;
-          if (st.status === 'overdue') hasOverdue = true;
+          if (st.status === 'overdue' || st.status === 'missed') hasOverdue = true;
           if (st.status === 'in_progress' && st.bimesterNum === curBimNum) hasCurrentPending = true;
         });
 
@@ -3715,20 +5380,10 @@
         <div id="indicatorsSectionLongitudinal" style="display:${currentSubTab === 'longitudinal' ? 'block' : 'none'};">
           <div class="bimester-semaphore-container" id="bimesterSemaphoreSection">
             
-            <!-- Cabeçalho e Alternador de Visão -->
+            <!-- Cabeçalho -->
             <div class="semaphore-header-row">
               <div class="semaphore-title-group">
                 <h3 style="margin:0;">Quadro de Controle Bimestral</h3>
-              </div>
-
-              <!-- Alternador Turmas vs Docentes -->
-              <div class="semaphore-view-toggle">
-                <button type="button" class="semaphore-view-btn ${viewMode === 'classes' ? 'active' : ''}" onclick="toggleLongitudinalViewMode('classes')">
-                  <span>Turmas (${scopedClasses.length})</span>
-                </button>
-                <button type="button" class="semaphore-view-btn ${viewMode === 'teachers' ? 'active' : ''}" onclick="toggleLongitudinalViewMode('teachers')">
-                  <span>Docentes (${scopedAvaliandos.length})</span>
-                </button>
               </div>
             </div>
       `;
@@ -3738,7 +5393,7 @@
             <!-- Fita Compacta de Resumo -->
             <div class="semaphore-summary-strip semaphore-stats-grid ind-sem-compact-strip">
               <div class="sem-summary-item sem-stat-card ${semOverdueClassesCount > 0 ? 'alert-card' : ''}">
-                <div class="sem-stat-label"><span>Atrasadas</span></div>
+                <div class="sem-stat-label"><span>Não realizadas</span></div>
                 <div class="sem-stat-value">${semOverdueClassesCount}</div>
               </div>
 
@@ -3764,7 +5419,7 @@
                 Todas (${scopedClasses.length})
               </button>
               <button type="button" class="sem-filter-chip chip-red ${statusFilter === 'overdue' ? 'active' : ''}" onclick="filterSemaphoreByStatus('overdue')">
-                <span>Atrasadas (${semOverdueClassesCount})</span>
+                <span>Não realizadas (${semOverdueClassesCount})</span>
               </button>
               <button type="button" class="sem-filter-chip ${statusFilter === 'in_progress' ? 'active' : ''}" onclick="filterSemaphoreByStatus('in_progress')">
                 <span>No Prazo (${semInProgressPendingCount})</span>
@@ -3840,6 +5495,9 @@
             `;
 
             const stageLabelHtml = cls.stage ? `<div style="font-size:11px; color:var(--ink-muted); margin-top:1px;">${normalizeStageName(cls.stage)}</div>` : '';
+            const canScheduleClass = !(user.roleKey === 'formador' && ownFormadorUnits.length > 0 && !ownFormadorUnits.includes(cls.school));
+            const nextSchedulableBim = getNextSchedulableBimesterForClass(cls.name, cls.school);
+            const showSchedBtn = canScheduleClass && Boolean(nextSchedulableBim);
             tableRows += `
               <tr>
                 <td>
@@ -3852,9 +5510,11 @@
                 ${bimesterCellsHtml}
                 <td>${cycleProgressHtml}</td>
                 <td style="text-align:center; white-space:nowrap;">
-                  <button type="button" class="btn btn-secondary btn-action-sem" style="font-size:11px; padding:5px 9px; display:inline-flex; align-items:center; gap:4px;" onclick="quickScheduleForClass('${cls.name.replace(/'/g, "\\'")}', '${cls.school.replace(/'/g, "\\'")}', '${getNextEligibleBimesterForClass(cls.name, cls.school)}')">
-                    <span>Agendar</span>
-                  </button>
+                  ${showSchedBtn ? `
+                    <button type="button" class="btn btn-secondary btn-action-sem" style="font-size:11px; padding:5px 9px; display:inline-flex; align-items:center; gap:4px;" onclick="quickScheduleForClass('${cls.name.replace(/'/g, "\\'")}', '${cls.school.replace(/'/g, "\\'")}', '${nextSchedulableBim}')">
+                      <span>Agendar</span>
+                    </button>
+                  ` : `<span style="font-size:11px; color:var(--ink-muted);">${canScheduleClass ? '—' : 'Consulta'}</span>`}
                 </td>
               </tr>
             `;
@@ -3874,9 +5534,9 @@
                   ${mobileBimGridHtml}
                 </div>
 
-                ${item.completedCount < 4 ? `
+                ${(item.completedCount < 4 && showSchedBtn) ? `
                   <div class="ind-sem-mobile-action">
-                    <button type="button" class="btn btn-secondary btn-action-sem" style="font-size:12px; min-height:38px; padding:4px 12px; width:100%; justify-content:center;" onclick="quickScheduleForClass('${cls.name.replace(/'/g, "\\'")}', '${cls.school.replace(/'/g, "\\'")}', '${getNextEligibleBimesterForClass(cls.name, cls.school)}')">
+                    <button type="button" class="btn btn-secondary btn-action-sem" style="font-size:12px; min-height:38px; padding:4px 12px; width:100%; justify-content:center;" onclick="quickScheduleForClass('${cls.name.replace(/'/g, "\\'")}', '${cls.school.replace(/'/g, "\\'")}', '${nextSchedulableBim}')">
                       Agendar próxima
                     </button>
                   </div>
@@ -3914,7 +5574,7 @@
         html += `
           <div class="semaphore-summary-strip semaphore-stats-grid ind-sem-compact-strip">
             <div class="sem-summary-item sem-stat-card ${semOverdueTeachersCount > 0 ? 'alert-card' : ''}">
-              <div class="sem-stat-label"><span>Docentes em Atraso</span></div>
+              <div class="sem-stat-label"><span>Não realizadas</span></div>
               <div class="sem-stat-value">${semOverdueTeachersCount}</div>
             </div>
 
@@ -3939,7 +5599,7 @@
               Todos (${scopedAvaliandos.length})
             </button>
             <button type="button" class="sem-filter-chip chip-red ${teacherStatusFilter === 'overdue' ? 'active' : ''}" onclick="filterTeacherSemaphoreByStatus('overdue')">
-              <span>Com Atraso (${semOverdueTeachersCount})</span>
+              <span>Não realizadas (${semOverdueTeachersCount})</span>
             </button>
             <button type="button" class="sem-filter-chip ${teacherStatusFilter === 'in_progress' ? 'active' : ''}" onclick="filterTeacherSemaphoreByStatus('in_progress')">
               <span>No Prazo (${semInProgressPendingTeachersCount})</span>
@@ -4037,6 +5697,7 @@
               classesSummaryHtml = `<span style="font-weight:700; color:var(--primary);">${c.name} (${shiftShort})</span>`;
             }
             const targetPrimaryClass = memberClasses[0] ? memberClasses[0].name : targetClass;
+            const canScheduleMember = !(user.roleKey === 'formador' && ownFormadorUnits.length > 0 && !ownFormadorUnits.includes(memberSchool));
 
             teacherTableRows += `
               <tr>
@@ -4050,7 +5711,7 @@
                 <td>${cycleProgressHtml}</td>
                 <td style="text-align:center; white-space:nowrap;">
                   <div style="display:flex; gap:6px; justify-content:center;">
-                    <button type="button" class="btn btn-secondary btn-action-sem" style="font-size:11px; padding:5px 9px;" onclick="quickScheduleForClass('${targetPrimaryClass.replace(/'/g, "\\'")}', '${memberSchool.replace(/'/g, "\\'")}', '${nextBim}')">Agendar</button>
+                    ${canScheduleMember ? `<button type="button" class="btn btn-secondary btn-action-sem" style="font-size:11px; padding:5px 9px;" onclick="quickScheduleForClass('${targetPrimaryClass.replace(/'/g, "\\'")}', '${memberSchool.replace(/'/g, "\\'")}', '${nextBim}')">Agendar</button>` : ''}
                     <button type="button" class="btn btn-secondary btn-action-sem" style="font-size:11px; padding:5px 9px;" onclick="selectTeacherForLongitudinalAnalysis('${member.name.replace(/'/g, "\\'")}')">Raio-X</button>
                   </div>
                 </td>
@@ -4072,7 +5733,7 @@
                 </div>
 
                 <div class="ind-sem-mobile-action" style="display:flex; gap:8px;">
-                  ${item.completedCount < 4 ? `
+                  ${(item.completedCount < 4 && canScheduleMember) ? `
                     <button type="button" class="btn btn-secondary btn-action-sem" style="flex:1; font-size:12px; min-height:38px; padding:4px 10px; justify-content:center;" onclick="quickScheduleForClass('${targetPrimaryClass.replace(/'/g, "\\'")}', '${memberSchool.replace(/'/g, "\\'")}', '${nextBim}')">
                       Agendar
                     </button>
@@ -4138,7 +5799,11 @@
       const targetTypeSelExp = document.getElementById('indicatorsTargetTypeFilter');
       const targetTypeExp = targetTypeSelExp ? targetTypeSelExp.value : 'professora';
       if (targetTypeExp === 'professora' && appState.indicatorsCompareMode === 'class_vs_class') {
-        window.print();
+        if (typeof triggerSmartPdfPrint === 'function') {
+          triggerSmartPdfPrint({ rootEl: document.getElementById('screenIndicators'), delayMs: 80 });
+        } else {
+          window.print();
+        }
         return;
       }
 
@@ -4148,7 +5813,11 @@
       if (activeMember !== 'ALL') {
         exportTeacherLongitudinalPDF(activeMember);
       } else {
-        window.print();
+        if (typeof triggerSmartPdfPrint === 'function') {
+          triggerSmartPdfPrint({ rootEl: document.getElementById('screenIndicators'), delayMs: 80 });
+        } else {
+          window.print();
+        }
       }
     }
 
@@ -4212,7 +5881,7 @@
       const todayStr = new Date().toLocaleDateString('pt-BR');
 
       let printHtml = `
-        <div style="border-bottom: 2px solid #004C99; padding-bottom: 12px; margin-bottom: 20px;">
+        <div class="pdf-longitudinal-header" style="border-bottom: 2px solid #004C99; padding-bottom: 12px; margin-bottom: 20px;">
           <div style="display:flex; justify-content:space-between; align-items:center;">
             <div>
               <h2 style="color:#004C99; font-size:18pt; font-weight:800; margin:0;">PROJETO SERTÃO CRIANÇA</h2>
@@ -4226,7 +5895,7 @@
         </div>
 
         <!-- Dossiê do Profissional -->
-        <div style="border:1px solid #CBD5E1; border-radius:6px; padding:12px; margin-bottom:20px; background:#F8FAFC;">
+        <div class="pdf-longitudinal-dossier" style="border:1px solid #CBD5E1; border-radius:6px; padding:12px; margin-bottom:20px; background:#F8FAFC;">
           <table style="width:100%; font-size:10pt; border-collapse:collapse;">
             <tr>
               <td style="padding:4px 8px; width:50%;"><strong>Profissional:</strong> ${teacherName}</td>
@@ -4243,23 +5912,23 @@
           </table>
         </div>
 
-        <h3 style="font-size:13pt; font-weight:800; color:#1E293B; margin-bottom:10px; text-transform:uppercase;">
+        <h3 class="pdf-heading" style="font-size:13pt; font-weight:800; color:#1E293B; margin-bottom:10px; text-transform:uppercase;">
           Matriz de Evolução Pedagógica Item a Item
         </h3>
       `;
 
       activeSections.forEach((sec, sIdx) => {
         printHtml += `
-          <div style="margin-bottom:18px; page-break-inside:avoid;">
-            <div style="font-size:11pt; font-weight:800; color:#004C99; border-bottom:1.5px solid #CBD5E1; padding-bottom:4px; margin-bottom:8px;">
+          <div class="pdf-block pdf-longitudinal-dim" style="margin-bottom:18px;">
+            <div class="pdf-heading" style="font-size:11pt; font-weight:800; color:#004C99; border-bottom:1.5px solid #CBD5E1; padding-bottom:4px; margin-bottom:8px;">
               ${sIdx + 1}. ${(sec.title || '').replace(/^Dimens[aã]o\s*\d*\s*[:\.\-]?\s*/i, '').trim()}
             </div>
         `;
 
         sec.subSections.forEach((sub) => {
           printHtml += `
-            <div style="margin-bottom:12px; page-break-inside:avoid;">
-              <div style="font-size:10pt; font-weight:700; color:#334155; margin-bottom:6px; background:#F1F5F9; padding:4px 8px;">
+            <div class="pdf-block pdf-longitudinal-sub" style="margin-bottom:12px;">
+              <div class="pdf-heading" style="font-size:10pt; font-weight:700; color:#334155; margin-bottom:6px; background:#F1F5F9; padding:4px 8px;">
                 ${sub.id} ${(sub.title || '').replace(/^Subdimens[aã]o\s*[\d\.]*\s*[:\.\-]?\s*/i, '').trim()}
               </div>
 
@@ -4278,6 +5947,7 @@
           `;
 
           sub.criteria.forEach((crit) => {
+            if (typeof isSpecialMaterialCriterion === 'function' && isSpecialMaterialCriterion(crit)) return;
             const responsesByBim = {};
             const commentsByBim = [];
 
@@ -4297,10 +5967,21 @@
               }
             });
 
-            const trend = calculateCriterionTrend(responsesByBim);
+            const trend = calculateCriterionTrend(responsesByBim, crit);
 
             const formatPrintStatus = (r) => {
               if (!r) return '—';
+              if (typeof formatCriterionResponseMeta === 'function') {
+                const meta = formatCriterionResponseMeta(r, crit, targetType === 'coordenador');
+                const colorMap = {
+                  'is-consistent': '#166534',
+                  'is-partial': '#B45309',
+                  'is-notdone': '#991B1B',
+                  'is-na': '#64748B'
+                };
+                if (meta.badgeClass === 'is-na') return '<span style="color:#64748B;">N/A</span>';
+                return `<strong style="color:${colorMap[meta.badgeClass] || '#334155'};">${meta.shortLabel}</strong>`;
+              }
               if (r === 'consistent') return '<strong style="color:#166534;">Consistente</strong>';
               if (r === 'partial') return '<strong style="color:#B45309;">Parcial</strong>';
               if (r === 'not_done') return '<strong style="color:#991B1B;">Não Realiz.</strong>';
@@ -4353,14 +6034,22 @@
 
       printContainer.innerHTML = printHtml;
 
-      // Dispara Impressão Isolada
-      document.body.classList.add('printing-teacher-longitudinal');
-      setTimeout(() => {
-        window.print();
+      // Dispara Impressão Isolada com Paginação Inteligente
+      if (typeof triggerSmartPdfPrint === 'function') {
+        triggerSmartPdfPrint({
+          rootEl: printContainer,
+          bodyClass: 'printing-teacher-longitudinal',
+          delayMs: 150
+        });
+      } else {
+        document.body.classList.add('printing-teacher-longitudinal');
         setTimeout(() => {
-          document.body.classList.remove('printing-teacher-longitudinal');
-        }, 1000);
-      }, 150);
+          window.print();
+          setTimeout(() => {
+            document.body.classList.remove('printing-teacher-longitudinal');
+          }, 1000);
+        }, 150);
+      }
     }
 
     function exportTeacherLongitudinalCSV(teacherName) {
@@ -4405,6 +6094,7 @@
       activeSections.forEach(sec => {
         sec.subSections.forEach(sub => {
           sub.criteria.forEach(crit => {
+            if (typeof isSpecialMaterialCriterion === 'function' && isSpecialMaterialCriterion(crit)) return;
             const responsesByBim = {};
             const datesByBim = {};
             const commentsList = [];
@@ -4426,9 +6116,14 @@
               }
             });
 
-            const trend = calculateCriterionTrend(responsesByBim);
+            const trend = calculateCriterionTrend(responsesByBim, crit);
 
             const translateStatus = (st) => {
+              if (!st || st === 'Pendente') return 'Pendente';
+              if (typeof formatCriterionResponseMeta === 'function') {
+                const meta = formatCriterionResponseMeta(st, crit, targetType === 'coordenador');
+                return meta.label;
+              }
               if (st === 'consistent') return 'Consistente';
               if (st === 'partial') return 'Parcial';
               if (st === 'not_done') return 'Nao Realizado';
@@ -5496,9 +7191,11 @@
       const sub = appState.indicatorsCompareSubMode || 'auto';
       if (sub === 'bimesters') return 'bimesters';
       if (sub === 'classes') return 'classes';
+      if (sub === 'teachers') return 'teachers';
       if (user && (user.roleKey === 'coordenador' || user.roleKey === 'professora')) {
         return 'bimesters';
       }
+      if (sub === 'formadoras') return 'formadoras';
       if (user && user.roleKey === 'formador') return 'coordinators';
       return 'polos';
     }
@@ -5509,11 +7206,53 @@
       renderIndicatorsScreen();
     }
 
-    function onBimesterCompareChange() {
+    function onBimesterCompareChange(changedSide = 'A') {
+      const allBims = ['1º Bimestre', '2º Bimestre', '3º Bimestre', '4º Bimestre'];
       const selA = document.getElementById('indCompareBimA');
       const selB = document.getElementById('indCompareBimB');
-      if (selA) appState.indicatorsCompareBimA = selA.value;
-      if (selB) appState.indicatorsCompareBimB = selB.value;
+      const prevA = appState.indicatorsCompareBimA || '1º Bimestre';
+      const prevB = appState.indicatorsCompareBimB || '2º Bimestre';
+      let nextA = selA ? selA.value : prevA;
+      let nextB = selB ? selB.value : prevB;
+
+      let idxA = allBims.indexOf(nextA);
+      let idxB = allBims.indexOf(nextB);
+      if (idxA < 0) idxA = 0;
+      if (idxB < 0) idxB = 1;
+
+      if (idxA >= idxB) {
+        if (changedSide === 'B') {
+          if (idxB < idxA) {
+            // Inverte automaticamente quando o lado direito escolhe período anterior
+            const tmp = nextA;
+            nextA = nextB;
+            nextB = tmp;
+          } else {
+            nextA = allBims[Math.max(0, idxB - 1)];
+            if (idxB === 0) nextB = '2º Bimestre';
+          }
+        } else {
+          // Mudou o lado esquerdo (Período 1)
+          const prevIdxB = allBims.indexOf(prevB);
+          if (idxA === 2) {
+            nextB = '4º Bimestre';
+          } else if (prevIdxB >= 0 && prevIdxB < idxA) {
+            nextA = prevB;
+            nextB = allBims[idxA];
+          } else {
+            nextB = allBims[Math.min(3, idxA + 1)];
+          }
+        }
+      }
+
+      // Garante limite máximo do Período 1 até 3º Bimestre
+      if (allBims.indexOf(nextA) >= 3) {
+        nextA = '3º Bimestre';
+        nextB = '4º Bimestre';
+      }
+
+      appState.indicatorsCompareBimA = nextA;
+      appState.indicatorsCompareBimB = nextB;
       saveState();
       renderIndicatorsScreen();
     }
@@ -5527,47 +7266,374 @@
       renderIndicatorsScreen();
     }
 
+    function toggleCompareDimAccordion(scopeKey, dimIdx) {
+      if (!appState._compareExpandedDims || typeof appState._compareExpandedDims !== 'object') {
+        appState._compareExpandedDims = {};
+      }
+      if (!appState._compareExpandedDims[scopeKey] || typeof appState._compareExpandedDims[scopeKey] !== 'object') {
+        appState._compareExpandedDims[scopeKey] = {};
+      }
+      const nextOpen = !Boolean(appState._compareExpandedDims[scopeKey][dimIdx]);
+      appState._compareExpandedDims[scopeKey][dimIdx] = nextOpen;
+
+      if (scopeKey === 'classes' && document.getElementById('classCompareEvolutionCard')) {
+        if (nextOpen) {
+          appState._classCompareEvoFocus = { type: 'dim', dimIdx };
+        } else if (appState._classCompareEvoFocus && appState._classCompareEvoFocus.dimIdx === dimIdx) {
+          const openKey = Object.keys(appState._compareExpandedDims[scopeKey]).find(k => appState._compareExpandedDims[scopeKey][k]);
+          appState._classCompareEvoFocus = openKey !== undefined ? { type: 'dim', dimIdx: Number(openKey) } : { type: 'overall' };
+        }
+        saveState();
+        renderIndicatorsScreen();
+        return;
+      }
+
+      const cardEl = document.querySelector(`[data-compare-scope="${scopeKey}"]`);
+      if (!cardEl) return;
+      const itemEl = cardEl.querySelector(`.compare-dim-accordion[data-dim-idx="${dimIdx}"]`);
+      if (itemEl) {
+        itemEl.classList.toggle('is-open', nextOpen);
+        const btnEl = itemEl.querySelector('.compare-dim-trigger');
+        if (btnEl) btnEl.setAttribute('aria-expanded', nextOpen ? 'true' : 'false');
+        const chevEl = itemEl.querySelector('.ind-chevron-svg');
+        if (chevEl) chevEl.classList.toggle('is-open', nextOpen);
+      }
+
+      const toggleAllBtn = document.getElementById(`compareExpandAllBtn_${scopeKey}`);
+      if (toggleAllBtn) {
+        const allItems = cardEl.querySelectorAll('.compare-dim-accordion');
+        const allOpen = allItems.length > 0 && Array.from(allItems).every(el => el.classList.contains('is-open'));
+        toggleAllBtn.innerText = allOpen ? 'Recolher todas' : 'Expandir todas';
+      }
+    }
+
+    function toggleAllCompareDims(scopeKey, totalDims) {
+      if (!appState._compareExpandedDims || typeof appState._compareExpandedDims !== 'object') {
+        appState._compareExpandedDims = {};
+      }
+      if (!appState._compareExpandedDims[scopeKey] || typeof appState._compareExpandedDims[scopeKey] !== 'object') {
+        appState._compareExpandedDims[scopeKey] = {};
+      }
+      const stateMap = appState._compareExpandedDims[scopeKey];
+      let openCount = 0;
+      for (let i = 0; i < totalDims; i++) {
+        if (stateMap[i]) openCount++;
+      }
+      const nextAllOpen = openCount < totalDims;
+      for (let i = 0; i < totalDims; i++) {
+        stateMap[i] = nextAllOpen;
+      }
+
+      if (scopeKey === 'classes' && document.getElementById('classCompareEvolutionCard') && !nextAllOpen) {
+        appState._classCompareEvoFocus = { type: 'overall' };
+        saveState();
+        renderIndicatorsScreen();
+        return;
+      }
+
+      const cardEl = document.querySelector(`[data-compare-scope="${scopeKey}"]`);
+      if (cardEl) {
+        cardEl.querySelectorAll('.compare-dim-accordion').forEach(itemEl => {
+          itemEl.classList.toggle('is-open', nextAllOpen);
+          const btnEl = itemEl.querySelector('.compare-dim-trigger');
+          if (btnEl) btnEl.setAttribute('aria-expanded', nextAllOpen ? 'true' : 'false');
+          const chevEl = itemEl.querySelector('.ind-chevron-svg');
+          if (chevEl) chevEl.classList.toggle('is-open', nextAllOpen);
+        });
+      }
+      const toggleAllBtn = document.getElementById(`compareExpandAllBtn_${scopeKey}`);
+      if (toggleAllBtn) {
+        toggleAllBtn.innerText = nextAllOpen ? 'Recolher todas' : 'Expandir todas';
+      }
+    }
+
+    function buildCompareDimensionsAccordionCardHtml(statsA, statsB, options = {}) {
+      const {
+        panelId = 'compareDimensionsAccordionPanel',
+        scopeKey = 'classes',
+        labelA = 'Período 1',
+        labelB = 'Período 2',
+        legendA = null,
+        legendB = null,
+        diffDirection = 'a_minus_b',
+        enableEvoFocus = false,
+        renderInlineEvoCard = null
+      } = options;
+
+      const dimsA = (statsA && statsA.dims) || [];
+      const dimsB = (statsB && statsB.dims) || [];
+      if (dimsA.length === 0) return '';
+
+      const expandedMap = (appState && appState._compareExpandedDims && appState._compareExpandedDims[scopeKey]) || {};
+      const evoFocus = (appState && appState._classCompareEvoFocus) || { type: 'overall' };
+      const isProgression = diffDirection === 'b_minus_a';
+      let openCount = 0;
+
+      const buildScoreStripHtml = (pctA, pctB) => {
+        const valAStr = pctA !== null ? `${pctA}%` : '—';
+        const valBStr = pctB !== null ? `${pctB}%` : '—';
+        const sepHtml = isProgression
+          ? `<span class="compare-progression-arrow" aria-hidden="true">→</span>`
+          : `<span class="compare-side-sep" aria-hidden="true">|</span>`;
+        return `
+          <div class="compare-score-strip ${isProgression ? 'is-progression' : 'is-versus'}">
+            <span class="compare-side-stat is-a" title="${escapeCompareHtml(legendA || labelA)}">
+              <i class="class-compare-bar-dot is-a"></i>
+              <span class="compare-side-name">${escapeCompareHtml(labelA)}</span>
+              <strong>${valAStr}</strong>
+            </span>
+            ${sepHtml}
+            <span class="compare-side-stat is-b" title="${escapeCompareHtml(legendB || labelB)}">
+              <i class="class-compare-bar-dot is-b"></i>
+              <span class="compare-side-name">${escapeCompareHtml(labelB)}</span>
+              <strong>${valBStr}</strong>
+            </span>
+          </div>
+        `;
+      };
+
+      const formatDiff = (pctA, pctB) => {
+        const dDiff = (pctA !== null && pctB !== null)
+          ? (diffDirection === 'b_minus_a' ? (pctB - pctA) : (pctA - pctB))
+          : null;
+        const dStr = dDiff === null ? '—' : (dDiff > 0 ? `+${dDiff}%` : (dDiff < 0 ? `${dDiff}%` : '0%'));
+        let pillCls = '';
+        if (dDiff !== null && dDiff !== 0) {
+          if (diffDirection === 'b_minus_a') {
+            pillCls = dDiff > 0 ? 'is-teal' : 'is-positive';
+          } else {
+            pillCls = dDiff > 0 ? 'is-positive' : 'is-teal';
+          }
+        }
+        return { dStr, pillCls };
+      };
+
+      const dimsHtml = dimsA.map((dimA, idx) => {
+        const dimB = dimsB[idx] || { subSections: [] };
+        const cleanTitle = (dimA.title || '').replace(/^Dimens[aã]o\s*\d*\s*[:\.\-]?\s*/i, '').trim();
+        const pctA = dimA.score !== undefined ? dimA.score : null;
+        const pctB = (dimB && dimB.score !== undefined) ? dimB.score : null;
+        const { dStr, pillCls } = formatDiff(pctA, pctB);
+
+        const subs = dimA.subSections || [];
+        const hasSubs = subs.length > 0;
+        const isDimEvoFocused = enableEvoFocus && evoFocus.type === 'dim' && evoFocus.dimIdx === idx;
+        const hasSubEvoFocused = enableEvoFocus && evoFocus.type === 'sub' && evoFocus.dimIdx === idx;
+        const isOpen = hasSubs && (Boolean(expandedMap[idx]) || isDimEvoFocused || hasSubEvoFocused);
+        if (isOpen) openCount++;
+
+        const dimInlineEvoHtml = (isDimEvoFocused && typeof renderInlineEvoCard === 'function')
+          ? renderInlineEvoCard('dim', idx, null)
+          : '';
+
+        const subRowsHtml = subs.map((subA, sIdx) => {
+          const subB = (dimB.subSections && dimB.subSections[sIdx]) ? dimB.subSections[sIdx] : null;
+          const cleanSubTitle = (subA.title || '').replace(/^Subdimens[aã]o\s*[\d\.]*\s*[:\.\-]?\s*/i, '').trim();
+          const sPctA = subA.score !== undefined ? subA.score : null;
+          const sPctB = (subB && subB.score !== undefined) ? subB.score : null;
+          const subDiff = formatDiff(sPctA, sPctB);
+          const isSubFocused = enableEvoFocus && evoFocus.type === 'sub' && evoFocus.dimIdx === idx && evoFocus.subIdx === sIdx;
+          const subInlineEvoHtml = (isSubFocused && typeof renderInlineEvoCard === 'function')
+            ? renderInlineEvoCard('sub', idx, sIdx)
+            : '';
+
+          return `
+            <div class="compare-subdim-item ${isSubFocused ? 'is-evo-focused' : ''}">
+              <div class="class-compare-dim-head">
+                <span class="class-compare-subdim-name">${escapeCompareHtml(subA.id)} - ${escapeCompareHtml(cleanSubTitle)}</span>
+                <div class="compare-dim-meta">
+                  ${enableEvoFocus ? `<button type="button" class="compare-evo-focus-btn ${isSubFocused ? 'is-active' : ''}" onclick="focusClassCompareEvolution('${isSubFocused ? 'dim' : 'sub'}', ${idx}, ${sIdx})">${isSubFocused ? 'Ocultar gráfico' : 'Ver evolução'}</button>` : ''}
+                  <span class="class-compare-delta-pill ${subDiff.pillCls}">${subDiff.dStr}</span>
+                </div>
+              </div>
+              ${buildScoreStripHtml(sPctA, sPctB)}
+              ${subInlineEvoHtml}
+            </div>
+          `;
+        }).join('');
+
+        return `
+          <div class="compare-dim-accordion ${isOpen ? 'is-open' : ''}" data-dim-idx="${idx}">
+            <button type="button" class="compare-dim-trigger" onclick="toggleCompareDimAccordion('${scopeKey}', ${idx})" aria-expanded="${isOpen ? 'true' : 'false'}">
+              <div class="class-compare-dim-head">
+                <div class="compare-dim-title-wrap">
+                  <strong class="compare-dim-title">${idx + 1} - ${escapeCompareHtml(cleanTitle)}</strong>
+                </div>
+                <div class="compare-dim-meta">
+                  <span class="class-compare-delta-pill ${pillCls}">${dStr}</span>
+                  ${hasSubs ? renderChevronSvg(isOpen) : ''}
+                </div>
+              </div>
+              ${buildScoreStripHtml(pctA, pctB)}
+            </button>
+            ${hasSubs ? `<div class="compare-subdims-drawer">${dimInlineEvoHtml}${subRowsHtml}</div>` : ''}
+          </div>
+        `;
+      }).join('');
+
+      const allOpen = dimsA.length > 0 && openCount === dimsA.length;
+
+      return `
+        <div class="ind-surface-card" id="${escapeCompareHtml(panelId)}" data-compare-scope="${escapeCompareHtml(scopeKey)}">
+          <div class="ind-card-head" style="margin-bottom:6px;">
+            <div>
+              <h3 class="ind-card-title">Por dimensão e subdimensão</h3>
+              <div class="compare-dim-hint">Clique em uma dimensão para detalhar suas subdimensões</div>
+            </div>
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+              <span class="compare-legend-chip is-a"><span class="class-compare-dot-a"></span> ${escapeCompareHtml(legendA || labelA)}</span>
+              <span class="compare-legend-chip is-b"><span class="class-compare-dot-b"></span> ${escapeCompareHtml(legendB || labelB)}</span>
+              <button type="button" id="compareExpandAllBtn_${escapeCompareHtml(scopeKey)}" class="ind-inline-link compare-expand-all-btn" onclick="toggleAllCompareDims('${escapeCompareHtml(scopeKey)}', ${dimsA.length})">
+                ${allOpen ? 'Recolher todas' : 'Expandir todas'}
+              </button>
+            </div>
+          </div>
+          <div class="compare-dims-accordion-list">
+            ${dimsHtml}
+          </div>
+        </div>
+      `;
+    }
+
+    function buildCompareSubdimensionsCardHtml(statsA, statsB, labelA, labelB, diffDirection = 'a_minus_b', legendA = null, legendB = null) {
+      const dimsA = (statsA && statsA.dims) || [];
+      const dimsB = (statsB && statsB.dims) || [];
+      if (dimsA.length === 0) return '';
+
+      let groupsHtml = '';
+      dimsA.forEach((dimA, dIdx) => {
+        const dimB = dimsB[dIdx] || { subSections: [] };
+        const cleanDimTitle = (dimA.title || '').replace(/^Dimens[aã]o\s*\d*\s*[:\.\-]?\s*/i, '').trim();
+        const subs = dimA.subSections || [];
+        if (subs.length === 0) return;
+
+        const subRowsHtml = subs.map((subA, sIdx) => {
+          const subB = (dimB.subSections && dimB.subSections[sIdx]) ? dimB.subSections[sIdx] : null;
+          const cleanSubTitle = (subA.title || '').replace(/^Subdimens[aã]o\s*[\d\.]*\s*[:\.\-]?\s*/i, '').trim();
+          const pctA = subA.score !== undefined ? subA.score : null;
+          const pctB = (subB && subB.score !== undefined) ? subB.score : null;
+
+          const dDiff = (pctA !== null && pctB !== null)
+            ? (diffDirection === 'b_minus_a' ? (pctB - pctA) : (pctA - pctB))
+            : null;
+          const dStr = dDiff === null ? '—' : (dDiff > 0 ? `+${dDiff}%` : (dDiff < 0 ? `${dDiff}%` : '0%'));
+          let pillCls = '';
+          if (dDiff !== null && dDiff !== 0) {
+            if (diffDirection === 'b_minus_a') {
+              pillCls = dDiff > 0 ? 'is-teal' : 'is-positive';
+            } else {
+              pillCls = dDiff > 0 ? 'is-positive' : 'is-teal';
+            }
+          }
+
+          return `
+            <div class="class-compare-subdim-row">
+              <div class="class-compare-dim-head">
+                <span class="class-compare-subdim-name">${escapeCompareHtml(subA.id)} ${escapeCompareHtml(cleanSubTitle)}</span>
+                <span class="class-compare-delta-pill ${pillCls}">${dStr}</span>
+              </div>
+              <div class="class-compare-bars">
+                <div class="class-compare-bar-line">
+                  <span class="class-compare-bar-lbl is-a" title="${escapeCompareHtml(legendA || labelA)}">${escapeCompareHtml(labelA)}</span>
+                  <div class="class-compare-bar-track"><div class="class-compare-bar-a" style="width:${pctA !== null ? pctA : 0}%;"></div></div>
+                  <strong class="class-compare-bar-val">${pctA !== null ? pctA + '%' : '—'}</strong>
+                </div>
+                <div class="class-compare-bar-line">
+                  <span class="class-compare-bar-lbl is-b" title="${escapeCompareHtml(legendB || labelB)}">${escapeCompareHtml(labelB)}</span>
+                  <div class="class-compare-bar-track"><div class="class-compare-bar-b" style="width:${pctB !== null ? pctB : 0}%;"></div></div>
+                  <strong class="class-compare-bar-val">${pctB !== null ? pctB + '%' : '—'}</strong>
+                </div>
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        groupsHtml += `
+          <div class="class-compare-subdim-group">
+            <div class="class-compare-subdim-group-title">${dIdx + 1}. ${escapeCompareHtml(cleanDimTitle)}</div>
+            ${subRowsHtml}
+          </div>
+        `;
+      });
+
+      if (!groupsHtml) return '';
+
+      return `
+        <div class="ind-surface-card" id="compareSubdimensionsPanel">
+          <div class="ind-card-head" style="margin-bottom:8px;">
+            <h3 class="ind-card-title">Por subdimensão</h3>
+            <div style="display:flex; align-items:center; gap:10px; font-size:12px; font-weight:600; flex-wrap:wrap;">
+              <span style="display:inline-flex; align-items:center; gap:5px; color:#0066CC;"><span class="class-compare-dot-a"></span> ${escapeCompareHtml(legendA || labelA)}</span>
+              <span style="display:inline-flex; align-items:center; gap:5px; color:#0D9488;"><span class="class-compare-dot-b"></span> ${escapeCompareHtml(legendB || labelB)}</span>
+            </div>
+          </div>
+          ${groupsHtml}
+        </div>
+      `;
+    }
+
     function renderBimesterVsBimesterComparison(container, scopedObsAllYear, activeSections, user, scopeMeta) {
       if (!container) return;
       const allBims = ['1º Bimestre', '2º Bimestre', '3º Bimestre', '4º Bimestre'];
       const bimsWithData = allBims.filter(b => (scopedObsAllYear || []).some(o => o.bimester === b));
+      const compareScopeSentence = (scopeMeta && scopeMeta.compareScopeSentence)
+        ? scopeMeta.compareScopeSentence
+        : `Comparação entre períodos · ${scopeMeta && scopeMeta.scopeLabelText ? scopeMeta.scopeLabelText : 'Rede Municipal'}`;
 
       let bimA = appState.indicatorsCompareBimA;
       let bimB = appState.indicatorsCompareBimB;
       if (!allBims.includes(bimA)) bimA = bimsWithData[0] || '1º Bimestre';
       if (!allBims.includes(bimB) || bimB === bimA) {
-        bimB = bimsWithData.find(b => b !== bimA) || allBims.find(b => b !== bimA) || '2º Bimestre';
+        bimB = bimsWithData.find(b => allBims.indexOf(b) > allBims.indexOf(bimA)) || allBims.find(b => allBims.indexOf(b) > allBims.indexOf(bimA)) || '2º Bimestre';
+      }
+      if (allBims.indexOf(bimA) > allBims.indexOf(bimB)) {
+        const tmp = bimA;
+        bimA = bimB;
+        bimB = tmp;
+      }
+      if (allBims.indexOf(bimA) >= 3) {
+        bimA = '3º Bimestre';
+        bimB = '4º Bimestre';
+      }
+      if (allBims.indexOf(bimB) <= allBims.indexOf(bimA)) {
+        bimB = allBims[Math.min(3, allBims.indexOf(bimA) + 1)];
       }
       appState.indicatorsCompareBimA = bimA;
       appState.indicatorsCompareBimB = bimB;
 
-      const buildOptions = (selected) => allBims.map(b => {
-        const cnt = (scopedObsAllYear || []).filter(o => o.bimester === b).length;
-        return `<option value="${b}" ${b === selected ? 'selected' : ''}>${b} (${cnt} obs.)</option>`;
+      const idxA = allBims.indexOf(bimA);
+      const buildOptionsA = (selected) => allBims.slice(0, 3).map(b => {
+        const hasData = (scopedObsAllYear || []).some(o => o.bimester === b);
+        const grayStyle = hasData ? '' : 'style="color:#94A3B8;"';
+        const suffix = hasData ? '' : ' — não concluído';
+        return `<option value="${b}" ${b === selected ? 'selected' : ''} ${grayStyle}>${b}${suffix}</option>`;
+      }).join('');
+
+      const buildOptionsB = (selected) => allBims.map((b, idx) => {
+        const hasData = (scopedObsAllYear || []).some(o => o.bimester === b);
+        const isBeforeOrEqual = idx <= idxA;
+        const grayStyle = (!hasData || isBeforeOrEqual) ? 'style="color:#94A3B8;"' : '';
+        const suffix = hasData ? '' : ' — não concluído';
+        return `<option value="${b}" ${b === selected ? 'selected' : ''} ${isBeforeOrEqual ? 'disabled' : ''} ${grayStyle}>${b}${suffix}</option>`;
       }).join('');
 
       const selectorBarHtml = `
         <div class="indicators-class-compare-bar" style="margin-bottom:14px;">
+          <div class="compare-context-banner">${escapeCompareHtml(compareScopeSentence)}</div>
           <div class="class-compare-controls-grid">
             <div class="class-compare-field">
               <label for="indCompareBimA" class="class-compare-label">
                 <span class="class-compare-dot-a"></span>
                 <span>Período 1</span>
               </label>
-              <select id="indCompareBimA" class="form-select form-control" onchange="onBimesterCompareChange()">${buildOptions(bimA)}</select>
-            </div>
-            <div style="display:flex; align-items:flex-end; justify-content:center;">
-              <button type="button" class="btn btn-secondary class-compare-swap-btn" onclick="swapBimesterCompare()" title="Inverter bimestres">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
-                <span>Inverter</span>
-              </button>
+              <select id="indCompareBimA" class="form-select form-control" onchange="onBimesterCompareChange('A')">${buildOptionsA(bimA)}</select>
             </div>
             <div class="class-compare-field">
               <label for="indCompareBimB" class="class-compare-label">
                 <span class="class-compare-dot-b"></span>
                 <span>Período 2</span>
               </label>
-              <select id="indCompareBimB" class="form-select form-control" onchange="onBimesterCompareChange()">${buildOptions(bimB)}</select>
+              <select id="indCompareBimB" class="form-select form-control" onchange="onBimesterCompareChange('B')">${buildOptionsB(bimB)}</select>
             </div>
           </div>
         </div>
@@ -5594,8 +7660,8 @@
 
       const statsA = calculateHierarchyStats(obsA, activeSections);
       const statsB = calculateHierarchyStats(obsB, activeSections);
-      const overallA = statsA.totalValid > 0 ? Math.round((statsA.totalPts / statsA.totalValid) * 100) : null;
-      const overallB = statsB.totalValid > 0 ? Math.round((statsB.totalPts / statsB.totalValid) * 100) : null;
+      const overallA = statsA.score !== undefined ? statsA.score : null;
+      const overallB = statsB.score !== undefined ? statsB.score : null;
       const diffBvsA = (overallA !== null && overallB !== null) ? (overallB - overallA) : null;
 
       let diffText = '—';
@@ -5603,48 +7669,18 @@
       if (diffBvsA !== null) {
         if (diffBvsA > 0) {
           diffText = `+${diffBvsA}%`;
-          diffDesc = `Evolução de ${bimA.replace(' Bimestre', '')} para ${bimB.replace(' Bimestre', '')}`;
+          diffDesc = `Evolução de ${bimA} para ${bimB}`;
         } else if (diffBvsA < 0) {
           diffText = `${diffBvsA}%`;
-          diffDesc = `Queda de ${bimA.replace(' Bimestre', '')} para ${bimB.replace(' Bimestre', '')}`;
+          diffDesc = `Queda de ${bimA} para ${bimB}`;
         } else {
           diffText = '0%';
           diffDesc = 'Mesmo índice nos dois períodos';
         }
       }
 
-      const shortA = bimA.replace(' Bimestre', ' Bim');
-      const shortB = bimB.replace(' Bimestre', ' Bim');
-
-      const dimsRows = (statsA.dims || []).map((dimA, idx) => {
-        const dimB = statsB.dims && statsB.dims[idx];
-        const cleanTitle = (dimA.title || '').replace(/^Dimens[aã]o\s*\d*\s*[:\.\-]?\s*/i, '').trim();
-        const pctA = dimA.validTotal > 0 ? Math.round(((dimA.consistent * 1.0 + dimA.partial * 0.5) / dimA.validTotal) * 100) : null;
-        const pctB = (dimB && dimB.validTotal > 0) ? Math.round(((dimB.consistent * 1.0 + dimB.partial * 0.5) / dimB.validTotal) * 100) : null;
-        const dDiff = (pctA !== null && pctB !== null) ? (pctB - pctA) : null;
-        const dStr = dDiff === null ? '—' : (dDiff > 0 ? `+${dDiff}%` : (dDiff < 0 ? `${dDiff}%` : '0%'));
-        const pillCls = dDiff === null ? '' : (dDiff > 0 ? 'is-teal' : (dDiff < 0 ? 'is-positive' : ''));
-        return `
-          <div class="class-compare-dim-row">
-            <div class="class-compare-dim-head">
-              <strong style="font-size:13px; color:var(--ink-primary);">${idx + 1}. ${escapeCompareHtml(cleanTitle)}</strong>
-              <span class="class-compare-delta-pill ${pillCls}">${dStr}</span>
-            </div>
-            <div class="class-compare-bars">
-              <div class="class-compare-bar-line">
-                <span style="font-weight:600; color:#0066CC;">${shortA}</span>
-                <div class="class-compare-bar-track"><div class="class-compare-bar-a" style="width:${pctA !== null ? pctA : 0}%;"></div></div>
-                <strong style="text-align:right; font-variant-numeric:tabular-nums; color:var(--ink-primary);">${pctA !== null ? pctA + '%' : '—'}</strong>
-              </div>
-              <div class="class-compare-bar-line">
-                <span style="font-weight:600; color:#0D9488;">${shortB}</span>
-                <div class="class-compare-bar-track"><div class="class-compare-bar-b" style="width:${pctB !== null ? pctB : 0}%;"></div></div>
-                <strong style="text-align:right; font-variant-numeric:tabular-nums; color:var(--ink-primary);">${pctB !== null ? pctB + '%' : '—'}</strong>
-              </div>
-            </div>
-          </div>
-        `;
-      }).join('');
+      const shortA = bimA;
+      const shortB = bimB;
 
       const changes = [];
       (statsA.dims || []).forEach((dimA, dIdx) => {
@@ -5655,8 +7691,8 @@
           (subA.criteria || []).forEach((cA, cIdx) => {
             const cB = subB && subB.criteria && subB.criteria[cIdx];
             if (cA && cB && cA.validTotal > 0 && cB.validTotal > 0) {
-              const pctA = Math.round(((cA.consistent * 1.0 + cA.partial * 0.5) / cA.validTotal) * 100);
-              const pctB = Math.round(((cB.consistent * 1.0 + cB.partial * 0.5) / cB.validTotal) * 100);
+              const pctA = cA.score !== undefined && cA.score !== null ? cA.score : Math.round((cA.consistent / cA.validTotal) * 100);
+              const pctB = cB.score !== undefined && cB.score !== null ? cB.score : Math.round((cB.consistent / cB.validTotal) * 100);
               const gap = Math.abs(pctB - pctA);
               if (gap > 0) {
                 changes.push({
@@ -5716,16 +7752,15 @@
             </div>
           </div>
 
-          <div class="ind-surface-card">
-            <div class="ind-card-head" style="margin-bottom:8px;">
-              <h3 class="ind-card-title">Por dimensão</h3>
-              <div style="display:flex; align-items:center; gap:10px; font-size:12px; font-weight:600;">
-                <span style="display:inline-flex; align-items:center; gap:5px; color:#0066CC;"><span class="class-compare-dot-a"></span> ${shortA}</span>
-                <span style="display:inline-flex; align-items:center; gap:5px; color:#0D9488;"><span class="class-compare-dot-b"></span> ${shortB}</span>
-              </div>
-            </div>
-            ${dimsRows}
-          </div>
+          ${buildCompareDimensionsAccordionCardHtml(statsA, statsB, {
+            panelId: 'bimesterCompareDimensionsPanel',
+            scopeKey: 'bimesters',
+            labelA: shortA,
+            labelB: shortB,
+            legendA: shortA,
+            legendB: shortB,
+            diffDirection: 'b_minus_a'
+          })}
 
           <div class="ind-surface-card">
             <div class="ind-card-head">
@@ -5794,25 +7829,33 @@
       if (!summaryEl) return;
       const unitEl = document.getElementById('indicatorsUnitFilter');
       const memEl = document.getElementById('indicatorsMemberFilter');
+      const teaEl = document.getElementById('indicatorsTeacherFilter');
+      const bimEl = document.getElementById('indicatorsBimesterFilter');
       const targetEl = document.getElementById('indicatorsTargetTypeFilter');
       const user = (typeof getCurrentUser === 'function') ? getCurrentUser() : null;
       const isCoordTarget = targetEl && targetEl.value === 'coordenador';
 
       const memVal = (memEl && memEl.value) ? memEl.value : 'ALL';
+      const teaVal = (!isCoordTarget && teaEl && teaEl.value) ? teaEl.value : 'ALL';
       let memText = '';
       if (isCoordTarget) {
         memText = memVal === 'ALL' ? 'Coordenadoras: Todas' : `Coordenadora: ${memVal}`;
-      } else if (memVal === 'ALL') {
-        memText = 'Turmas: Todas';
       } else if (memVal.startsWith('CLASS::')) {
         const clsName = memVal.split('::').slice(2).join('::');
         memText = `Turma: ${clsName}`;
+      } else if (teaVal !== 'ALL') {
+        memText = `Professor(a): ${teaVal}`;
+      } else if (memVal === 'ALL') {
+        memText = 'Turmas: Todas';
       } else {
         memText = `Professora: ${memVal}`;
       }
 
+      const bimVal = (bimEl && bimEl.value) ? bimEl.value : 'ALL';
+      const bimText = bimVal === 'ALL' ? 'Ano todo' : bimVal;
+
       if (user && user.roleKey === 'coordenador') {
-        summaryEl.innerText = memText;
+        summaryEl.innerText = `${memText} · ${bimText}`;
         return;
       }
 
@@ -5820,7 +7863,7 @@
       if (unitEl && unitEl.value && unitEl.value !== 'ALL') {
         unitText = unitEl.value.replace(/^POLO:/, '').replace(/^(CEI|EMEI|CMEI)\s+/i, '');
       }
-      summaryEl.innerText = unitText ? `${unitText} · ${memText}` : memText;
+      summaryEl.innerText = unitText ? `${unitText} · ${memText} · ${bimText}` : `${memText} · ${bimText}`;
     }
 
     function setIndicatorsLens(lensKey, compareSubMode = null) {
@@ -5842,7 +7885,7 @@
       } else if (valid === 'compare') {
         const user = (typeof getCurrentUser === 'function') ? getCurrentUser() : null;
         const effective = resolveCompareSubModeForUser(user);
-        appState.indicatorsCompareMode = (effective === 'classes') ? 'class_vs_class' : 'standard';
+        appState.indicatorsCompareMode = (effective === 'classes' || effective === 'teachers') ? 'class_vs_class' : 'standard';
       }
 
       saveState();
@@ -5872,30 +7915,470 @@
       if (!Array.isArray(obsList) || obsList.length === 0) return null;
       const stats = calculateHierarchyStats(obsList, activeSections);
       if (!dimKey || dimKey === 'ALL') {
-        return stats.totalValid > 0 ? Math.round((stats.totalPts / stats.totalValid) * 100) : null;
+        return stats.score !== undefined ? stats.score : null;
       }
       const dim = (stats.dims || []).find(d => d.key === dimKey);
-      if (!dim || dim.validTotal === 0) return null;
-      const pts = dim.consistent + (dim.partial * 0.5);
-      return Math.round((pts / dim.validTotal) * 100);
+      if (!dim) return null;
+      return dim.score !== undefined ? dim.score : null;
+    }
+
+    function setCoordCompareScopeMode(mode) {
+      appState.coordCompareScopeMode = (mode === 'all_network') ? 'all_network' : 'my_polo';
+      saveState();
+      renderIndicatorsScreen();
+    }
+
+    function computeScoreForMetricKey(obsList, activeSections, metricKey) {
+      if (!Array.isArray(obsList) || obsList.length === 0) return null;
+      const stats = calculateHierarchyStats(obsList, activeSections);
+      if (!metricKey || metricKey === 'ALL') {
+        return stats.score !== undefined ? stats.score : null;
+      }
+      if (String(metricKey).startsWith('SUB::')) {
+        const subId = String(metricKey).slice(5);
+        for (const d of (stats.dims || [])) {
+          const foundSub = (d.subSections || []).find(s => String(s.id) === subId);
+          if (foundSub) return foundSub.score !== undefined ? foundSub.score : null;
+        }
+        return null;
+      }
+      const dim = (stats.dims || []).find(d => d.key === metricKey);
+      return dim && dim.score !== undefined ? dim.score : null;
+    }
+
+    function onFormadorasCompareChange() {
+      const selA = document.getElementById('indCompareFormadoraA');
+      const selB = document.getElementById('indCompareFormadoraB');
+      if (selA) appState.indicatorsFormadoraCompareA = selA.value;
+      if (selB) appState.indicatorsFormadoraCompareB = selB.value;
+      saveState();
+      renderIndicatorsScreen();
+    }
+
+    function swapFormadorasCompare() {
+      const prevA = appState.indicatorsFormadoraCompareA || '';
+      const prevB = appState.indicatorsFormadoraCompareB || '';
+      appState.indicatorsFormadoraCompareA = prevB;
+      appState.indicatorsFormadoraCompareB = prevA;
+      saveState();
+      renderIndicatorsScreen();
+    }
+
+    function compareWithSpecificPolo(poloName) {
+      if (!poloName) return;
+      const user = (typeof getCurrentUser === 'function') ? getCurrentUser() : null;
+      const ownPolo = (user && user.roleKey === 'formador' && user.school) ? user.school : '';
+      if (ownPolo && ownPolo !== poloName) {
+        appState.indicatorsFormadoraCompareA = `POLO:${ownPolo}`;
+        appState.indicatorsFormadoraCompareB = `POLO:${poloName}`;
+      } else {
+        appState.indicatorsFormadoraCompareB = `POLO:${poloName}`;
+      }
+      setIndicatorsLens('compare', 'formadoras');
+    }
+
+    function onFormadorasRankMetricChange() {
+      const sel = document.getElementById('formadorasRankMetricSelect');
+      if (sel) appState.formadorasRankMetricKey = sel.value || 'ALL';
+      saveState();
+      renderIndicatorsScreen();
+    }
+
+    function toggleFormadorasRankSort() {
+      appState.coordCompareSort = (appState.coordCompareSort === 'asc') ? 'desc' : 'asc';
+      saveState();
+      renderIndicatorsScreen();
+    }
+
+    function renderFormadorasComparisonView(container, redeObs, activeSections, user, scopeMeta) {
+      if (!container) return;
+      const polosDir = getFormadorasPolosDirectory(redeObs);
+      const userPolo = (user && user.roleKey === 'formador') ? (user.school || '') : '';
+      const validKeys = [...polosDir.map(p => `POLO:${p.poloName}`), 'REDE'];
+
+      let keyA = appState.indicatorsFormadoraCompareA;
+      let keyB = appState.indicatorsFormadoraCompareB;
+
+      const ownEntry = userPolo ? polosDir.find(p => p.poloName === userPolo) : null;
+      const polosWithData = polosDir.filter(p => p.obsCount > 0);
+
+      if (!keyA || !validKeys.includes(keyA)) {
+        keyA = ownEntry
+          ? `POLO:${ownEntry.poloName}`
+          : (polosWithData[0] ? `POLO:${polosWithData[0].poloName}` : (polosDir[0] ? `POLO:${polosDir[0].poloName}` : 'REDE'));
+      }
+      if (!keyB || !validKeys.includes(keyB) || keyB === keyA) {
+        const otherWithData = polosWithData.find(p => `POLO:${p.poloName}` !== keyA);
+        const otherAny = polosDir.find(p => `POLO:${p.poloName}` !== keyA);
+        keyB = otherWithData
+          ? `POLO:${otherWithData.poloName}`
+          : (otherAny ? `POLO:${otherAny.poloName}` : 'REDE');
+      }
+
+      appState.indicatorsFormadoraCompareA = keyA;
+      appState.indicatorsFormadoraCompareB = keyB;
+
+      const buildOptionsHtml = (selectedKey) => {
+        const poloOpts = polosDir.map(p => {
+          const val = `POLO:${p.poloName}`;
+          const ownTag = (userPolo && p.poloName === userPolo) ? ' (Meu polo)' : '';
+          const formTag = p.formadoraName ? ` · ${p.formadoraName}` : '';
+          return `<option value="${escapeCompareHtml(val)}" ${val === selectedKey ? 'selected' : ''}>${escapeCompareHtml(p.poloName + formTag + ownTag)} (${p.obsCount} obs.)</option>`;
+        }).join('');
+        const redeOpt = `<option value="REDE" ${selectedKey === 'REDE' ? 'selected' : ''}>Rede Municipal · Agregado (${(redeObs || []).length} obs.)</option>`;
+        return poloOpts + redeOpt;
+      };
+
+      const resolveSide = (key) => {
+        if (key === 'REDE') {
+          return {
+            key: 'REDE',
+            poloName: 'Rede Municipal',
+            formadoraName: 'Agregado da rede',
+            displayName: 'Rede Municipal',
+            shortName: 'Rede',
+            unitsCount: (appState.units || []).length,
+            obs: redeObs || [],
+            isOwn: false
+          };
+        }
+        const pName = String(key || '').replace(/^POLO:/, '');
+        const entry = polosDir.find(p => p.poloName === pName) || {
+          poloName: pName,
+          formadoraName: '',
+          units: getUnitsForPolo(pName),
+          obs: []
+        };
+        const displayName = entry.formadoraName
+          ? `${entry.formadoraName} (${entry.poloName})`
+          : entry.poloName;
+        const shortName = entry.formadoraName
+          ? `${entry.formadoraName.split(' ')[0]} · P${entry.poloName.replace(/^Polo Regional\s*/i, '').charAt(0) || ''}`
+          : entry.poloName;
+        return {
+          key,
+          poloName: entry.poloName,
+          formadoraName: entry.formadoraName || 'Formadora não vinculada',
+          displayName,
+          shortName: shortName.trim(),
+          unitsCount: entry.units.length,
+          obs: entry.obs,
+          isOwn: Boolean(userPolo && entry.poloName === userPolo)
+        };
+      };
+
+      const sideA = resolveSide(keyA);
+      const sideB = resolveSide(keyB);
+
+      const selectorHtml = `
+        <div class="indicators-class-compare-bar" style="margin-bottom:14px;">
+          <div class="class-compare-controls-grid">
+            <div class="class-compare-field class-compare-side-card is-a">
+              <label for="indCompareFormadoraA" class="class-compare-label">
+                <span class="class-compare-dot-a"></span>
+                <span>Formadora / Polo 1</span>
+              </label>
+              <select id="indCompareFormadoraA" class="form-select form-control" onchange="onFormadorasCompareChange()">${buildOptionsHtml(keyA)}</select>
+            </div>
+            <div class="class-compare-swap-wrap">
+              <button type="button" id="btnSwapFormadorasCompare" class="btn btn-secondary class-compare-swap-btn" onclick="swapFormadorasCompare()" title="Inverter formadoras/polos">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+                <span>Inverter</span>
+              </button>
+            </div>
+            <div class="class-compare-field class-compare-side-card is-b">
+              <label for="indCompareFormadoraB" class="class-compare-label">
+                <span class="class-compare-dot-b"></span>
+                <span>Formadora / Polo 2</span>
+              </label>
+              <select id="indCompareFormadoraB" class="form-select form-control" onchange="onFormadorasCompareChange()">${buildOptionsHtml(keyB)}</select>
+            </div>
+          </div>
+        </div>
+      `;
+
+      let pairedHtml = '';
+      if (sideA.obs.length === 0 || sideB.obs.length === 0) {
+        const missing = [];
+        if (sideA.obs.length === 0) missing.push(sideA.displayName);
+        if (sideB.obs.length === 0) missing.push(sideB.displayName);
+        pairedHtml = `
+          <div class="ind-surface-card" style="text-align:center; padding:22px 18px;">
+            <div style="font-size:15px; font-weight:700; color:var(--ink-primary); margin-bottom:6px;">Aguardando observações para comparar pares</div>
+            <p style="font-size:13px; color:var(--ink-muted); margin:0;">
+              Ainda não há observações finalizadas no período selecionado para: <strong>${escapeCompareHtml(missing.join(' · '))}</strong>.
+            </p>
+          </div>
+        `;
+      } else {
+        const statsA = calculateHierarchyStats(sideA.obs, activeSections);
+        const statsB = calculateHierarchyStats(sideB.obs, activeSections);
+        const overallA = statsA.score !== undefined ? statsA.score : null;
+        const overallB = statsB.score !== undefined ? statsB.score : null;
+        const deltaOverall = (overallA !== null && overallB !== null) ? (overallA - overallB) : null;
+
+        let deltaStr = '—';
+        let deltaDesc = 'Sem base válida para comparação';
+        if (deltaOverall !== null) {
+          if (deltaOverall > 0) {
+            deltaStr = `+${deltaOverall}%`;
+            deltaDesc = `${sideA.shortName} à frente por ${deltaOverall} pp`;
+          } else if (deltaOverall < 0) {
+            deltaStr = `${deltaOverall}%`;
+            deltaDesc = `${sideB.shortName} à frente por ${Math.abs(deltaOverall)} pp`;
+          } else {
+            deltaStr = '0%';
+            deltaDesc = 'Mesmo índice agregado';
+          }
+        }
+
+        // Padrões sistêmicos entre pares (desafios comuns, virtudes compartilhadas e troca entre pares)
+        const commonChallenges = [];
+        const sharedVirtues = [];
+        const peerExchangeOpportunities = [];
+
+        (statsA.dims || []).forEach((dimA, dIdx) => {
+          const dimB = statsB.dims && statsB.dims[dIdx];
+          const cleanDim = (dimA.title || '').replace(/^Dimens[aã]o\s*\d*\s*[:\.\-]?\s*/i, '').trim();
+          (dimA.subSections || []).forEach((subA, sIdx) => {
+            const subB = dimB && dimB.subSections && dimB.subSections[sIdx];
+            const sPctA = subA && subA.score !== undefined ? subA.score : null;
+            const sPctB = subB && subB.score !== undefined ? subB.score : null;
+            if (sPctA === null || sPctB === null) return;
+            const cleanSub = (subA.title || '').replace(/^Subdimens[aã]o\s*[\d\.]*\s*[:\.\-]?\s*/i, '').trim();
+            const row = {
+              subId: subA.id,
+              subTitle: `${subA.id} ${cleanSub}`,
+              dimTitle: `${dIdx + 1}. ${cleanDim}`,
+              pctA: sPctA,
+              pctB: sPctB,
+              avg: Math.round((sPctA + sPctB) / 2),
+              absGap: Math.abs(sPctA - sPctB),
+              leaderSide: sPctA >= sPctB ? sideA : sideB,
+              leaderPct: Math.max(sPctA, sPctB),
+              otherSide: sPctA >= sPctB ? sideB : sideA,
+              otherPct: Math.min(sPctA, sPctB)
+            };
+            if (sPctA < 65 && sPctB < 65) commonChallenges.push(row);
+            if (sPctA >= 75 && sPctB >= 75) sharedVirtues.push(row);
+            if (row.absGap >= 10) peerExchangeOpportunities.push(row);
+          });
+        });
+
+        commonChallenges.sort((a, b) => a.avg - b.avg);
+        sharedVirtues.sort((a, b) => b.avg - a.avg);
+        peerExchangeOpportunities.sort((a, b) => b.absGap - a.absGap);
+
+        const buildPeerBox = (title, items, emptyText, mode) => {
+          const rowsHtml = items.slice(0, 3).map(it => {
+            if (mode === 'exchange') {
+              return `
+                <div class="formadora-peer-item is-exchange">
+                  <div class="formadora-peer-item-top">
+                    <span class="formadora-peer-title">${escapeCompareHtml(it.subTitle)}</span>
+                    <span class="class-compare-delta-pill is-positive">+${it.absGap} pp</span>
+                  </div>
+                  <div class="formadora-peer-meta">
+                    Referência em <strong>${escapeCompareHtml(it.leaderSide.shortName)}</strong> (${it.leaderPct}%) vs. ${escapeCompareHtml(it.otherSide.shortName)} (${it.otherPct}%)
+                  </div>
+                </div>
+              `;
+            }
+            const isChal = mode === 'challenge';
+            return `
+              <div class="formadora-peer-item ${isChal ? 'is-challenge' : 'is-virtue'}">
+                <div class="formadora-peer-item-top">
+                  <span class="formadora-peer-title">${escapeCompareHtml(it.subTitle)}</span>
+                  <span class="formadora-peer-scores">${it.pctA}% / ${it.pctB}%</span>
+                </div>
+                <div class="formadora-peer-meta">${escapeCompareHtml(it.dimTitle)}</div>
+              </div>
+            `;
+          }).join('');
+
+          return `
+            <div class="formadora-peer-box">
+              <div class="formadora-peer-box-head">
+                <span class="formadora-peer-box-title">${escapeCompareHtml(title)}</span>
+                <span class="ind-systemic-col-count">${items.length}</span>
+              </div>
+              <div class="formadora-peer-list">
+                ${rowsHtml || `<div class="ind-empty-subtle">${escapeCompareHtml(emptyText)}</div>`}
+              </div>
+            </div>
+          `;
+        };
+
+        pairedHtml = `
+          <div class="ind-surface-card ind-compare-scoreboard" id="formadorasCompareScoreboard">
+            <div class="ind-scoreboard-team is-a">
+              <span class="ind-scoreboard-label"><span class="class-compare-dot-a"></span> ${escapeCompareHtml(sideA.displayName)}</span>
+              <strong class="ind-scoreboard-pct" style="color:#0066CC;">${overallA !== null ? overallA + '%' : '—'}</strong>
+              <span class="ind-scoreboard-sub">${sideA.unitsCount} escola(s) · ${sideA.obs.length} obs.</span>
+            </div>
+            <div class="ind-scoreboard-mid">
+              <span class="ind-scoreboard-delta">${deltaStr}</span>
+              <span class="ind-scoreboard-delta-desc">${escapeCompareHtml(deltaDesc)}</span>
+            </div>
+            <div class="ind-scoreboard-team is-b">
+              <span class="ind-scoreboard-label"><span class="class-compare-dot-b"></span> ${escapeCompareHtml(sideB.displayName)}</span>
+              <strong class="ind-scoreboard-pct" style="color:#0D9488;">${overallB !== null ? overallB + '%' : '—'}</strong>
+              <span class="ind-scoreboard-sub">${sideB.unitsCount} escola(s) · ${sideB.obs.length} obs.</span>
+            </div>
+          </div>
+
+          ${buildCompareDimensionsAccordionCardHtml(statsA, statsB, {
+            panelId: 'formadorasCompareDimensionsPanel',
+            scopeKey: 'formadoras',
+            labelA: sideA.shortName,
+            labelB: sideB.shortName,
+            legendA: sideA.displayName,
+            legendB: sideB.displayName,
+            diffDirection: 'a_minus_b'
+          })}
+
+          <div class="ind-surface-card" id="formadorasPeerInsightsPanel">
+            <div class="ind-card-head">
+              <div>
+                <h3 class="ind-card-title">Padrões sistêmicos e troca entre pares</h3>
+                <div class="ind-muted-count">Convergências e oportunidades de aprendizagem mútua por subdimensão</div>
+              </div>
+            </div>
+            <div class="formadora-peer-insights-grid">
+              ${buildPeerBox('Oportunidades de troca', peerExchangeOpportunities, 'Nenhuma subdimensão com diferença igual ou superior a 10 pp.', 'exchange')}
+              ${buildPeerBox('Desafios sistêmicos comuns', commonChallenges, 'Nenhuma subdimensão abaixo de 65% simultaneamente nos dois recortes.', 'challenge')}
+              ${buildPeerBox('Virtudes compartilhadas', sharedVirtues, 'Nenhuma subdimensão igual ou acima de 75% nos dois recortes.', 'virtue')}
+            </div>
+          </div>
+        `;
+      }
+
+      // Seção 2: Ranking de todas as Formadoras / Polos por Dimensão ou Subdimensão
+      const metricKey = appState.formadorasRankMetricKey || 'ALL';
+      const sortDir = appState.coordCompareSort || 'desc';
+      const redeAvg = computeScoreForMetricKey(redeObs, activeSections, metricKey);
+
+      let metricOptsHtml = `<option value="ALL" ${metricKey === 'ALL' ? 'selected' : ''}>Média Geral (Todas as dimensões)</option>`;
+      metricOptsHtml += `<optgroup label="Dimensões">`;
+      (activeSections || []).forEach((sec, dIdx) => {
+        const clean = (sec.title || '').replace(/^Dimens[aã]o\s*\d*\s*[:\.\-]?\s*/i, '').trim();
+        metricOptsHtml += `<option value="${escapeCompareHtml(sec.key)}" ${metricKey === sec.key ? 'selected' : ''}>${dIdx + 1}. ${escapeCompareHtml(clean)}</option>`;
+      });
+      metricOptsHtml += `</optgroup>`;
+      metricOptsHtml += `<optgroup label="Subdimensões">`;
+      (activeSections || []).forEach(sec => {
+        (sec.subSections || []).forEach(sub => {
+          const cleanSub = (sub.title || '').replace(/^Subdimens[aã]o\s*[\d\.]*\s*[:\.\-]?\s*/i, '').trim();
+          const val = `SUB::${sub.id}`;
+          metricOptsHtml += `<option value="${escapeCompareHtml(val)}" ${metricKey === val ? 'selected' : ''}>${escapeCompareHtml(sub.id + ' ' + cleanSub)}</option>`;
+        });
+      });
+      metricOptsHtml += `</optgroup>`;
+
+      const rankRows = polosDir.map(p => {
+        const score = computeScoreForMetricKey(p.obs, activeSections, metricKey);
+        return {
+          ...p,
+          score,
+          isOwn: Boolean(userPolo && p.poloName === userPolo),
+          deltaRede: (score !== null && redeAvg !== null) ? (score - redeAvg) : null
+        };
+      });
+
+      rankRows.sort((a, b) => {
+        if (a.score === null && b.score === null) return a.poloName.localeCompare(b.poloName);
+        if (a.score === null) return 1;
+        if (b.score === null) return -1;
+        return sortDir === 'asc' ? (a.score - b.score) : (b.score - a.score);
+      });
+
+      const rankCardsHtml = rankRows.map(r => {
+        const fillColor = r.score === null ? 'var(--border-rule)' : (r.score >= 75 ? 'var(--green)' : (r.score >= 50 ? 'var(--yellow)' : 'var(--red)'));
+        const deltaHtml = r.deltaRede === null
+          ? `<span class="benchmark-delta-badge delta-neutral">Sem dados</span>`
+          : `<span class="benchmark-delta-badge ${r.deltaRede >= 0 ? 'delta-success' : 'delta-warning'}">${r.deltaRede >= 0 ? '+' : ''}${r.deltaRede}% vs. Rede</span>`;
+        const safePoloAttr = escapeCompareHtml(r.poloName).replace(/'/g, "\\'");
+
+        return `
+          <div class="coord-compare-card">
+            <div class="coord-compare-top">
+              <div>
+                <div class="coord-compare-school">
+                  ${escapeCompareHtml(r.poloName)}
+                  ${r.isOwn ? `<span class="formadora-own-badge">Meu polo</span>` : ''}
+                </div>
+                <div class="coord-compare-person">
+                  ${r.formadoraName ? `Formadora: ${escapeCompareHtml(r.formadoraName)}` : 'Sem formadora atribuída'} · ${r.units.length} escola(s) · ${r.obsCount} obs.
+                </div>
+              </div>
+              <div class="coord-compare-score-col">
+                <div class="coord-compare-pct">${r.score !== null ? r.score + '%' : '—'}</div>
+                ${deltaHtml}
+              </div>
+            </div>
+            <div class="coord-compare-track" title="${redeAvg !== null ? 'Linha tracejada: Média da Rede (' + redeAvg + '%)' : ''}">
+              <div class="coord-compare-fill" style="width:${r.score !== null ? r.score : 0}%; background:${fillColor};"></div>
+              ${redeAvg !== null ? `<div class="coord-compare-ref-line" style="left:${redeAvg}%;"></div>` : ''}
+            </div>
+            <div class="coord-compare-actions">
+              <button type="button" class="btn btn-secondary" style="font-size:12px; min-height:38px; padding:4px 12px;" onclick="openFormadoraUnitSummary('POLO:${safePoloAttr}')">Ver dados</button>
+              <button type="button" class="btn btn-primary" style="font-size:12px; min-height:38px; padding:4px 12px;" onclick="compareWithSpecificPolo('${safePoloAttr}')">Comparar aqui</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      container.innerHTML = `
+        <div id="formadorasCompareContainer">
+          ${selectorHtml}
+          ${pairedHtml}
+
+          <div class="ind-surface-card" id="formadorasRankingCard" style="margin-top:14px;">
+            <div class="ind-card-head">
+              <div>
+                <h3 class="ind-card-title">Panorama entre formadoras e polos</h3>
+                <div class="ind-muted-count">Compare todas as regionais por média geral, dimensão ou subdimensão</div>
+              </div>
+            </div>
+            <div class="coord-compare-toolbar" style="padding:0; border:none; margin-bottom:12px;">
+              <div style="flex:1; min-width:220px;">
+                <select id="formadorasRankMetricSelect" class="form-select" aria-label="Dimensão ou subdimensão comparada" onchange="onFormadorasRankMetricChange()">${metricOptsHtml}</select>
+              </div>
+              <button type="button" class="btn btn-secondary" style="min-height:42px;" onclick="toggleFormadorasRankSort()">
+                ${sortDir === 'asc' ? 'Menor → maior' : 'Maior → menor'}
+              </button>
+            </div>
+            ${redeAvg !== null ? `
+              <div class="coord-compare-ref-legend">
+                <span class="coord-compare-legend-line"></span>
+                <span>Média da Rede (${redeAvg}%)</span>
+              </div>
+            ` : ''}
+            <div class="coord-compare-list">${rankCardsHtml}</div>
+          </div>
+        </div>
+      `;
     }
 
     function renderCoordinatorComparisonView(container, redeObs, activeSections, user, scopeMeta) {
       if (!container) return;
       const dimKey = appState.coordCompareDimKey || 'ALL';
       const sortDir = appState.coordCompareSort || 'desc';
+      const scopeMode = appState.coordCompareScopeMode === 'all_network' ? 'all_network' : 'my_polo';
       const currentBim = (scopeMeta && scopeMeta.activeBimesterFilter && scopeMeta.activeBimesterFilter !== 'ALL')
         ? scopeMeta.activeBimesterFilter
         : ((typeof getCurrentSchoolBimester === 'function') ? getCurrentSchoolBimester() : '1º Bimestre');
 
       const poloName = user.school || 'Polo Regional';
-      const poloUnits = (appState.units || []).filter(u =>
+      const ownPoloUnits = (appState.units || []).filter(u =>
         (user.poloId && u.poloId && u.poloId === user.poloId) || u.polo === poloName
       );
+      const ownUnitNames = new Set(ownPoloUnits.map(u => u.name));
+      const targetUnits = scopeMode === 'all_network' ? (appState.units || []) : ownPoloUnits;
 
       const redeAvg = computeScoreForDimension(redeObs, activeSections, dimKey);
 
-      const rows = poloUnits.map(u => {
+      const rows = targetUnits.map(u => {
         const uObs = (redeObs || []).filter(o => (u.id && o.escolaId === u.id) || o.schoolName === u.name);
         const clsList = (typeof getClassesForSchool === 'function') ? getClassesForSchool(u.name) : [];
         const uBimObs = uObs.filter(o => !scopeMeta || !scopeMeta.activeBimesterFilter || scopeMeta.activeBimesterFilter === 'ALL' ? o.bimester === currentBim : true);
@@ -5903,9 +8386,13 @@
         const coord = (appState.teamMembers || []).find(m =>
           m.roleKey === 'coordenador' && ((u.id && m.escolaId === u.id) || m.school === u.name)
         );
+        const uFormadora = u.polo ? getFormadoraForPolo(u.polo) : null;
         const score = computeScoreForDimension(uObs, activeSections, dimKey);
         return {
           unitName: u.name,
+          unitPolo: u.polo || 'Sem polo',
+          formadoraName: uFormadora ? uFormadora.name : '',
+          isOwnPolo: ownUnitNames.has(u.name),
           coordinatorName: coord ? coord.name : 'Coordenação não atribuída',
           score: score,
           obsCount: uObs.length,
@@ -5936,13 +8423,19 @@
         const deltaHtml = r.deltaRede === null
           ? `<span class="benchmark-delta-badge delta-neutral">Sem avaliações</span>`
           : `<span class="benchmark-delta-badge ${r.deltaRede >= 0 ? 'delta-success' : 'delta-warning'}">${r.deltaRede >= 0 ? '+' : ''}${r.deltaRede}% vs. Rede</span>`;
+        const poloMeta = scopeMode === 'all_network'
+          ? ` · ${r.unitPolo}${r.formadoraName ? ` (${r.formadoraName})` : ''}`
+          : '';
 
         return `
           <div class="coord-compare-card">
             <div class="coord-compare-top">
               <div>
-                <div class="coord-compare-school">${escapeCompareHtml(r.unitName)}</div>
-                <div class="coord-compare-person">Coord.: ${escapeCompareHtml(r.coordinatorName)} · ${r.observedClasses}/${r.totalClasses} turmas</div>
+                <div class="coord-compare-school">
+                  ${escapeCompareHtml(r.unitName)}
+                  ${(scopeMode === 'all_network' && r.isOwnPolo) ? `<span class="formadora-own-badge">Meu polo</span>` : ''}
+                </div>
+                <div class="coord-compare-person">Coord.: ${escapeCompareHtml(r.coordinatorName)} · ${r.observedClasses}/${r.totalClasses} turmas${escapeCompareHtml(poloMeta)}</div>
               </div>
               <div class="coord-compare-score-col">
                 <div class="coord-compare-pct">${r.score !== null ? r.score + '%' : '—'}</div>
@@ -5956,7 +8449,7 @@
             ${r.score === null ? `<div style="font-size:12px; color:var(--ink-muted); margin-top:6px;">Sem observações concluídas no período selecionado.</div>` : ''}
             <div class="coord-compare-actions">
               <button type="button" class="btn btn-secondary" style="font-size:12px; min-height:38px; padding:4px 12px;" onclick="openFormadoraUnitSummary('${safeUnitAttr}')">Ver escola</button>
-              <button type="button" class="btn btn-primary" style="font-size:12px; min-height:38px; padding:4px 12px;" onclick="openFormadoraNoteForSchool('${safeUnitAttr}', '${safeCoordAttr}')">+ Encaminhamento</button>
+              ${r.isOwnPolo ? `<button type="button" class="btn btn-primary" style="font-size:12px; min-height:38px; padding:4px 12px;" onclick="openFormadoraNoteForSchool('${safeUnitAttr}', '${safeCoordAttr}')">+ Encaminhamento</button>` : ''}
             </div>
           </div>
         `;
@@ -5965,6 +8458,10 @@
       container.innerHTML = `
         <div id="coordinatorCompareContainer">
           <div class="coord-compare-toolbar">
+            <div class="compare-submode-switcher" style="margin-bottom:0;">
+              <button type="button" class="compare-submode-btn ${scopeMode === 'my_polo' ? 'active' : ''}" onclick="setCoordCompareScopeMode('my_polo')">Meu polo</button>
+              <button type="button" class="compare-submode-btn ${scopeMode === 'all_network' ? 'active' : ''}" onclick="setCoordCompareScopeMode('all_network')">Todas as escolas da rede</button>
+            </div>
             <div style="flex:1; min-width:200px;">
               <select id="coordCompareDimSelect" class="form-select" aria-label="Dimensão comparada" onchange="onCoordinatorCompareFilterChange()">${dimOptions}</select>
             </div>
@@ -5979,7 +8476,7 @@
             </div>
           ` : ''}
           <div class="coord-compare-list">
-            ${cardsHtml || `<div class="ind-surface-card" style="padding:24px; text-align:center; color:var(--ink-muted);">Nenhuma unidade encontrada neste polo.</div>`}
+            ${cardsHtml || `<div class="ind-surface-card" style="padding:24px; text-align:center; color:var(--ink-muted);">Nenhuma unidade encontrada neste recorte.</div>`}
           </div>
         </div>
       `;
@@ -6093,8 +8590,21 @@
     function onIndicatorsCompareClassChange() {
       const selA = document.getElementById('indicatorsCompareClassA');
       const selB = document.getElementById('indicatorsCompareClassB');
-      if (selA) appState.indicatorsCompareClassA = selA.value || '';
-      if (selB) appState.indicatorsCompareClassB = selB.value || '';
+      const bimSelA = document.getElementById('indicatorsCompareClassBimA');
+      const bimSelB = document.getElementById('indicatorsCompareClassBimB');
+      const user = (typeof getCurrentUser === 'function') ? getCurrentUser() : null;
+      const effective = resolveCompareSubModeForUser(user);
+      if (effective === 'teachers') {
+        if (selA) appState.indicatorsCompareTeacherA = selA.value || '';
+        if (selB) appState.indicatorsCompareTeacherB = selB.value || '';
+        if (bimSelA) appState.indicatorsCompareTeacherBimA = bimSelA.value || 'ALL';
+        if (bimSelB) appState.indicatorsCompareTeacherBimB = bimSelB.value || 'ALL';
+      } else {
+        if (selA) appState.indicatorsCompareClassA = selA.value || '';
+        if (selB) appState.indicatorsCompareClassB = selB.value || '';
+        if (bimSelA) appState.indicatorsCompareClassBimA = bimSelA.value || 'ALL';
+        if (bimSelB) appState.indicatorsCompareClassBimB = bimSelB.value || 'ALL';
+      }
       saveState();
       renderIndicatorsScreen();
     }
@@ -6102,8 +8612,12 @@
     function swapIndicatorsCompareClasses() {
       const prevA = appState.indicatorsCompareClassA || '';
       const prevB = appState.indicatorsCompareClassB || '';
+      const prevBimA = appState.indicatorsCompareClassBimA || 'ALL';
+      const prevBimB = appState.indicatorsCompareClassBimB || 'ALL';
       appState.indicatorsCompareClassA = prevB;
       appState.indicatorsCompareClassB = prevA;
+      appState.indicatorsCompareClassBimA = prevBimB;
+      appState.indicatorsCompareClassBimB = prevBimA;
       saveState();
       renderIndicatorsScreen();
     }
@@ -6187,88 +8701,259 @@
       );
     }
 
-    function renderClassVsClassComparison(container, scopedObs, activeSections, user, scopeMeta) {
-      const selA = document.getElementById('indicatorsCompareClassA');
-      const selB = document.getElementById('indicatorsCompareClassB');
-      const comparableClasses = getComparableClassesForScope(scopedObs, scopeMeta.targetSchoolsInFocus);
+    function focusClassCompareEvolution(type, dimIdx = null, subIdx = null) {
+      appState._classCompareEvoFocus = {
+        type: type || 'overall',
+        dimIdx: dimIdx !== null && dimIdx !== undefined ? Number(dimIdx) : null,
+        subIdx: subIdx !== null && subIdx !== undefined ? Number(subIdx) : null
+      };
+      saveState();
+      renderIndicatorsScreen();
+    }
 
-      if (comparableClasses.length < 2) {
-        if (selA) selA.innerHTML = '<option value="">Turmas insuficientes no escopo</option>';
-        if (selB) selB.innerHTML = '<option value="">Turmas insuficientes no escopo</option>';
-        container.innerHTML = `
-          <div id="classCompareContainer" class="card" style="padding:24px; text-align:center;">
-            <h3 style="margin:0 0 8px 0; font-size:16px; color:var(--ink-primary);">Comparativo Turma contra Turma indisponível</h3>
-            <p style="margin:0; font-size:13px; color:var(--ink-muted); max-width:520px; margin-left:auto; margin-right:auto;">
-              São necessárias ao menos 2 turmas no escopo selecionado (${escapeCompareHtml(scopeMeta.scopeLabelText || 'Rede')}) para realizar o confronto comparativo.
-            </p>
-          </div>
-        `;
-        return;
+    function renderClassCompareEvolutionChartCard(allObsForA, allObsForB, itemA, itemB, activeSections, focusOverride = null, inline = false) {
+      const bimesters = ['1º Bimestre', '2º Bimestre', '3º Bimestre', '4º Bimestre'];
+      let focus = focusOverride || ((appState && appState._classCompareEvoFocus) ? appState._classCompareEvoFocus : { type: 'overall' });
+      const secs = Array.isArray(activeSections) ? activeSections : [];
+      let focusTitle = 'Evolução anual · Geral';
+
+      if (focus.type === 'dim' && focus.dimIdx !== null && secs[focus.dimIdx]) {
+        const cleanD = (secs[focus.dimIdx].title || '').replace(/^Dimens[aã]o\s*\d*\s*[:\.\-]?\s*/i, '').trim();
+        focusTitle = `Evolução anual · ${focus.dimIdx + 1} - ${cleanD}`;
+      } else if (focus.type === 'sub' && focus.dimIdx !== null && focus.subIdx !== null && secs[focus.dimIdx] && secs[focus.dimIdx].subSections && secs[focus.dimIdx].subSections[focus.subIdx]) {
+        const subObj = secs[focus.dimIdx].subSections[focus.subIdx];
+        const cleanS = (subObj.title || '').replace(/^Subdimens[aã]o\s*[\d\.]*\s*[:\.\-]?\s*/i, '').trim();
+        focusTitle = `Evolução anual · ${subObj.id} - ${cleanS}`;
+      } else {
+        focus = { type: 'overall' };
       }
 
-      const validKeys = comparableClasses.map(c => c.key);
-      let keyA = appState.indicatorsCompareClassA;
-      let keyB = appState.indicatorsCompareClassB;
-
-      if (!keyA || !validKeys.includes(keyA)) {
-        keyA = comparableClasses[0].key;
-      }
-      if (!keyB || !validKeys.includes(keyB) || keyB === keyA) {
-        const second = comparableClasses.find(c => c.key !== keyA) || comparableClasses[1] || comparableClasses[0];
-        keyB = second.key;
-      }
-
-      appState.indicatorsCompareClassA = keyA;
-      appState.indicatorsCompareClassB = keyB;
-
-      const buildOptionsHtml = (selectedKey) => {
-        const multipleSchools = new Set(comparableClasses.map(c => c.school)).size > 1;
-        return comparableClasses.map(c => {
-          const obsTag = c.obsCount === 1 ? '1 observação' : `${c.obsCount} observações`;
-          const schoolPrefix = multipleSchools ? `${c.school} · ` : '';
-          const stageShort = c.stage ? ` · ${c.stage.split('(')[0].trim()}` : '';
-          const selected = c.key === selectedKey ? 'selected' : '';
-          return `<option value="${escapeCompareHtml(c.key)}" ${selected}>${escapeCompareHtml(schoolPrefix + c.name + stageShort)} (${obsTag})</option>`;
-        }).join('');
+      const extractScore = (obsList) => {
+        if (!obsList || obsList.length === 0) return null;
+        const st = calculateHierarchyStats(obsList, secs);
+        if (focus.type === 'dim' && st.dims && st.dims[focus.dimIdx]) {
+          return st.dims[focus.dimIdx].score !== undefined ? st.dims[focus.dimIdx].score : null;
+        }
+        if (focus.type === 'sub' && st.dims && st.dims[focus.dimIdx] && st.dims[focus.dimIdx].subSections && st.dims[focus.dimIdx].subSections[focus.subIdx]) {
+          const subSt = st.dims[focus.dimIdx].subSections[focus.subIdx];
+          return subSt.score !== undefined ? subSt.score : null;
+        }
+        return st.score !== undefined ? st.score : null;
       };
 
-      if (selA) {
-        selA.innerHTML = buildOptionsHtml(keyA);
-        selA.value = keyA;
-      }
-      if (selB) {
-        selB.innerHTML = buildOptionsHtml(keyB);
-        selB.value = keyB;
-      }
+      const series = bimesters.map(bim => {
+        const oA = (allObsForA || []).filter(o => o.bimester === bim);
+        const oB = (allObsForB || []).filter(o => o.bimester === bim);
+        return {
+          bim,
+          valA: extractScore(oA),
+          valB: extractScore(oB)
+        };
+      });
 
-      const itemA = comparableClasses.find(c => c.key === keyA);
-      const itemB = comparableClasses.find(c => c.key === keyB);
+      const xCoords = [58, 172, 286, 400];
+      const yTop = 18;
+      const yBottom = 104;
+      const mapY = (v) => yBottom - ((Math.max(0, Math.min(100, v)) / 100) * (yBottom - yTop));
 
-      if (!itemA || !itemB || itemA.key === itemB.key) {
+      const buildLineAndDots = (vals, color, isA) => {
+        const pts = [];
+        vals.forEach((v, idx) => {
+          if (v !== null && v !== undefined) {
+            pts.push({ x: xCoords[idx], y: mapY(v), v, idx });
+          }
+        });
+        if (pts.length === 0) return '';
+        const pathD = pts.length >= 2
+          ? pts.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x} ${p.y.toFixed(1)}`).join(' ')
+          : '';
+        const lineSvg = pathD
+          ? `<path d="${pathD}" fill="none" stroke="${color}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>`
+          : '';
+        const dotsSvg = pts.map(p => {
+          const otherVal = isA ? series[p.idx].valB : series[p.idx].valA;
+          const labelDy = (otherVal !== null && Math.abs(p.v - otherVal) < 12 && !isA) ? 14 : -8;
+          return `
+            <circle cx="${p.x}" cy="${p.y.toFixed(1)}" r="4.2" fill="${color}" stroke="#FFFFFF" stroke-width="1.5"/>
+            <text x="${p.x}" y="${(p.y + labelDy).toFixed(1)}" text-anchor="middle" font-size="10.5" font-weight="700" fill="${color}">${p.v}%</text>
+          `;
+        }).join('');
+        return lineSvg + dotsSvg;
+      };
+
+      const gridSvg = [0, 50, 100].map(v => {
+        const y = mapY(v).toFixed(1);
+        return `
+          <line x1="34" y1="${y}" x2="424" y2="${y}" stroke="#E2E8F0" stroke-width="1" ${v === 50 ? 'stroke-dasharray="3 3"' : ''}/>
+          <text x="28" y="${(Number(y) + 3.5).toFixed(1)}" text-anchor="end" font-size="9.5" fill="#94A3B8">${v}%</text>
+        `;
+      }).join('');
+
+      const xLabelsSvg = series.map((s, idx) => {
+        const hasAny = s.valA !== null || s.valB !== null;
+        return `<text x="${xCoords[idx]}" y="126" text-anchor="middle" font-size="10.5" font-weight="${hasAny ? '700' : '500'}" fill="${hasAny ? '#334155' : '#94A3B8'}">${escapeCompareHtml(s.bim)}</text>`;
+      }).join('');
+
+      return `
+        <div class="ind-surface-card compare-evo-card ${inline ? 'is-inline' : ''}" id="classCompareEvolutionCard">
+          <div class="ind-card-head" style="margin-bottom:4px;">
+            <div>
+              <h3 class="ind-card-title">${escapeCompareHtml(focusTitle)}</h3>
+              ${!inline ? '<div class="compare-dim-hint">Expanda uma dimensão ou clique em “Ver evolução” em uma subdimensão para focar</div>' : ''}
+            </div>
+            <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+              <span class="compare-legend-chip is-a"><span class="class-compare-dot-a"></span> ${escapeCompareHtml(itemA.name)}</span>
+              <span class="compare-legend-chip is-b"><span class="class-compare-dot-b"></span> ${escapeCompareHtml(itemB.name)}</span>
+              ${focus.type !== 'overall' ? `<button type="button" class="ind-inline-link" onclick="focusClassCompareEvolution('overall')">Voltar ao geral</button>` : ''}
+            </div>
+          </div>
+          <div class="compare-evo-svg-wrap">
+            <svg class="compare-evo-svg" viewBox="0 0 440 136" role="img" aria-label="${escapeCompareHtml(focusTitle)}">
+              ${gridSvg}
+              ${buildLineAndDots(series.map(s => s.valA), '#0066CC', true)}
+              ${buildLineAndDots(series.map(s => s.valB), '#0D9488', false)}
+              ${xLabelsSvg}
+            </svg>
+          </div>
+        </div>
+      `;
+    }
+
+    function getComparableTeachersForScope(scopedObs, targetSchoolsInFocus, scopedAvaliandos = []) {
+      const schools = Array.isArray(targetSchoolsInFocus) ? targetSchoolsInFocus : [];
+      const schoolsSet = new Set(schools);
+      const activeYear = (appState && appState.selectedAcademicYear) || '2026';
+      const teacherMap = new Map();
+
+      const registerTeacher = (rawName, schoolName = '') => {
+        const cleanName = String(rawName || '').trim();
+        if (!cleanName) return;
+        const key = cleanName.toLowerCase();
+        const cleanSchool = String(schoolName || '').trim();
+        if (!teacherMap.has(key)) {
+          teacherMap.set(key, {
+            key,
+            name: cleanName,
+            school: cleanSchool,
+            schools: cleanSchool ? [cleanSchool] : [],
+            obsCount: 0
+          });
+        } else {
+          const entry = teacherMap.get(key);
+          if (cleanSchool) {
+            if (!entry.school) entry.school = cleanSchool;
+            if (!entry.schools.includes(cleanSchool)) entry.schools.push(cleanSchool);
+          }
+        }
+      };
+
+      (Array.isArray(scopedAvaliandos) ? scopedAvaliandos : []).forEach(m => {
+        if (!m || !m.name) return;
+        if (m.roleKey && m.roleKey !== 'professora') return;
+        if (schoolsSet.size > 0 && m.school && !schoolsSet.has(m.school)) return;
+        registerTeacher(m.name, m.school || '');
+      });
+
+      schools.forEach(schoolName => {
+        const clsList = typeof getClassesForSchool === 'function' ? getClassesForSchool(schoolName) : [];
+        clsList.forEach(cls => {
+          if (cls.academicYear && String(cls.academicYear) !== String(activeYear)) return;
+          ['teachers', 'teachersMorning', 'teachersAfternoon'].forEach(arrKey => {
+            if (Array.isArray(cls[arrKey])) {
+              cls[arrKey].forEach(tName => registerTeacher(tName, schoolName));
+            }
+          });
+        });
+      });
+
+      (scopedObs || []).forEach(obs => {
+        const sName = (obs.schoolName || '').trim();
+        if (obs.teacherName) registerTeacher(obs.teacherName, sName);
+        ['teachers', 'teachersMorning', 'teachersAfternoon'].forEach(arrKey => {
+          if (Array.isArray(obs[arrKey])) {
+            obs[arrKey].forEach(tName => registerTeacher(tName, sName));
+          }
+        });
+        if (obs.teacherSynthesis && typeof obs.teacherSynthesis === 'object') {
+          Object.keys(obs.teacherSynthesis).forEach(tName => registerTeacher(tName, sName));
+        }
+      });
+
+      teacherMap.forEach(item => {
+        item.obsCount = (scopedObs || []).filter(o => doesObservationMatchTeacher(o, item.name)).length;
+      });
+
+      return Array.from(teacherMap.values()).sort((a, b) => {
+        if (b.obsCount !== a.obsCount) return b.obsCount - a.obsCount;
+        return a.name.localeCompare(b.name);
+      });
+    }
+
+    function getObservationsForComparableTeacher(scopedObs, teacherItem) {
+      if (!teacherItem || !teacherItem.name) return [];
+      return (scopedObs || []).filter(o => doesObservationMatchTeacher(o, teacherItem.name));
+    }
+
+    function buildCompareBimesterOptionsHtml(entityObsList, selectedBim) {
+      let opts = `<option value="ALL" ${selectedBim === 'ALL' ? 'selected' : ''}>Ano todo</option>`;
+      ['1º Bimestre', '2º Bimestre', '3º Bimestre', '4º Bimestre'].forEach(bName => {
+        const hasObs = (entityObsList || []).some(o => o.bimester === bName);
+        const grayStyle = hasObs ? '' : 'style="color:#94A3B8;"';
+        const suffix = hasObs ? '' : ' — não concluído';
+        opts += `<option value="${bName}" ${selectedBim === bName ? 'selected' : ''} ${grayStyle}>${bName}${suffix}</option>`;
+      });
+      return opts;
+    }
+
+    function renderEntityPairComparisonContent({
+      container,
+      itemA,
+      itemB,
+      bimA,
+      bimB,
+      allObsForA,
+      allObsForB,
+      activeSections,
+      scopeKey = 'classes',
+      entityKindLabel = 'turma',
+      entityKindPlural = 'turmas'
+    }) {
+      if (!itemA || !itemB || (itemA.key === itemB.key && bimA === bimB)) {
         container.innerHTML = `
           <div id="classCompareContainer" class="card" style="padding:24px; text-align:center;">
-            <h3 style="margin:0 0 8px 0; font-size:16px; color:var(--ink-primary);">Selecione duas turmas distintas</h3>
-            <p style="margin:0; font-size:13px; color:var(--ink-muted);">Escolha uma Turma 1 e uma Turma 2 diferentes acima para gerar o comparativo.</p>
+            <h3 style="margin:0 0 8px 0; font-size:16px; color:var(--ink-primary);">Selecione ${escapeCompareHtml(entityKindPlural)} ou bimestres distintos</h3>
+            <p style="margin:0; font-size:13px; color:var(--ink-muted);">Escolha duas seleções diferentes ou bimestres distintos acima.</p>
           </div>
         `;
         return;
       }
 
-      const obsA = getObservationsForComparableClass(scopedObs, itemA);
-      const obsB = getObservationsForComparableClass(scopedObs, itemB);
+      const obsA = bimA === 'ALL' ? allObsForA : allObsForA.filter(o => o.bimester === bimA);
+      const obsB = bimB === 'ALL' ? allObsForB : allObsForB.filter(o => o.bimester === bimB);
+
+      const labelA = bimA === 'ALL' ? itemA.name : `${itemA.name} · ${bimA}`;
+      const labelB = bimB === 'ALL' ? itemB.name : `${itemB.name} · ${bimB}`;
+      const barLabelA = labelA;
+      const barLabelB = labelB;
 
       if (obsA.length === 0 || obsB.length === 0) {
         const missingList = [];
-        if (obsA.length === 0) missingList.push(itemA.name);
-        if (obsB.length === 0) missingList.push(itemB.name);
+        if (obsA.length === 0) {
+          const expiredA = bimA !== 'ALL' && typeof isBimesterWindowExpired === 'function' && isBimesterWindowExpired(bimA);
+          missingList.push(`${labelA}${expiredA ? ' — não realizada' : ''}`);
+        }
+        if (obsB.length === 0) {
+          const expiredB = bimB !== 'ALL' && typeof isBimesterWindowExpired === 'function' && isBimesterWindowExpired(bimB);
+          missingList.push(`${labelB}${expiredB ? ' — não realizada' : ''}`);
+        }
         container.innerHTML = `
           <div id="classCompareContainer" class="card" style="padding:24px; border-left:4px solid var(--brand-primary);">
             <h3 style="margin:0 0 8px 0; font-size:16px; color:var(--ink-primary);">Observações pendentes para comparação direta</h3>
             <p style="margin:0 0 8px 0; font-size:13px; color:var(--ink-body); line-height:1.5;">
-              Ainda não há observações finalizadas no recorte selecionado (<strong>${escapeCompareHtml(scopeMeta.activeBimesterFilter === 'ALL' ? 'Ano Completo' : scopeMeta.activeBimesterFilter)}</strong>) para: <strong>${escapeCompareHtml(missingList.join(' e '))}</strong>.
+              Não há observação finalizada no recorte selecionado para: <strong>${escapeCompareHtml(missingList.join(' · '))}</strong>.
             </p>
             <p style="margin:0; font-size:12px; color:var(--ink-muted);">
-              Altere o bimestre acima ou selecione outras turmas com observações concluídas para visualizar o comparativo nas 5 dimensões.
+              Ajuste os seletores de ${escapeCompareHtml(entityKindLabel)} ou bimestre acima para visualizar o comparativo por dimensão e subdimensão.
             </p>
           </div>
         `;
@@ -6278,60 +8963,25 @@
       const statsA = calculateHierarchyStats(obsA, activeSections);
       const statsB = calculateHierarchyStats(obsB, activeSections);
 
-      const overallA = statsA.totalValid > 0 ? Math.round((statsA.totalPts / statsA.totalValid) * 100) : null;
-      const overallB = statsB.totalValid > 0 ? Math.round((statsB.totalPts / statsB.totalValid) * 100) : null;
+      const overallA = statsA.score !== undefined ? statsA.score : null;
+      const overallB = statsB.score !== undefined ? statsB.score : null;
       const overallDelta = (overallA !== null && overallB !== null) ? (overallA - overallB) : null;
 
       let deltaText = '—';
-      let deltaDesc = 'Aguardando base válida nas duas turmas';
-      let deltaClass = '';
+      let deltaDesc = 'Aguardando base válida nas duas seleções';
       if (overallDelta !== null) {
         if (overallDelta > 0) {
           deltaText = `+${overallDelta}%`;
-          deltaDesc = `${itemA.name} à frente por ${overallDelta}%`;
-          deltaClass = 'is-positive';
+          deltaDesc = `${labelA} à frente por ${overallDelta}%`;
         } else if (overallDelta < 0) {
           deltaText = `${overallDelta}%`;
-          deltaDesc = `${itemB.name} à frente por ${Math.abs(overallDelta)}%`;
-          deltaClass = 'is-teal';
+          deltaDesc = `${labelB} à frente por ${Math.abs(overallDelta)}%`;
         } else {
           deltaText = '0%';
           deltaDesc = 'Equivalência exata de consistência geral';
         }
       }
 
-      const dimsRows = (statsA.dims || []).map((dimA, idx) => {
-        const dimB = statsB.dims && statsB.dims[idx];
-        const cleanTitle = (dimA.title || '').replace(/^Dimens[aã]o\s*\d*\s*[:\.\-]?\s*/i, '').trim();
-        const pctA = dimA.validTotal > 0 ? Math.round(((dimA.consistent * 1.0 + dimA.partial * 0.5) / dimA.validTotal) * 100) : null;
-        const pctB = (dimB && dimB.validTotal > 0) ? Math.round(((dimB.consistent * 1.0 + dimB.partial * 0.5) / dimB.validTotal) * 100) : null;
-        const dDiff = (pctA !== null && pctB !== null) ? (pctA - pctB) : null;
-        const dStr = dDiff === null ? '—' : (dDiff > 0 ? `+${dDiff}%` : (dDiff < 0 ? `${dDiff}%` : '0%'));
-        const pillCls = dDiff === null ? '' : (dDiff > 0 ? 'is-positive' : (dDiff < 0 ? 'is-teal' : ''));
-
-        return `
-          <div class="class-compare-dim-row">
-            <div class="class-compare-dim-head">
-              <strong style="font-size:13px; color:var(--ink-primary);">${idx + 1}. ${escapeCompareHtml(cleanTitle)}</strong>
-              <span class="class-compare-delta-pill ${pillCls}">Diferença: ${dStr}</span>
-            </div>
-            <div class="class-compare-bars">
-              <div class="class-compare-bar-line">
-                <span style="font-weight:600; color:#0066CC;">Turma 1</span>
-                <div class="class-compare-bar-track"><div class="class-compare-bar-a" style="width:${pctA !== null ? pctA : 0}%;"></div></div>
-                <strong style="text-align:right; font-variant-numeric:tabular-nums; color:var(--ink-primary);">${pctA !== null ? pctA + '%' : '—'}</strong>
-              </div>
-              <div class="class-compare-bar-line">
-                <span style="font-weight:600; color:#0D9488;">Turma 2</span>
-                <div class="class-compare-bar-track"><div class="class-compare-bar-b" style="width:${pctB !== null ? pctB : 0}%;"></div></div>
-                <strong style="text-align:right; font-variant-numeric:tabular-nums; color:var(--ink-primary);">${pctB !== null ? pctB + '%' : '—'}</strong>
-              </div>
-            </div>
-          </div>
-        `;
-      }).join('');
-
-      // Extração dos critérios com maior assimetria pedagógica (Pilar 20)
       const asymmetries = [];
       (statsA.dims || []).forEach((dimA, dIdx) => {
         const dimB = statsB.dims && statsB.dims[dIdx];
@@ -6341,8 +8991,8 @@
           (subA.criteria || []).forEach((cA, cIdx) => {
             const cB = subB && subB.criteria && subB.criteria[cIdx];
             if (cA && cB && cA.validTotal > 0 && cB.validTotal > 0) {
-              const pctA = Math.round(((cA.consistent * 1.0 + cA.partial * 0.5) / cA.validTotal) * 100);
-              const pctB = Math.round(((cB.consistent * 1.0 + cB.partial * 0.5) / cB.validTotal) * 100);
+              const pctA = cA.score !== undefined && cA.score !== null ? cA.score : Math.round((cA.consistent / cA.validTotal) * 100);
+              const pctB = cB.score !== undefined && cB.score !== null ? cB.score : Math.round((cB.consistent / cB.validTotal) * 100);
               const gap = Math.abs(pctA - pctB);
               if (gap > 0) {
                 asymmetries.push({
@@ -6376,22 +9026,39 @@
             </div>
             <div class="ind-asymmetry-text">${escapeCompareHtml(row.critText)}</div>
             <div class="ind-asymmetry-scores">
-              <span><span class="class-compare-dot-a"></span> ${escapeCompareHtml(itemA.name)}: <strong>${row.pctA}%</strong></span>
-              <span><span class="class-compare-dot-b"></span> ${escapeCompareHtml(itemB.name)}: <strong>${row.pctB}%</strong></span>
+              <span><span class="class-compare-dot-a"></span> ${escapeCompareHtml(labelA)}: <strong>${row.pctA}%</strong></span>
+              <span><span class="class-compare-dot-b"></span> ${escapeCompareHtml(labelB)}: <strong>${row.pctB}%</strong></span>
             </div>
           </button>
         `;
       }).join('') : `
         <div class="ind-empty-subtle">
-          As duas turmas obtiveram o mesmo percentual nos critérios avaliados em comum.
+          As duas seleções obtiveram o mesmo percentual nos critérios avaliados em comum.
         </div>
       `;
+
+      const isFullYearCompare = (bimA === 'ALL' && bimB === 'ALL' && itemA.key !== itemB.key);
+      const currentEvoFocus = (appState && appState._classCompareEvoFocus) || { type: 'overall' };
+      const topEvolutionChartHtml = (isFullYearCompare && currentEvoFocus.type === 'overall')
+        ? renderClassCompareEvolutionChartCard(allObsForA, allObsForB, itemA, itemB, activeSections, { type: 'overall' }, false)
+        : '';
+      const renderInlineEvoCard = isFullYearCompare
+        ? (t, dIdx, sIdx) => renderClassCompareEvolutionChartCard(
+            allObsForA,
+            allObsForB,
+            itemA,
+            itemB,
+            activeSections,
+            { type: t, dimIdx: dIdx, subIdx: sIdx },
+            true
+          )
+        : null;
 
       container.innerHTML = `
         <div id="classCompareContainer">
           <div class="ind-surface-card ind-compare-scoreboard" id="classCompareSummaryCards">
             <div class="ind-scoreboard-team is-a">
-              <span class="ind-scoreboard-label"><span class="class-compare-dot-a"></span> ${escapeCompareHtml(itemA.name)}</span>
+              <span class="ind-scoreboard-label"><span class="class-compare-dot-a"></span> ${escapeCompareHtml(labelA)}</span>
               <strong class="ind-scoreboard-pct" style="color:#0066CC;">${overallA !== null ? overallA + '%' : '—'}</strong>
               <span class="ind-scoreboard-sub">${obsA.length} obs.</span>
             </div>
@@ -6402,22 +9069,25 @@
             </div>
 
             <div class="ind-scoreboard-team is-b">
-              <span class="ind-scoreboard-label"><span class="class-compare-dot-b"></span> ${escapeCompareHtml(itemB.name)}</span>
+              <span class="ind-scoreboard-label"><span class="class-compare-dot-b"></span> ${escapeCompareHtml(labelB)}</span>
               <strong class="ind-scoreboard-pct" style="color:#0D9488;">${overallB !== null ? overallB + '%' : '—'}</strong>
               <span class="ind-scoreboard-sub">${obsB.length} obs.</span>
             </div>
           </div>
 
-          <div class="ind-surface-card" id="classCompareDimensionsPanel">
-            <div class="ind-card-head" style="margin-bottom:8px;">
-              <h3 class="ind-card-title">Por dimensão</h3>
-              <div style="display:flex; align-items:center; gap:10px; font-size:12px; font-weight:600;">
-                <span style="display:inline-flex; align-items:center; gap:5px; color:#0066CC;"><span class="class-compare-dot-a"></span> ${escapeCompareHtml(itemA.name)}</span>
-                <span style="display:inline-flex; align-items:center; gap:5px; color:#0D9488;"><span class="class-compare-dot-b"></span> ${escapeCompareHtml(itemB.name)}</span>
-              </div>
-            </div>
-            ${dimsRows}
-          </div>
+          ${topEvolutionChartHtml}
+
+          ${buildCompareDimensionsAccordionCardHtml(statsA, statsB, {
+            panelId: 'classCompareDimensionsPanel',
+            scopeKey,
+            labelA: barLabelA,
+            labelB: barLabelB,
+            legendA: labelA,
+            legendB: labelB,
+            diffDirection: 'a_minus_b',
+            enableEvoFocus: isFullYearCompare,
+            renderInlineEvoCard
+          })}
 
           <div class="ind-surface-card" id="classCompareAsymmetryPanel">
             <div class="ind-card-head">
@@ -6434,5 +9104,208 @@
           </div>
         </div>
       `;
+    }
+
+    function renderClassVsClassComparison(container, scopedObsAllYear, activeSections, user, scopeMeta) {
+      const selA = document.getElementById('indicatorsCompareClassA');
+      const selB = document.getElementById('indicatorsCompareClassB');
+      const bimSelA = document.getElementById('indicatorsCompareClassBimA');
+      const bimSelB = document.getElementById('indicatorsCompareClassBimB');
+      const comparableClasses = getComparableClassesForScope(scopedObsAllYear, scopeMeta.targetSchoolsInFocus);
+
+      if (comparableClasses.length === 0) {
+        if (selA) selA.innerHTML = '<option value="">Nenhuma turma disponível no escopo</option>';
+        if (selB) selB.innerHTML = '<option value="">Nenhuma turma disponível no escopo</option>';
+        if (bimSelA) bimSelA.innerHTML = '<option value="ALL">Ano todo</option>';
+        if (bimSelB) bimSelB.innerHTML = '<option value="ALL">Ano todo</option>';
+        container.innerHTML = `
+          <div id="classCompareContainer" class="card" style="padding:24px; text-align:center;">
+            <h3 style="margin:0 0 8px 0; font-size:16px; color:var(--ink-primary);">Comparativo Turma contra Turma indisponível</h3>
+            <p style="margin:0; font-size:13px; color:var(--ink-muted); max-width:520px; margin-left:auto; margin-right:auto;">
+              Nenhuma turma cadastrada ou avaliada no escopo selecionado (${escapeCompareHtml(scopeMeta.scopeLabelText || 'Rede')}).
+            </p>
+          </div>
+        `;
+        return;
+      }
+
+      const validKeys = comparableClasses.map(c => c.key);
+      let keyA = appState.indicatorsCompareClassA;
+      let keyB = appState.indicatorsCompareClassB;
+
+      if (!keyA || !validKeys.includes(keyA)) {
+        keyA = comparableClasses[0].key;
+      }
+      if (!keyB || !validKeys.includes(keyB)) {
+        const second = comparableClasses.find(c => c.key !== keyA) || comparableClasses[0];
+        keyB = second.key;
+      }
+
+      const allBims = ['ALL', '1º Bimestre', '2º Bimestre', '3º Bimestre', '4º Bimestre'];
+      let bimA = appState.indicatorsCompareClassBimA || 'ALL';
+      let bimB = appState.indicatorsCompareClassBimB || 'ALL';
+      if (!allBims.includes(bimA)) bimA = 'ALL';
+      if (!allBims.includes(bimB)) bimB = 'ALL';
+
+      if (keyA === keyB && comparableClasses.length >= 2 && bimA === bimB) {
+        keyB = (comparableClasses.find(c => c.key !== keyA) || comparableClasses[0]).key;
+      } else if (keyA === keyB && comparableClasses.length === 1 && bimA === bimB) {
+        bimA = '1º Bimestre';
+        bimB = '2º Bimestre';
+      }
+
+      appState.indicatorsCompareClassA = keyA;
+      appState.indicatorsCompareClassB = keyB;
+      appState.indicatorsCompareClassBimA = bimA;
+      appState.indicatorsCompareClassBimB = bimB;
+
+      const buildOptionsHtml = (selectedKey) => {
+        const multipleSchools = new Set(comparableClasses.map(c => c.school)).size > 1;
+        return comparableClasses.map(c => {
+          const schoolPrefix = multipleSchools ? `${c.school} · ` : '';
+          const stageShort = c.stage ? ` · ${c.stage.split('(')[0].trim()}` : '';
+          const selected = c.key === selectedKey ? 'selected' : '';
+          return `<option value="${escapeCompareHtml(c.key)}" ${selected}>${escapeCompareHtml(schoolPrefix + c.name + stageShort)}</option>`;
+        }).join('');
+      };
+
+      if (selA) {
+        selA.innerHTML = buildOptionsHtml(keyA);
+        selA.value = keyA;
+      }
+      if (selB) {
+        selB.innerHTML = buildOptionsHtml(keyB);
+        selB.value = keyB;
+      }
+
+      const itemA = comparableClasses.find(c => c.key === keyA);
+      const itemB = comparableClasses.find(c => c.key === keyB);
+
+      const allObsForA = getObservationsForComparableClass(scopedObsAllYear, itemA);
+      const allObsForB = getObservationsForComparableClass(scopedObsAllYear, itemB);
+
+      if (bimSelA) {
+        bimSelA.innerHTML = buildCompareBimesterOptionsHtml(allObsForA, bimA);
+        bimSelA.value = bimA;
+      }
+      if (bimSelB) {
+        bimSelB.innerHTML = buildCompareBimesterOptionsHtml(allObsForB, bimB);
+        bimSelB.value = bimB;
+      }
+
+      renderEntityPairComparisonContent({
+        container,
+        itemA,
+        itemB,
+        bimA,
+        bimB,
+        allObsForA,
+        allObsForB,
+        activeSections,
+        scopeKey: 'classes',
+        entityKindLabel: 'turma',
+        entityKindPlural: 'turmas'
+      });
+    }
+
+    function renderTeacherVsTeacherComparison(container, scopedObsAllYear, activeSections, user, scopeMeta, scopedAvaliandos = []) {
+      const selA = document.getElementById('indicatorsCompareClassA');
+      const selB = document.getElementById('indicatorsCompareClassB');
+      const bimSelA = document.getElementById('indicatorsCompareClassBimA');
+      const bimSelB = document.getElementById('indicatorsCompareClassBimB');
+      const comparableTeachers = getComparableTeachersForScope(scopedObsAllYear, scopeMeta.targetSchoolsInFocus, scopedAvaliandos);
+
+      if (comparableTeachers.length === 0) {
+        if (selA) selA.innerHTML = '<option value="">Nenhum(a) professor(a) disponível no escopo</option>';
+        if (selB) selB.innerHTML = '<option value="">Nenhum(a) professor(a) disponível no escopo</option>';
+        if (bimSelA) bimSelA.innerHTML = '<option value="ALL">Ano todo</option>';
+        if (bimSelB) bimSelB.innerHTML = '<option value="ALL">Ano todo</option>';
+        container.innerHTML = `
+          <div id="classCompareContainer" class="card" style="padding:24px; text-align:center;">
+            <h3 style="margin:0 0 8px 0; font-size:16px; color:var(--ink-primary);">Comparativo entre Professores indisponível</h3>
+            <p style="margin:0; font-size:13px; color:var(--ink-muted); max-width:520px; margin-left:auto; margin-right:auto;">
+              Nenhum(a) professor(a) cadastrado(a) ou avaliado(a) no escopo selecionado (${escapeCompareHtml(scopeMeta.scopeLabelText || 'Rede')}).
+            </p>
+          </div>
+        `;
+        return;
+      }
+
+      const validKeys = comparableTeachers.map(t => t.key);
+      let keyA = appState.indicatorsCompareTeacherA;
+      let keyB = appState.indicatorsCompareTeacherB;
+
+      if (!keyA || !validKeys.includes(keyA)) {
+        keyA = comparableTeachers[0].key;
+      }
+      if (!keyB || !validKeys.includes(keyB)) {
+        const second = comparableTeachers.find(t => t.key !== keyA) || comparableTeachers[0];
+        keyB = second.key;
+      }
+
+      const allBims = ['ALL', '1º Bimestre', '2º Bimestre', '3º Bimestre', '4º Bimestre'];
+      let bimA = appState.indicatorsCompareTeacherBimA || 'ALL';
+      let bimB = appState.indicatorsCompareTeacherBimB || 'ALL';
+      if (!allBims.includes(bimA)) bimA = 'ALL';
+      if (!allBims.includes(bimB)) bimB = 'ALL';
+
+      if (keyA === keyB && comparableTeachers.length >= 2 && bimA === bimB) {
+        keyB = (comparableTeachers.find(t => t.key !== keyA) || comparableTeachers[0]).key;
+      } else if (keyA === keyB && comparableTeachers.length === 1 && bimA === bimB) {
+        bimA = '1º Bimestre';
+        bimB = '2º Bimestre';
+      }
+
+      appState.indicatorsCompareTeacherA = keyA;
+      appState.indicatorsCompareTeacherB = keyB;
+      appState.indicatorsCompareTeacherBimA = bimA;
+      appState.indicatorsCompareTeacherBimB = bimB;
+
+      const multipleSchools = new Set(comparableTeachers.map(t => t.school).filter(Boolean)).size > 1;
+      const buildOptionsHtml = (selectedKey) => {
+        return comparableTeachers.slice().sort((a, b) => a.name.localeCompare(b.name)).map(t => {
+          const schoolPrefix = (multipleSchools && t.school) ? `${t.school} · ` : '';
+          const selected = t.key === selectedKey ? 'selected' : '';
+          return `<option value="${escapeCompareHtml(t.key)}" ${selected}>${escapeCompareHtml(schoolPrefix + t.name)}</option>`;
+        }).join('');
+      };
+
+      if (selA) {
+        selA.innerHTML = buildOptionsHtml(keyA);
+        selA.value = keyA;
+      }
+      if (selB) {
+        selB.innerHTML = buildOptionsHtml(keyB);
+        selB.value = keyB;
+      }
+
+      const itemA = comparableTeachers.find(t => t.key === keyA);
+      const itemB = comparableTeachers.find(t => t.key === keyB);
+
+      const allObsForA = getObservationsForComparableTeacher(scopedObsAllYear, itemA);
+      const allObsForB = getObservationsForComparableTeacher(scopedObsAllYear, itemB);
+
+      if (bimSelA) {
+        bimSelA.innerHTML = buildCompareBimesterOptionsHtml(allObsForA, bimA);
+        bimSelA.value = bimA;
+      }
+      if (bimSelB) {
+        bimSelB.innerHTML = buildCompareBimesterOptionsHtml(allObsForB, bimB);
+        bimSelB.value = bimB;
+      }
+
+      renderEntityPairComparisonContent({
+        container,
+        itemA,
+        itemB,
+        bimA,
+        bimB,
+        allObsForA,
+        allObsForB,
+        activeSections,
+        scopeKey: 'teachers',
+        entityKindLabel: 'professor(a)',
+        entityKindPlural: 'professores'
+      });
     }
 

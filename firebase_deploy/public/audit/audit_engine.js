@@ -323,8 +323,9 @@
 
               appState.currentUserKey = 'clarice';
               applyUserRoleUI();
-              if (homeTabLabel.innerText !== 'Início') {
-                throw new Error(`Rótulo da 1ª aba deveria ser "Início" para Clarice, mas consta "${homeTabLabel.innerText}"`);
+              const expectedClariceHomeLabel = (typeof areSecondaryModulesActive === 'function' && areSecondaryModulesActive()) ? 'Início' : 'Meu Polo';
+              if (homeTabLabel.innerText !== expectedClariceHomeLabel) {
+                throw new Error(`Rótulo da 1ª aba deveria ser "${expectedClariceHomeLabel}" para Clarice, mas consta "${homeTabLabel.innerText}"`);
               }
 
               appState.currentUserKey = 'helena';
@@ -384,6 +385,7 @@
                 if (!clariceMember) throw new Error('Clarice Barbosa não encontrada em teamMembers');
                 
                 const origPolo = clariceMember.school;
+                const origPoloId = clariceMember.poloId || null;
                 const targetTestPolo = 'Polo Regional 2 (Sul)';
                 
                 // Modifica o polo na SSOT de equipe
@@ -405,6 +407,7 @@
                 
                 // Restaura polo original de Clarice
                 clariceMember.school = origPolo;
+                clariceMember.poloId = origPoloId;
                 syncUserToAuthDb(clariceMember);
                 
                 // 2. Teste Dinâmico de UE e Turmas da Coordenadora
@@ -412,6 +415,8 @@
                 if (!marianaMember) throw new Error('Mariana Ferreira não encontrada em teamMembers');
                 
                 const origSchool = marianaMember.school;
+                const origEscolaId = marianaMember.escolaId || null;
+                const origMarianaPoloId = marianaMember.poloId || null;
                 const targetTestSchool = 'EMEI Pequeno Príncipe';
                 
                 marianaMember.school = targetTestSchool;
@@ -432,9 +437,139 @@
                 
                 // Restaura escola original de Mariana
                 marianaMember.school = origSchool;
+                marianaMember.escolaId = origEscolaId;
+                marianaMember.poloId = origMarianaPoloId;
                 syncUserToAuthDb(marianaMember);
                 
+                // PILAR 19: Blindagem RBAC da Planilha Geral SSOT e Bloqueio de Importação Descentralizada
+                selectUserAccount('mariana');
+                applyUserRoleUI();
+                const cardSSOTCoord = document.getElementById('cardGeneralNetworkSSOT');
+                const btnImportTeamCoord = document.getElementById('btnImportTeamCsv');
+                if (cardSSOTCoord && cardSSOTCoord.style.display !== 'none') {
+                  throw new Error('Card da Planilha Geral SSOT (#cardGeneralNetworkSSOT) está visível para Coordenadora');
+                }
+                if (btnImportTeamCoord && btnImportTeamCoord.style.display !== 'none') {
+                  throw new Error('Botão de importação de servidores em CSV está visível para Coordenadora');
+                }
+
+                selectUserAccount('helena');
+                applyUserRoleUI();
+                const cardSSOTHelena = document.getElementById('cardGeneralNetworkSSOT');
+                if (!cardSSOTHelena || cardSSOTHelena.style.display === 'none') {
+                  throw new Error('Card da Planilha Geral SSOT (#cardGeneralNetworkSSOT) deve estar visível para o Núcleo de EI');
+                }
+                logger.log('Blindagem RBAC da Planilha Geral SSOT e Bloqueio de Importação Descentralizada (Pilar 19)', true);
+
+                // RBAC Matrizes de Referência (#adminRefDocs*)
+                const refAdminIds = ['adminRefDocsTeacher', 'adminRefDocsCoordinator', 'adminRefDocsTeacherModal', 'adminRefDocsCoordinatorModal'];
+                selectUserAccount('mariana');
+                applyUserRoleUI();
+                refAdminIds.forEach(rId => {
+                  const rEl = document.getElementById(rId);
+                  if (!rEl || rEl.style.display !== 'none') {
+                    throw new Error(`RBAC Matrizes violado para coordenador: #${rId} visível`);
+                  }
+                });
+                selectUserAccount('clarice');
+                applyUserRoleUI();
+                refAdminIds.forEach(rId => {
+                  const rEl = document.getElementById(rId);
+                  if (!rEl || rEl.style.display !== 'none') {
+                    throw new Error(`RBAC Matrizes violado para formador: #${rId} visível`);
+                  }
+                });
+                selectUserAccount('helena');
+                applyUserRoleUI();
+                refAdminIds.forEach(rId => {
+                  const rEl = document.getElementById(rId);
+                  if (!rEl || rEl.style.display !== 'flex') {
+                    throw new Error(`RBAC Matrizes violado para Núcleo EI: #${rId} oculto`);
+                  }
+                });
+                logger.log('Blindagem RBAC dos controles administrativos das Matrizes de Referência', true);
+
+                // PILAR 25: Contas Oficiais Sandbox @patos.pb e Restauração de Dados de Teste
+                const expectedSandboxAccounts = [
+                  { email: 'coordenador.teste@patos.pb', roleKey: 'coordenador' },
+                  { email: 'formador.teste@patos.pb', roleKey: 'formador' },
+                  { email: 'nucleo.teste@patos.pb', roleKey: 'nucleo_ei' }
+                ];
+                expectedSandboxAccounts.forEach(acc => {
+                  const foundKey = findUserDbKey(acc.email);
+                  if (!foundKey || !USERS_DB[foundKey] || USERS_DB[foundKey].roleKey !== acc.roleKey || USERS_DB[foundKey].password !== '123456') {
+                    throw new Error(`Pilar 25: Conta sandbox ${acc.email} ausente ou mal configurada em USERS_DB`);
+                  }
+                });
+                if (typeof confirmRestoreSandboxData !== 'function' || !document.getElementById('btnRestoreSandboxData')) {
+                  throw new Error('Pilar 25: Controle #btnRestoreSandboxData ou confirmRestoreSandboxData() ausente');
+                }
+                logger.log('Subsistema de Homologação e Sandbox com contas @patos.pb (Pilar 25)', true);
+
+                // v1.82: Validação do isolamento padrão de módulos secundários e interruptor desktop-only
+                if (typeof toggleDesktopSecondaryModules === 'function') {
+                  toggleDesktopSecondaryModules(false);
+                }
+                selectUserAccount('clarice');
+                const heroClariceDefault = document.getElementById('btnNewObsHero');
+                const tabInsumosDefault = document.getElementById('deskTabInsumos');
+                const roleGestorDefault = document.getElementById('roleBoxGestor');
+                if (heroClariceDefault && heroClariceDefault.style.display !== 'none') {
+                  throw new Error('v1.82: Botão Avaliar coordenação deve permanecer oculto para Formadora por padrão');
+                }
+                if (tabInsumosDefault && tabInsumosDefault.style.display !== 'none') {
+                  throw new Error('v1.82: #deskTabInsumos deve permanecer oculta por padrão');
+                }
+                if (roleGestorDefault && roleGestorDefault.style.display !== 'none') {
+                  throw new Error('v1.82: #roleBoxGestor deve permanecer oculto no seletor sem ativação desktop');
+                }
+                logger.log('v1.82: Isolamento padrão de módulos secundários no celular e desktop', true);
+
+                // PILAR 21: Perfis Gestor Escolar e Setor de Suprimentos (SEMED) liberados no computador
+                if (typeof toggleDesktopSecondaryModules === 'function') {
+                  toggleDesktopSecondaryModules(true);
+                }
+                const gestorKeyP21 = findUserDbKey('gestor.teste@patos.pb');
+                const supKeyP21 = findUserDbKey('suprimentos.teste@patos.pb');
+                if (!gestorKeyP21 || USERS_DB[gestorKeyP21].roleKey !== 'gestor' || !supKeyP21 || USERS_DB[supKeyP21].roleKey !== 'suprimentos') {
+                  throw new Error('Pilar 21: Contas gestor.teste@patos.pb e suprimentos.teste@patos.pb ausentes ou mal configuradas');
+                }
+                selectUserAccount('gestor_teste');
+                const tabInsumosGestor = document.getElementById('deskTabInsumos');
+                const tabHistGestor = document.getElementById('deskTabHist');
+                if (!tabInsumosGestor || tabInsumosGestor.style.display === 'none' || (tabHistGestor && tabHistGestor.style.display !== 'none')) {
+                  throw new Error('Pilar 21: Isolamento RBAC de abas do Gestor Escolar falhou');
+                }
+                selectUserAccount('mariana');
+                const tabInsumosMariana = document.getElementById('deskTabInsumos');
+                if (tabInsumosMariana && tabInsumosMariana.style.display !== 'none') {
+                  throw new Error('Pilar 21: Aba #deskTabInsumos deve ficar oculta para Coordenadora Pedagógica');
+                }
+                const tabSfMariana = document.getElementById('deskTabSupportFeedback');
+                if (!tabSfMariana || tabSfMariana.style.display === 'none') {
+                  throw new Error('v1.83: Aba #deskTabSupportFeedback deve estar visível para Coordenadora Pedagógica');
+                }
+                selectUserAccount('helena');
+                const tabSfHelena = document.getElementById('deskTabSupportFeedback');
+                if (tabSfHelena && tabSfHelena.style.display !== 'none') {
+                  throw new Error('v1.83: Aba #deskTabSupportFeedback deve ficar oculta para Núcleo de EI');
+                }
+                navigateToTab('supportFeedback');
+                if (document.getElementById('screenSupportFeedback')?.classList.contains('active')) {
+                  throw new Error('v1.83: Núcleo de EI não deve conseguir abrir #screenSupportFeedback');
+                }
+                selectUserAccount('clarice');
+                const tabSfClarice = document.getElementById('deskTabSupportFeedback');
+                if (tabSfClarice && tabSfClarice.style.display !== 'none') {
+                  throw new Error('v1.83: Aba #deskTabSupportFeedback deve ficar oculta para Formadora nesta fase');
+                }
+                logger.log('Pilar 21 + v1.83: RBAC de Insumos e aba Feedback e Apoio validado entre perfis', true);
+                if (typeof toggleDesktopSecondaryModules === 'function') {
+                  toggleDesktopSecondaryModules(false);
+                }
+
                 appState.currentUserKey = origCurrentUser;
+                applyUserRoleUI();
               })();
             } catch (e) {
               logger.log('Erro de execução no módulo auth_rbac', false, e.message);
@@ -903,6 +1038,136 @@
                   throw new Error('Núcleo de EI não conseguiu acessar a tela de extrações e base SSOT');
                 }
                 logger.log('Preservação integral da tela de gestão da base SSOT para o Núcleo de EI', true);
+
+                // PILAR 19: Funções Canônicas e Parse da Planilha Geral SSOT
+                if (typeof downloadGeneralNetworkTemplateCSV !== 'function' ||
+                    typeof exportGeneralNetworkCSV !== 'function' ||
+                    typeof handleGeneralNetworkCsvUpload !== 'function' ||
+                    typeof parseAndApplyGeneralNetworkCSV !== 'function') {
+                  throw new Error('Funções canônicas do Pilar 19 não estão declaradas no escopo global');
+                }
+
+                // Simulação Programática de Parse e Carga em Massa
+                const clariceCsvRef = (appState.teamMembers || []).find(m => m.name === 'Clarice Barbosa');
+                const clariceCsvOrigSchool = clariceCsvRef ? clariceCsvRef.school : 'Polo Regional 1 (Norte)';
+                const clariceCsvOrigPoloId = clariceCsvRef ? (clariceCsvRef.poloId || null) : null;
+                const syntheticCsv = [
+                  "Polo_Regional;Unidade_Escolar;Endereco_Unidade;Formadora_Responsavel;Email_Formadora;Coordenadora_Pedagogica;Email_Coordenadora;Nome_Turma;Etapa_Faixa_Etaria;Faixas_Multietapa;Jornada_Escolar;Turno;Total_Alunos;Alunos_AEE_Inclusao;Docente_1_Nome;Docente_1_Email;Docente_2_Nome;Docente_2_Email",
+                  '"Polo Regional 3 (Oeste)";"EMEI Teste Carga SSOT";"Rua dos Testes, 100";"Clarice Barbosa";"clarice@patos.pb.gov.br";"Coordenadora Teste SSOT";"coord.teste@patos.pb.gov.br";"Infantil I - Turma Carga";"4 anos a 4 anos e 11 meses (Pré-escola 1)";"";"Tempo Parcial";"Matutino";"23";"2";"Docente Teste SSOT";"docente.teste@patos.pb.gov.br";"";""'
+                ].join('\r\n');
+
+                const parseResult = parseAndApplyGeneralNetworkCSV(syntheticCsv);
+                if (!parseResult || parseResult.unitsCount < 1) {
+                  throw new Error('parseAndApplyGeneralNetworkCSV não retornou resultado válido');
+                }
+
+                const createdUe = (appState.units || []).find(u => u.name === 'EMEI Teste Carga SSOT');
+                if (!createdUe || createdUe.polo !== 'Polo Regional 3 (Oeste)') {
+                  throw new Error('Unidade escolar criada via carga da planilha geral não encontrada ou com polo incorreto');
+                }
+
+                const createdCls = (appState.classes || []).find(c => c.school === 'EMEI Teste Carga SSOT' && c.name === 'Infantil I - Turma Carga');
+                if (!createdCls || createdCls.totalStudents !== 23 || createdCls.inclusiveStudents !== 2) {
+                  throw new Error('Turma criada via carga da planilha geral não possui atributos corretos');
+                }
+
+                const createdDoc = (appState.teamMembers || []).find(m => m.name === 'Docente Teste SSOT' && m.school === 'EMEI Teste Carga SSOT');
+                if (!createdDoc) {
+                  throw new Error('Docente titular criado via carga da planilha geral não encontrado');
+                }
+
+                if (typeof syncUnitCharacterizationFromClasses === 'function') {
+                  syncUnitCharacterizationFromClasses();
+                }
+                const agg = typeof getSchoolClassesAggregates === 'function' ? getSchoolClassesAggregates('EMEI Teste Carga SSOT') : null;
+                if (!agg || agg.totalStudents !== 23 || agg.inclusiveStudents !== 2 || agg.totalClasses !== 1) {
+                  throw new Error('Agregação em tempo real da caracterização da escola diverge dos totais da turma');
+                }
+                logger.log('Validação das Funções e Carga Programática da Planilha Geral SSOT (Pilar 19)', true, `${parseResult.unitsCount} UE, ${parseResult.classesCount} turma`);
+
+                // Higienização dos registros sintéticos de teste
+                appState.units = (appState.units || []).filter(u => u.name !== 'EMEI Teste Carga SSOT');
+                appState.classes = (appState.classes || []).filter(c => c.school !== 'EMEI Teste Carga SSOT');
+                appState.teamMembers = (appState.teamMembers || []).filter(m => m.school !== 'EMEI Teste Carga SSOT');
+                appState.polos = (appState.polos || []).filter(p => p.name !== 'Polo Regional 3 (Oeste)');
+                if (clariceCsvRef) {
+                  clariceCsvRef.school = clariceCsvOrigSchool;
+                  clariceCsvRef.poloId = clariceCsvOrigPoloId;
+                  syncUserToAuthDb(clariceCsvRef);
+                }
+
+                // PILAR 24: Blindagem de Integridade Relacional por IDs Imutáveis (Anti-Orfandade)
+                if (typeof ensureRelationalIdsIntegrity === 'function') {
+                  ensureRelationalIdsIntegrity();
+                }
+                const unitCheckP24 = (appState.units || []).find(u => u.id === 'ue-1');
+                if (!unitCheckP24 || !unitCheckP24.poloId) {
+                  throw new Error('Pilar 24: Unidade Escolar sem poloId imutável');
+                }
+                const obsWithIdP24 = (appState.observations || []).find(o => o.id === 'obs-001');
+                if (!obsWithIdP24 || !obsWithIdP24.observacaoId || obsWithIdP24.escolaId !== 'ue-1') {
+                  throw new Error('Pilar 24: Observação obs-001 sem vínculo por observacaoId/escolaId');
+                }
+                const snapMarianaP24 = JSON.parse(JSON.stringify(appState.teamMembers.find(m => m.id === 'usr-5') || {}));
+                const snapAuthP24 = JSON.parse(JSON.stringify(USERS_DB['mariana'] || {}));
+                try {
+                  appState.currentUserKey = 'mariana';
+                  const obsBeforeSwapP24 = getScopedObservations().map(o => o.id);
+                  if (typeof replaceRoleHolderKeepingHistory === 'function') {
+                    replaceRoleHolderKeepingHistory('usr-5', {
+                      name: 'Nova Coordenadora Transitória P24',
+                      email: 'nova.coord.p24@patos.pb.gov.br'
+                    });
+                  }
+                  const userAfterSwapP24 = getCurrentUser();
+                  const obsAfterSwapP24 = getScopedObservations().map(o => o.id);
+                  if (userAfterSwapP24.escolaId !== 'ue-1' || obsAfterSwapP24.length !== obsBeforeSwapP24.length) {
+                    throw new Error(`Pilar 24: Troca de e-mail/titular comprometeu série histórica (${obsBeforeSwapP24.length} vs ${obsAfterSwapP24.length})`);
+                  }
+                  logger.log('Pilar 24: Blindagem por IDs imutáveis (escolaId/poloId/turmaId/observacaoId) e anti-orfandade validada', true);
+                } finally {
+                  const idxM5 = (appState.teamMembers || []).findIndex(m => m.id === 'usr-5');
+                  if (idxM5 !== -1 && snapMarianaP24.id) appState.teamMembers[idxM5] = snapMarianaP24;
+                  if (snapAuthP24.id) {
+                    USERS_DB['mariana'] = snapAuthP24;
+                    if (appState.customUsers) appState.customUsers['mariana'] = { ...snapAuthP24 };
+                  }
+                  if (typeof ensureRelationalIdsIntegrity === 'function') ensureRelationalIdsIntegrity();
+                }
+
+                // PILAR 21: Fluxo Completo Módulo do Gestor Escolar -> PDDE / SEMED -> Suprimentos -> Mapa de Calor Núcleo EI
+                const snapChecklistsP21 = JSON.parse(JSON.stringify(appState.infraChecklists || {}));
+                const snapDemandsP21 = JSON.parse(JSON.stringify(appState.semedDemands || []));
+                try {
+                  selectUserAccount('gestor_teste');
+                  setInfraItemStatus('ue-1', 'inf-areia-parque', 'pendente', false);
+                  routeInfraItemToPDDE('ue-1', 'inf-areia-parque', 'concluido', 'Areia tratada concluída P21 audit', false);
+                  if (appState.infraChecklists['ue-1']['inf-areia-parque'].status !== 'conforme') {
+                    throw new Error('Pilar 21: Conclusão via PDDE não retornou o item para conforme');
+                  }
+                  setInfraItemStatus('ue-1', 'inf-ventilacao-luz', 'pendente', false);
+                  const createdDemP21 = submitInfraDemandToSEMED('ue-1', 'inf-ventilacao-luz', '12 luminárias LED', 'alta', 'Demanda auditoria P21', false);
+                  if (!createdDemP21 || createdDemP21.status !== 'recebido') {
+                    throw new Error('Pilar 21: Submissão à SEMED não iniciou demanda em status recebido');
+                  }
+                  selectUserAccount('rafael_suprimentos');
+                  advanceSemedDemandStatus(createdDemP21.id, 'em_cotacao', 'Cotação P21', false);
+                  advanceSemedDemandStatus(createdDemP21.id, 'em_distribuicao', 'Distribuição P21', false);
+                  advanceSemedDemandStatus(createdDemP21.id, 'entregue', 'Entregue P21', false);
+                  if (appState.infraChecklists['ue-1']['inf-ventilacao-luz'].status !== 'conforme') {
+                    throw new Error('Pilar 21: Entrega concluída pela SEMED não deu baixa automática no checklist da escola');
+                  }
+                  selectUserAccount('helena');
+                  const compUe1 = calculateUnitInfraCompliance('ue-1');
+                  if (!compUe1 || typeof compUe1.compliancePct !== 'number') {
+                    throw new Error('Pilar 21: Mapa de Calor de conformidade estrutural falhou');
+                  }
+                  logger.log('Pilar 21: Esteira Gestor Escolar (PDDE/SEMED) -> Suprimentos (4 estados) -> Mapa de Calor validada E2E', true, `UE-1: ${compUe1.compliancePct}%`);
+                } finally {
+                  appState.infraChecklists = snapChecklistsP21;
+                  appState.semedDemands = snapDemandsP21;
+                  if (typeof ensureInsumosState === 'function') ensureInsumosState();
+                }
               } finally {
                 if (previousUserKey) selectUserAccount(previousUserKey);
               }
@@ -1277,18 +1542,18 @@
                 selectUserAccount('mariana');
                 renderUnitsScreen();
                 const coordCharViewBtns = document.querySelectorAll('#coordinatorUnitCardContainer button');
-                const hasCharButtons = Array.from(coordCharViewBtns).some(b => b.textContent.includes('Consolidado da Escola') || b.textContent.includes('Especificar por Turma'));
+                const hasCharButtons = Array.from(coordCharViewBtns).some(b => b.textContent.includes('Índices gerais') || b.textContent.includes('Por turma'));
                 if (!hasCharButtons) {
-                  throw new Error('Seletores "Consolidado da Escola" e "Especificar por Turma" não encontrados no card da UE da Coordenadora');
+                  throw new Error('Seletores "Índices gerais" e "Por turma" não encontrados no card da UE da Coordenadora');
                 }
 
                 // Testa alternância de modo
                 setCoordinatorCharView('class');
                 const classSelect = document.getElementById('coordCharClassSelect');
                 if (!classSelect) {
-                  throw new Error('Dropdown #coordCharClassSelect não foi exibido no modo "Especificar por Turma" da Coordenadora');
+                  throw new Error('Dropdown #coordCharClassSelect não foi exibido no modo "Por turma" da Coordenadora');
                 }
-                logger.log('Alternância de visualização da Coordenadora (Consolidado vs Especificar por Turma)', true);
+                logger.log('Alternância de visualização da Coordenadora (Índices gerais vs Por turma)', true);
               } finally {
                 if (origUserForChar) selectUserAccount(origUserForChar);
               }
@@ -1600,8 +1865,27 @@
               if (!fullTextEl.textContent.includes('organiza previamente materiais, tempos e espaços')) {
                 throw new Error('Enunciado canônico integral do critério 1.2.1 ausente no #criterionDetailFullText');
               }
+              const guidanceBox121 = document.getElementById('criterionDetailGuidanceBox');
+              if (guidanceBox121 && guidanceBox121.style.display !== 'none') {
+                throw new Error('Pilar 23: Critério 1.2.1 não deve exibir foco formativo antimecanicismo');
+              }
               closeCriterionDetailModal();
               logger.log('Enxugamento mobile determinístico com subtítulo e abertura oficial', true, 'Critério 1.2.1');
+
+              // --- PILAR 23: FOCO FORMATIVO ANTIMECANICISMO EM CRITÉRIOS-CHAVE ---
+              openCriterionDetailModal('1.3.1');
+              const guidanceBox131 = document.getElementById('criterionDetailGuidanceBox');
+              if (!guidanceBox131 || guidanceBox131.style.display === 'none' || !guidanceBox131.textContent.toLowerCase().includes('escrita espontânea')) {
+                throw new Error('Pilar 23: Foco formativo de escrita espontânea vs. cópia mecânica ausente no critério 1.3.1');
+              }
+              closeCriterionDetailModal();
+              openCriterionDetailModal('2.1.4');
+              const guidanceBox214 = document.getElementById('criterionDetailGuidanceBox');
+              if (!guidanceBox214 || guidanceBox214.style.display === 'none' || !guidanceBox214.textContent.toLowerCase().includes('espera')) {
+                throw new Error('Pilar 23: Foco formativo de redução de tempo de espera ausente no critério 2.1.4');
+              }
+              closeCriterionDetailModal();
+              logger.log('Pilar 23: Orientações formativas antimecanicismo integradas ao #modalCriterionDetail', true);
 
               // --- PILAR 16: VALIDAÇÃO DE APONTAMENTO OPCIONAL EM REGÊNCIA DUPLA ---
               if (appState.currentObs) {
@@ -1640,6 +1924,47 @@
                 setCriterionConsistentTeacher(testCrit, teacherTarget, true);
                 setCriterionConsistentNote(testCrit, 'Observação formativa restaurada para testes de síntese');
                 logger.log('Pilar 16: Limpeza segura de apontamento consistente ao alterar pontuação validada', true);
+
+                // 5. Polimento Pilar 16: ausência de "(Pilar 16)" e emoji duplicado "✨", e toggle imediato de .selected
+                if (appState.openSubdimensions) appState.openSubdimensions['1.1'] = true;
+                renderActiveObservation(false);
+                const cBoxEl = document.getElementById(`consistent-attribution-box-${testCrit}`);
+                if (!cBoxEl || cBoxEl.textContent.includes('(Pilar 16)')) {
+                  throw new Error('Polimento Pilar 16: Texto interno "(Pilar 16)" ainda presente na caixa de apontamento');
+                }
+                const card111El = document.getElementById(`crit-card-${testCrit}`);
+                if (card111El && card111El.textContent.includes('✨')) {
+                  throw new Error('Polimento Pilar 16: Badge duplicado com emoji ✨ ainda presente no card');
+                }
+                const firstConsistentChipInput = cBoxEl.querySelector('.teacher-chip-select-consistent input[type="checkbox"]');
+                if (firstConsistentChipInput) {
+                  setCriterionConsistentTeacher(testCrit, firstConsistentChipInput.value, false, firstConsistentChipInput);
+                  if (firstConsistentChipInput.closest('label').classList.contains('selected')) {
+                    throw new Error('Polimento Pilar 16: Classe .selected não foi removida imediatamente no clique');
+                  }
+                  setCriterionConsistentTeacher(testCrit, firstConsistentChipInput.value, true, firstConsistentChipInput);
+                  if (!firstConsistentChipInput.closest('label').classList.contains('selected')) {
+                    throw new Error('Polimento Pilar 16: Classe .selected não foi aplicada imediatamente no clique');
+                  }
+                }
+                logger.log('Polimento Pilar 16: Ausência de jargão/badge duplicado e toggle reativo de .selected validados', true);
+
+                // v1.82: Estrutura Mobile-First da Observação Ativa (Sticky Topbar, Pills e Progressive Disclosure)
+                const stickyTopbar = document.getElementById('obsStickyTopbar');
+                const dimPillsStrip = document.getElementById('obsDimPillsStrip');
+                const progressBar = document.getElementById('activeObsProgressBar');
+                const fabContainerCheck = document.getElementById('fabActiveObsContainer');
+                const secBarCheck = document.querySelector('#crit-card-1\\.1\\.1 .crit-secondary-bar');
+                if (!stickyTopbar || !dimPillsStrip || !progressBar || !secBarCheck) {
+                  throw new Error('v1.82: Elementos estruturais mobile-first da observação ativa ausentes no DOM');
+                }
+                if (fabContainerCheck && window.getComputedStyle(fabContainerCheck).display !== 'none') {
+                  throw new Error('v1.82: FAB flutuante #fabActiveObsContainer deveria permanecer oculto');
+                }
+                if (dimPillsStrip.querySelectorAll('.obs-dim-pill').length === 0) {
+                  throw new Error('v1.82: Pills horizontais legíveis de dimensão não renderizados');
+                }
+                logger.log('v1.82: Sticky topbar, pills de dimensão e progressive disclosure da observação validados', true);
               }
             } catch (e) {
               logger.log('Erro de execução no módulo rubricas_observacao', false, e.message);
@@ -2267,6 +2592,36 @@
           name: 'Acompanhamento da Formadora, Matriz de Coordenação e Isolamento de Perfis',
           run: function(logger) {
             try {
+              // v1.82: Fluxo principal da Formadora (comparativo do polo + encaminhamentos formativos)
+              if (typeof toggleDesktopSecondaryModules === 'function') {
+                toggleDesktopSecondaryModules(false);
+              }
+              appState.currentUserKey = 'clarice';
+              selectUserAccount('clarice');
+              if (typeof renderHomeScreen === 'function') renderHomeScreen();
+              const formDash = document.getElementById('formadoraHomeDashboard');
+              if (!formDash || formDash.style.display === 'none') {
+                throw new Error('v1.82: Dashboard executivo do polo para Formadora não exibido na Home');
+              }
+              navigateToTab('notes');
+              const schoolSel = document.getElementById('formadoraNoteSchoolSelect');
+              const noteTextEl = document.getElementById('formadoraNoteText');
+              if (!schoolSel || !noteTextEl) {
+                throw new Error('v1.82: Composer de encaminhamento formativo ausente para Formadora');
+              }
+              noteTextEl.value = 'Encaminhamento auditoria v1.82: acompanhar rotina de leitura.';
+              saveFormadoraFormativeNote();
+              const createdEnc = (appState.notes || []).find(n => n.noteType === 'encaminhamento_formadora' && n.content.includes('Encaminhamento auditoria v1.82'));
+              if (!createdEnc) {
+                throw new Error('v1.82: saveFormadoraFormativeNote não persistiu o encaminhamento formativo');
+              }
+              appState.notes = (appState.notes || []).filter(n => n.id !== createdEnc.id);
+              logger.log('v1.82: Dashboard do polo e fluxo de encaminhamentos formativos da Formadora validados', true);
+
+              // Modo secundário desktop: testes da Matriz de Coordenação
+              if (typeof toggleDesktopSecondaryModules === 'function') {
+                toggleDesktopSecondaryModules(true);
+              }
               appState.currentUserKey = 'clarice';
               openSetupScreen();
               const targetGroup = document.getElementById('groupSetupTargetPerson');
@@ -2278,7 +2633,15 @@
               const mockCoordObs = { evaluatedType: 'coordenador', responses: {} };
               const coordSections = getActiveSections(mockCoordObs);
               if (!Array.isArray(coordSections) || coordSections.length === 0) throw new Error('Matriz da coordenação vazia');
-              logger.log('Carregamento da Matriz de Acompanhamento da Coordenação Pedagógica', true, `${coordSections.length} dimensões`);
+              const dimAntiMec = coordSections.find(s => s && s.key === 'superacao_mecanicismo');
+              const dimAntiMecCrits = (dimAntiMec && dimAntiMec.subSections && dimAntiMec.subSections[0] && dimAntiMec.subSections[0].criteria) || [];
+              if (!dimAntiMec || !dimAntiMecCrits.some(c => c.id === '8.1') || !dimAntiMecCrits.some(c => c.id === '8.2') || !dimAntiMecCrits.some(c => c.id === '8.3')) {
+                throw new Error('Pilar 23: Dimensão superacao_mecanicismo (8.1 a 8.3) ausente na matriz da coordenação');
+              }
+              logger.log('Carregamento da Matriz de Acompanhamento da Coordenação Pedagógica (incl. Dimensão 8 Antimecanicismo)', true, `${coordSections.length} dimensões`);
+              if (typeof toggleDesktopSecondaryModules === 'function') {
+                toggleDesktopSecondaryModules(false);
+              }
 
               // Validação de Escopo Onisciente e Bloqueio de Avaliação Direta para o Núcleo de EI
               appState.currentUserKey = 'helena';
@@ -3124,9 +3487,9 @@
               logger.log('Validação de Presença e Alinhamento do Chevron nos Seletores de Diagnóstico', true);
 
               // 21. PILAR 15: ASSERÇÃO NEGATIVA ESTRITA CONTRA RÓTULOS ESTIMADOS NO SEMÁFORO
-              const semTable = document.getElementById('bimesterSemaphoreSection');
-              if (semTable) {
-                const semHtml = semTable.innerHTML;
+              const semTablePilar15 = document.getElementById('bimesterSemaphoreSection');
+              if (semTablePilar15) {
+                const semHtml = semTablePilar15.innerHTML;
                 if (semHtml.includes('Fev - Abr') || semHtml.includes('Mai - Jul') || semHtml.includes('Ago - Out') || semHtml.includes('Nov - Jan')) {
                   throw new Error('Falha Pilar 15: Períodos estimados ("Fev - Abr", etc.) ainda presentes no cabeçalho do Semáforo');
                 }
@@ -3183,7 +3546,9 @@
 
               // 24. VALIDAÇÃO DA GOVERNANÇA TERRITORIAL DE INDICADORES DE COORDENAÇÃO (POLO VS. REDE)
               const previousUserIndTerritorial = appState.currentUserKey || 'mariana';
+              const prevSecMod24 = !!appState.desktopSecondaryModulesEnabled;
               try {
+                if (typeof toggleDesktopSecondaryModules === 'function') toggleDesktopSecondaryModules(true);
                 // Cenário 1: Clarice (Formadora Regional)
                 appState.currentUserKey = 'clarice';
                 renderIndicatorsScreen();
@@ -3241,6 +3606,7 @@
                   indTargetSelect.value = 'professora';
                   onIndicatorsTargetTypeChange();
                 }
+                if (typeof toggleDesktopSecondaryModules === 'function') toggleDesktopSecondaryModules(false);
 
                 if (!deskUnitLabelEl || deskUnitLabelEl.innerText.trim() !== 'Unidade Escolar') {
                   throw new Error(`Falha Governança Territorial: Rótulo esperado "Unidade Escolar" após retorno para professores. Obtido: "${deskUnitLabelEl?.innerText}"`);
@@ -3283,7 +3649,125 @@
                 }
 
                 logger.log('Governança Territorial e Arquitetura Dual (Polo vs. Rede e UE vs. Polo) validadas com 100% de precisão', true);
+
+                // PILAR 22: Governança de Liberação / Embargo de Relatórios Diagnósticos
+                const prevReleaseStatus = appState.statusLiberacaoRelatorios;
+                const prevReleaseMap = JSON.parse(JSON.stringify(appState.reportReleaseByCycle || {}));
+                try {
+                  appState.statusLiberacaoRelatorios = 'bloqueado';
+                  appState.currentUserKey = 'mariana';
+                  renderIndicatorsScreen();
+                  const embargoCardMariana = document.getElementById('indicatorsEmbargoNoticeCard');
+                  if (!embargoCardMariana) {
+                    throw new Error('Pilar 22: Card de embargo não foi exibido para Coordenadora com statusLiberacaoRelatorios = bloqueado');
+                  }
+                  appState.currentUserKey = 'helena';
+                  renderIndicatorsScreen();
+                  const embargoCardHelena = document.getElementById('indicatorsEmbargoNoticeCard');
+                  if (embargoCardHelena) {
+                    throw new Error('Pilar 22: Núcleo de EI não deve sofrer bloqueio de embargo nos indicadores');
+                  }
+                  logger.log('Governança de Liberação e Embargo de Relatórios (Pilar 22) validada com sucesso', true);
+                } finally {
+                  appState.statusLiberacaoRelatorios = prevReleaseStatus || 'liberado';
+                  appState.reportReleaseByCycle = prevReleaseMap || {};
+                }
+
+                // PILAR 20 & v1.82: Seletor de 4 Lentes, Comparativo entre Coordenadoras do Polo e Turma contra Turma
+                try {
+                  const lensNavEl = document.getElementById('indicatorsLensNav');
+                  if (!lensNavEl) {
+                    throw new Error('v1.82: #indicatorsLensNav (4 lentes) ausente no DOM');
+                  }
+
+                  // 1. Teste das 4 Lentes para Coordenadora + Comparativo Turma vs. Turma
+                  appState.currentUserKey = 'helena';
+                  // Garante 2 turmas com observações na unidade foco para o teste determinístico
+                  appState.observations.push({
+                    id: 'obs-p20-audit-turma-b',
+                    evaluatedType: 'professora',
+                    teacherName: 'Juliana Roberta Rocha',
+                    className: 'Infantil II - Turma B',
+                    schoolName: 'CEI Professora Maria de Lourdes',
+                    bimester: '1º Bimestre',
+                    academicYear: '2026',
+                    status: 'finalized',
+                    responses: { '1.1.1': 'consistent', '1.1.2': 'consistent', '1.3.1': 'consistent', '2.1.4': 'consistent' }
+                  });
+                  const unitSelP20 = document.getElementById('indicatorsUnitFilter');
+                  if (unitSelP20) unitSelP20.value = 'CEI Professora Maria de Lourdes';
+                  appState.indicatorsCompareClassA = 'CEI Professora Maria de Lourdes::Infantil I - Turma A';
+                  appState.indicatorsCompareClassB = 'CEI Professora Maria de Lourdes::Infantil II - Turma B';
+                  setIndicatorsCompareMode('class_vs_class');
+                  const cmpContainer = document.getElementById('classCompareContainer');
+                  const cmpDeltaEl = document.getElementById('classCompareOverallDeltaValue');
+                  if (!cmpContainer || !document.getElementById('classCompareDimensionsPanel') || !document.getElementById('classCompareAsymmetryPanel') || !cmpDeltaEl) {
+                    throw new Error('Pilar 20: Painel comparativo Turma contra Turma não renderizou completamente');
+                  }
+                  const deltaBeforeSwap = cmpDeltaEl.textContent.trim();
+                  swapIndicatorsCompareClasses();
+                  const deltaAfterSwap = document.getElementById('classCompareOverallDeltaValue')?.textContent.trim();
+                  if (!deltaBeforeSwap || !deltaAfterSwap || deltaBeforeSwap === deltaAfterSwap) {
+                    throw new Error(`Pilar 20: swapIndicatorsCompareClasses não inverteu o delta (${deltaBeforeSwap} vs ${deltaAfterSwap})`);
+                  }
+                  logger.log('Pilar 20: Benchmark Turma contra Turma, troca de pares e assimetria validados', true, `${deltaBeforeSwap} ➔ ${deltaAfterSwap}`);
+
+                  // 2. Comparativo Agregado entre Coordenadoras do Polo (Formadora), Destaques Sistêmicos e Entre Formadoras (v1.84)
+                  appState.currentUserKey = 'clarice';
+                  setIndicatorsLens('summary');
+                  const clariceUnitSel = document.getElementById('indicatorsUnitFilter');
+                  if (clariceUnitSel) {
+                    const hasRedeOpt = Array.from(clariceUnitSel.options).some(o => o.value === 'REDE');
+                    const hasPolo2Opt = Array.from(clariceUnitSel.options).some(o => o.value === 'POLO:Polo Regional 2 (Sul)');
+                    if (!hasRedeOpt || !hasPolo2Opt) {
+                      throw new Error('v1.84: Formadora deve poder consultar Rede e outros Polos em #indicatorsUnitFilter');
+                    }
+                  }
+                  const sysCard = document.getElementById('indicatorsSystemicHighlightsCard');
+                  if (!sysCard) {
+                    throw new Error('v1.84: Card #indicatorsSystemicHighlightsCard ausente na Lente Resumo');
+                  }
+                  const clariceBenchSel = document.getElementById('indicatorsBenchmarkFilter');
+                  if (clariceBenchSel) {
+                    const hasPeerBench = Array.from(clariceBenchSel.options).some(o => o.value === 'POLO:Polo Regional 2 (Sul)');
+                    if (!hasPeerBench) {
+                      throw new Error('v1.84: #indicatorsBenchmarkFilter deve permitir confronto direto com Polo Regional 2 (Sul)');
+                    }
+                    clariceBenchSel.value = 'POLO:Polo Regional 2 (Sul)';
+                    onIndicatorsBenchmarkChange();
+                    const peerInfoBar = document.querySelector('.benchmark-info-bar');
+                    if (!peerInfoBar || !peerInfoBar.innerText.includes('Comparativo entre Formadoras / Polos')) {
+                      throw new Error('v1.84: Banner de comparativo direto entre Formadoras/Polos não renderizou');
+                    }
+                    appState.indicatorsBenchmark = 'rede';
+                    renderIndicatorsScreen();
+                  }
+
+                  setIndicatorsLens('compare', 'coordinators');
+                  const coordCmpEl = document.getElementById('coordinatorCompareContainer');
+                  if (!coordCmpEl || !coordCmpEl.innerHTML.includes('coord-compare-card')) {
+                    throw new Error('v1.82: Comparativo entre coordenadoras/escolas do polo não renderizou para Formadora');
+                  }
+
+                  setIndicatorsLens('compare', 'formadoras');
+                  const formCmpEl = document.getElementById('formadorasCompareContainer');
+                  const formDimsEl = document.getElementById('formadorasCompareDimensionsPanel');
+                  const formPeersEl = document.getElementById('formadorasPeerInsightsPanel');
+                  if (!formCmpEl || !formDimsEl || !formPeersEl) {
+                    throw new Error('v1.84: Sub-lente Entre formadoras não renderizou placar, dimensões e troca entre pares');
+                  }
+
+                  setIndicatorsLens('evolution');
+                  setIndicatorsLens('coverage');
+                  setIndicatorsLens('summary');
+                  logger.log('v1.82/v1.84: Hub de 4 lentes, destaques sistêmicos e comparativo direto entre formadoras validados', true);
+                } finally {
+                  appState.observations = (appState.observations || []).filter(o => o.id !== 'obs-p20-audit-turma-b');
+                  setIndicatorsLens('summary');
+                  setIndicatorsCompareMode('standard');
+                }
               } finally {
+                if (typeof toggleDesktopSecondaryModules === 'function') toggleDesktopSecondaryModules(prevSecMod24);
                 appState.currentUserKey = previousUserIndTerritorial || 'mariana';
                 const indTargetSelect = document.getElementById('indicatorsTargetTypeFilter');
                 if (indTargetSelect) {
@@ -3390,6 +3874,53 @@
                 }
               });
               logger.log('Pictogramas vetoriais de Exportação (seta para cima) e Importação da Base Completa JSON (seta para baixo)', true, `${exportFullBtns.length} de exportação e ${importFullBtns.length} de importação validados`);
+
+              // PILAR 19: Validação do DOM do Card Nobre da Planilha Geral SSOT
+              const cardSSOTDom = document.getElementById('cardGeneralNetworkSSOT');
+              if (!cardSSOTDom) throw new Error('#cardGeneralNetworkSSOT não encontrado no DOM');
+              const inpCsvSSOT = document.getElementById('generalNetworkCsvFileInput');
+              if (!inpCsvSSOT) throw new Error('#generalNetworkCsvFileInput não encontrado no DOM');
+              const btnsSSOT = cardSSOTDom.querySelectorAll('.export-backup-btn');
+              if (btnsSSOT.length < 3) throw new Error('Card da Planilha Geral SSOT deve conter 3 botões operacionais');
+              logger.log('Estrutura e botões operacionais do Card Nobre da Planilha Geral SSOT (Pilar 19)', true, `${btnsSSOT.length} botões validados`);
+
+              // PILAR 19 REGRESSÃO: Validação de 22 colunas, "Manhã" parcial vs Tempo Integral com 4 docentes
+              if (!Array.isArray(GENERAL_NETWORK_CSV_HEADERS) || GENERAL_NETWORK_CSV_HEADERS.length !== 22) {
+                throw new Error('Pilar 19 Regressão: GENERAL_NETWORK_CSV_HEADERS deve conter exatamente 22 colunas');
+              }
+              const backupCatalogSnapshot = {
+                units: JSON.parse(JSON.stringify(appState.units || [])),
+                classes: JSON.parse(JSON.stringify(appState.classes || [])),
+                teamMembers: JSON.parse(JSON.stringify(appState.teamMembers || [])),
+                polos: JSON.parse(JSON.stringify(appState.polos || [])),
+                customUsers: JSON.parse(JSON.stringify(appState.customUsers || {})),
+                usersDb: JSON.parse(JSON.stringify(USERS_DB || {}))
+              };
+              try {
+                const sampleCsvRegression = [
+                  GENERAL_NETWORK_CSV_HEADERS.join(';'),
+                  '"Polo Teste";"UE Regressao";"Rua A";"Formadora Regressao";"form.reg@patos.pb";"Coord Regressao";"coord.reg@patos.pb";"Parcial Manha Teste";"4 anos a 4 anos e 11 meses (Pré-escola 1)";"";"Tempo Parcial";"Manhã";"20";"1";"Prof Um";"p1@patos.pb";"";"";"";"";"";""',
+                  '"Polo Teste";"UE Regressao";"Rua A";"Formadora Regressao";"form.reg@patos.pb";"Coord Regressao";"coord.reg@patos.pb";"Integral Quatro Teste";"3 anos a 3 anos e 11 meses (Creche IV / Pré-escola Inicial)";"";"Tempo Integral";"Manhã + Tarde";"24";"2";"Doc M1";"dm1@patos.pb";"Doc M2";"dm2@patos.pb";"Doc T1";"dt1@patos.pb";"Doc T2";"dt2@patos.pb"'
+                ].join('\n');
+                parseAndApplyGeneralNetworkCSV(sampleCsvRegression);
+                const partialCls = (appState.classes || []).find(c => c.name === 'Parcial Manha Teste' && c.school === 'UE Regressao');
+                if (!partialCls || partialCls.shift !== 'Tempo Parcial (Matutino)') {
+                  throw new Error(`Pilar 19 Regressão: Turma parcial com Turno="Manhã" foi classificada como "${partialCls?.shift}"`);
+                }
+                const integralCls = (appState.classes || []).find(c => c.name === 'Integral Quatro Teste' && c.school === 'UE Regressao');
+                if (!integralCls || !integralCls.shift.includes('Integral') || (integralCls.teachersMorning || []).length !== 2 || (integralCls.teachersAfternoon || []).length !== 2 || (integralCls.teachers || []).length !== 4) {
+                  throw new Error('Pilar 19 Regressão: Turma Tempo Integral não preservou 2 docentes manhã + 2 docentes tarde');
+                }
+                logger.log('Regressão Planilha Geral SSOT (22 colunas, Turno Manhã Parcial e 4 docentes no Integral)', true);
+              } finally {
+                appState.units = backupCatalogSnapshot.units;
+                appState.classes = backupCatalogSnapshot.classes;
+                appState.teamMembers = backupCatalogSnapshot.teamMembers;
+                appState.polos = backupCatalogSnapshot.polos;
+                appState.customUsers = backupCatalogSnapshot.customUsers;
+                Object.keys(USERS_DB).forEach(k => { if (!backupCatalogSnapshot.usersDb[k]) delete USERS_DB[k]; });
+                Object.assign(USERS_DB, backupCatalogSnapshot.usersDb);
+              }
             } catch (e) {
               logger.log('Erro de execução no módulo backup_exportacao', false, e.message);
             }
@@ -3427,9 +3958,7 @@
               closeChangelogModal();
               if (modalChg.classList.contains('active')) throw new Error('#modalChangelog não fechou');
 
-              const btnChangelog = document.querySelector('.btn-changelog');
-              if (!btnChangelog) throw new Error('.btn-changelog não encontrado');
-              logger.log('Modal de Changelog e botão de versão na barra superior', true, btnChangelog.textContent.trim());
+              logger.log('Modal de Changelog validado com sucesso (botão Versão removido da barra superior)', true);
 
               const deskTabHomeLabel = document.getElementById('deskTabHomeLabel');
               if (!deskTabHomeLabel) throw new Error('#deskTabHomeLabel ausente');
@@ -3690,10 +4219,40 @@
                 throw new Error('Banner de aviso de ano histórico não foi exibido após selecionar 2025');
               }
 
-              // Restaura ano vigente via função returnToCurrentAcademicYear
+              // TESTE: Blindagem de Integridade Temporal em Anos Históricos (Versão 1.77)
+              if (!isHistoricalAcademicYear()) {
+                throw new Error('isHistoricalAcademicYear() não retornou true para o ano histórico 2025');
+              }
+
+              // 2. Testa bloqueio no botão de nova observação
+              handleNewObsButtonClick();
+              const screenAfterClick = document.querySelector('.app-screen.active')?.id;
+              if (screenAfterClick === 'screenSetup') {
+                throw new Error('handleNewObsButtonClick() permitiu indevidamente a abertura de #screenSetup no ano histórico 2025');
+              }
+
+              // 3. Testa bloqueio mecânico em startNewObservation()
+              const initialObsCount = (appState.observations || []).length;
+              startNewObservation();
+              if ((appState.observations || []).length !== initialObsCount) {
+                throw new Error('startNewObservation() criou indevidamente uma observação enquanto em ano histórico 2025');
+              }
+
+              // 4. Testa bloqueio no agendamento de novas visitas
+              openAddScheduleModal();
+              const modalSchedule = document.getElementById('modalAddSchedule');
+              if (modalSchedule && modalSchedule.classList.contains('active')) {
+                closeAddScheduleModal();
+                throw new Error('openAddScheduleModal() abriu indevidamente o modal de agendamento no ano histórico 2025');
+              }
+
+              // 5. Restaura ano vigente via função returnToCurrentAcademicYear
               returnToCurrentAcademicYear();
               if (appState.selectedAcademicYear !== '2026') {
                 throw new Error('returnToCurrentAcademicYear() não restaurou o ano vigente 2026');
+              }
+              if (isHistoricalAcademicYear()) {
+                throw new Error('isHistoricalAcademicYear() ainda retornou true após returnToCurrentAcademicYear()');
               }
               if (bannerHist.style.display !== 'none') {
                 throw new Error('Banner histórico permaneceu visível após retornar ao ano vigente');
@@ -3701,6 +4260,7 @@
 
               closeSelectAcademicYearModal();
               closeProfileModal();
+              logger.log('Blindagem de integridade temporal: Bloqueio estrito de novas observações e agendamentos em anos históricos validado com 100% de sucesso (Versão 1.77)', true);
               logger.log('Conformidade do botão Alterar Ano Letivo em #modalProfile e modal de seleção (Versão 1.40)', true);
               logger.log('Reatividade total e despacho funcional de cliques em botões centrais do sistema', true);
 
@@ -3879,14 +4439,120 @@
                 logger.log('Conformidade Hallmark: .hero-banner com superfície clara integrada e botão institucional', true);
               }
 
-              // Validação do rótulo atualizado do botão de changelog e card da versão 1.62
-              if (!btnChangelog.textContent.includes('Versão 1.62') && !btnChangelog.textContent.includes('Versão 1.68') && !btnChangelog.textContent.includes('Versão 1.69') && !btnChangelog.textContent.includes('Versão 1.70') && !btnChangelog.textContent.includes('Versão 1.72') && !btnChangelog.textContent.includes('Versão 1.73') && !btnChangelog.textContent.includes('Versão 1.74') && !btnChangelog.textContent.includes('Versão 1.75')) {
-                throw new Error(`Botão de versão desatualizado: "${btnChangelog.textContent.trim()}"`);
+              // =========================================================================
+              // 23. VALIDAÇÃO DA ERRADICAÇÃO DE EMOJIS NA ABA INICIAL E RASCUNHOS (VERSÃO 1.75)
+              // =========================================================================
+              selectUserAccount('mariana');
+              navigateToTab('home');
+
+              const homeDraftsContainer = document.getElementById('homeDraftsContainer');
+              const homeScheduledCardsList = document.getElementById('homeScheduledCardsList');
+              const heroBtnText = document.getElementById('btnNewObsText');
+
+              // Regex de emojis e glifos brutos proibidos na Home
+              const bannedHomeEmojis = /[📚📋👩‍🏫☀️🌤️🗓️⚠️●]/;
+
+              if (homeDraftsContainer && homeDraftsContainer.children.length > 0) {
+                if (bannedHomeEmojis.test(homeDraftsContainer.innerHTML)) {
+                  throw new Error('A seção #homeDraftsContainer ainda contém emojis residuais na visualização de rascunhos');
+                }
               }
-              if (!modalChg.innerHTML.includes('Versão 1.62')) {
-                throw new Error('#modalChangelog não contém o card descritivo da Versão 1.62');
+
+              if (homeScheduledCardsList && homeScheduledCardsList.children.length > 0) {
+                if (bannedHomeEmojis.test(homeScheduledCardsList.innerHTML)) {
+                  throw new Error('A seção #homeScheduledCardsList ainda contém emojis ou marcadores brutos');
+                }
               }
-              logger.log('Asserção de Integridade do Cabeçalho e Registro da Versão 1.62 (v8.2.29)', true);
+
+              if (heroBtnText && heroBtnText.innerText !== 'Nova observação') {
+                throw new Error(`Texto do botão Hero para Coordenadora deve estar em sentence case ('Nova observação'), obtido: '${heroBtnText.innerText}'`);
+              }
+
+              // Teste para Perfil Formadora (modo secundário ativado no desktop e barra mobile adaptativa)
+              if (typeof toggleDesktopSecondaryModules === 'function') {
+                toggleDesktopSecondaryModules(true);
+              }
+              selectUserAccount('clarice');
+              if (heroBtnText && heroBtnText.innerText !== 'Avaliar coordenação') {
+                throw new Error(`Texto do botão Hero para Formadora deve estar em sentence case ('Avaliar coordenação'), obtido: '${heroBtnText.innerText}'`);
+              }
+              if (typeof toggleDesktopSecondaryModules === 'function') {
+                toggleDesktopSecondaryModules(false);
+              }
+
+              // v1.82: Validação da barra mobile de 4 abas por perfil e alternador no Histórico
+              selectUserAccount('mariana');
+              const visibleMobTabsCoord = Array.from(document.querySelectorAll('#mainMobileTabbar .tabbar-item')).filter(b => b.style.display !== 'none').length;
+              if (visibleMobTabsCoord !== 4) {
+                throw new Error(`v1.82: Coordenadora deve possuir exatamente 4 abas na barra mobile (obtido: ${visibleMobTabsCoord})`);
+              }
+              const visibleDeskTabsCoord = Array.from(document.querySelectorAll('.desktop-nav .nav-link')).filter(b => b.style.display !== 'none').map(b => b.textContent.trim());
+              if (visibleDeskTabsCoord.length !== 5 || visibleDeskTabsCoord.join('|') !== 'Início|Dados|Histórico|Feedback e Apoio|Escola') {
+                throw new Error(`Coordenadora deve possuir exatamente 5 abas no desktop (Início|Dados|Histórico|Feedback e Apoio|Escola), obtido: ${visibleDeskTabsCoord.join('|')}`);
+              }
+              const homeOpCardCoord = document.getElementById('homeOpManagementCard');
+              if (homeOpCardCoord && homeOpCardCoord.style.display !== 'none') {
+                throw new Error('#homeOpManagementCard deve permanecer oculto para Coordenadora');
+              }
+              if (document.getElementById('histFilterMaterial') || document.getElementById('histFilterArchiveStatus')) {
+                throw new Error('Filtros Uso de Materiais e Status de Arquivamento devem estar removidos do Histórico');
+              }
+              navigateToTab('history');
+              setHistorySubTab('occurrences');
+              const occContainerCheck = document.getElementById('historyOccurrencesContainer');
+              if (!occContainerCheck || occContainerCheck.style.display === 'none') {
+                throw new Error('v1.82: Alternador Ocorrências dentro do Histórico não exibiu #historyOccurrencesContainer');
+              }
+              setHistorySubTab('observations');
+
+              // v1.83: E2E hermético da aba Feedback e Plano de Apoio Pedagógico
+              const prevSfRecordsLen = Array.isArray(appState.supportFeedbackRecords) ? appState.supportFeedbackRecords.length : 0;
+              navigateToTab('supportFeedback');
+              if (!document.getElementById('screenSupportFeedback')?.classList.contains('active')) {
+                throw new Error('v1.83: Falha ao ativar #screenSupportFeedback para Coordenadora');
+              }
+              const coordTeachersSf = getScopedAvaliandos('professora');
+              if (coordTeachersSf.length > 0) {
+                const firstTId = coordTeachersSf[0].id || coordTeachersSf[0].name;
+                selectSingleSupportFeedbackTeacher(firstTId);
+                const portraitCount = document.querySelectorAll('#sfPortraitListContainer .sf-portrait-item').length;
+                if (portraitCount < 25) {
+                  throw new Error(`v1.83: Retrato esquerdo deve exibir todos os itens da matriz docente (encontrados: ${portraitCount})`);
+                }
+                setSupportFeedbackMode('plano_apoio');
+                if (coordTeachersSf.length >= 2) {
+                  const secondTId = coordTeachersSf[1].id || coordTeachersSf[1].name;
+                  toggleSupportFeedbackTeacher(secondTId);
+                }
+                toggleSupportFeedbackInterestItem('1.1.2');
+                toggleSupportFeedbackInterestItem('2.1.4');
+                const activeEntries = (typeof supportFeedbackDraft !== 'undefined' && Array.isArray(supportFeedbackDraft.entries)) ? supportFeedbackDraft.entries : [];
+                if (activeEntries.length === 0) addSupportFeedbackEntry();
+                const firstEntryId = supportFeedbackDraft.entries[0].id;
+                toggleSupportFeedbackEntryCrit(firstEntryId, '1.1.2');
+                toggleSupportFeedbackEntryCrit(firstEntryId, '2.1.4');
+                updateSupportFeedbackEntryText(firstEntryId, 'Realizar mediação com perguntas abertas e cantos diversificados.');
+                const savedSf = saveSupportFeedbackRecord();
+                if (!savedSf || appState.supportFeedbackRecords.length !== prevSfRecordsLen + 1) {
+                  throw new Error('v1.83: Falha ao persistir registro de Plano de Apoio');
+                }
+                const printHtmlSf = buildSupportFeedbackPrintHtml(savedSf);
+                if (!printHtmlSf.includes('1.1.2') || !printHtmlSf.includes('Realizar mediação com perguntas abertas') || printHtmlSf.toLowerCase().includes('assinatura')) {
+                  throw new Error('v1.83: HTML de impressão inválido ou contendo bloco de assinatura indevido');
+                }
+                // Limpeza hermética do registro de teste
+                appState.supportFeedbackRecords = appState.supportFeedbackRecords.filter(r => r && r.id !== savedSf.id);
+                if (typeof startNewSupportFeedbackDraft === 'function') resetSupportFeedbackDraft('feedback', false);
+                saveState();
+              }
+
+              logger.log('Erradicação completa de emojis, barra mobile e desktop adaptativas e conformidade Hallmark (v1.83)', true);
+
+              // Validação do card da versão atual no modal de changelog
+              if (!modalChg.innerHTML.includes('Versão 1.84')) {
+                throw new Error('#modalChangelog não contém o card descritivo da Versão 1.84');
+              }
+              logger.log('Asserção de Integridade do Registro da Versão 1.84 (v8.2.50)', true);
             } catch (e) {
               logger.log('Erro de execução no módulo navegacao_layout', false, e.message);
             }

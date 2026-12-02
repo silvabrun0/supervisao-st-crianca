@@ -198,6 +198,9 @@
             }
 
             appState = { ...appState, ...data };
+            if (!Array.isArray(appState.supportFeedbackRecords)) {
+              appState.supportFeedbackRecords = [];
+            }
             saveState();
             showToast('Base completa importada com sucesso!');
             setTimeout(() => location.reload(), 600);
@@ -264,8 +267,325 @@
       showToast('Histórico exportado (CSV).');
     }
 
+    // =========================================================================
+    // MOTOR UNIVERSAL DE PAGINAÇÃO INTELIGENTE PARA EXPORTAÇÃO PDF
+    // =========================================================================
+    const PDF_MAX_ATOMIC_HEIGHT_PX = 860;
+    const PDF_ROOT_SPLITTABLE_IDS = [
+      'synthesisPrintableArea',
+      'teacherLongitudinalPrintSection',
+      'teacherIndividualDevolutivaPrintSection',
+      'supportFeedbackPrintSection',
+      'indicatorsBodyContainer',
+      'indicatorsSectionKPIs',
+      'indicatorsSectionDrilldown',
+      'indicatorsSectionLongitudinal',
+      'historyCardsContainer',
+      'historyOccurrencesContainer',
+      'notesListContainer'
+    ];
+    const PDF_BLOCK_SELECTOR = [
+      '.pdf-block',
+      '.card',
+      '.ind-surface-card',
+      '.bottlenecks-priority-block',
+      '.bimester-semaphore-container',
+      '.synth-dim-block',
+      '.synth-sub-block',
+      '.sf-print-section',
+      '.sf-print-interest-card',
+      '.sf-print-entry-card',
+      '.synthesis-unified-card',
+      '#synthesisDidacticSection',
+      '#synthesisPhotosBlock',
+      '#synthesisFeedbackBlock',
+      '.pdf-longitudinal-dim',
+      '.pdf-longitudinal-sub',
+      '.pdf-devolutiva-occurrences',
+      '.drilldown-item'
+    ].join(', ');
+    const PDF_HEADING_SELECTOR = [
+      'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
+      '.pdf-heading',
+      '[data-pdf-heading="true"]',
+      '.ind-card-head',
+      '.synth-responses-header',
+      '.synth-dim-header',
+      '.synth-sub-header',
+      '.sf-print-section-title',
+      '.sf-print-entry-header',
+      '.ue-executive-table-header',
+      '.semaphore-header-row',
+      '.drilldown-header',
+      '.synthesis-unified-header',
+      '.synthesis-schedule-subhead'
+    ].join(', ');
+
+    function resolveActivePrintRoot(explicitRoot) {
+      if (explicitRoot && explicitRoot.nodeType === 1) return explicitRoot;
+      if (typeof document === 'undefined' || !document.body) return null;
+      if (document.body.classList.contains('printing-teacher-longitudinal')) {
+        return document.getElementById('teacherLongitudinalPrintSection') || document.body;
+      }
+      if (document.body.classList.contains('printing-teacher-devolutiva')) {
+        return document.getElementById('teacherIndividualDevolutivaPrintSection') || document.body;
+      }
+      if (document.body.classList.contains('printing-support-feedback')) {
+        return document.getElementById('supportFeedbackPrintSection') || document.body;
+      }
+      const activeScreen = document.querySelector('.app-screen.active');
+      return activeScreen || document.body;
+    }
+
+    function isHeadingLikeElement(el) {
+      if (!el || el.nodeType !== 1) return false;
+      if (el.matches(PDF_HEADING_SELECTOR)) return true;
+      if (el.children.length <= 2 && el.querySelector('h1, h2, h3, h4, h5, h6, .pdf-heading')) {
+        const rect = el.getBoundingClientRect();
+        if (rect && rect.height > 0 && rect.height < 120) return true;
+      }
+      return false;
+    }
+
+    function getVisibleChildren(container) {
+      if (!container) return [];
+      return Array.from(container.children).filter(child => {
+        if (child.nodeType !== 1) return false;
+        if (child.classList.contains('no-print')) return false;
+        const cs = window.getComputedStyle(child);
+        if (cs.display === 'none' || cs.visibility === 'hidden') return false;
+        return child.getBoundingClientRect().height > 0;
+      });
+    }
+
+    function markPdfManagedClass(el, className, removeClassName) {
+      if (!el) return;
+      if (removeClassName) el.classList.remove(removeClassName);
+      if (className) el.classList.add(className);
+      el.setAttribute('data-pdf-managed', 'true');
+    }
+
+    function wrapPdfLeadPair(firstEl, secondEl) {
+      if (!firstEl || !secondEl || !firstEl.parentNode) return false;
+      if (firstEl.parentNode !== secondEl.parentNode) return false;
+      if (firstEl.closest('[data-pdf-temp-wrapper="true"]') || secondEl.closest('[data-pdf-temp-wrapper="true"]')) {
+        return false;
+      }
+      const wrapper = document.createElement('div');
+      wrapper.className = 'pdf-keep-lead';
+      wrapper.setAttribute('data-pdf-temp-wrapper', 'true');
+      firstEl.parentNode.insertBefore(wrapper, firstEl);
+      wrapper.appendChild(firstEl);
+      wrapper.appendChild(secondEl);
+      return true;
+    }
+
+    function cleanupPdfPagination() {
+      if (typeof document === 'undefined') return;
+      const wrappers = Array.from(document.querySelectorAll('[data-pdf-temp-wrapper="true"]'));
+      for (let i = wrappers.length - 1; i >= 0; i--) {
+        const wrapper = wrappers[i];
+        const parent = wrapper.parentNode;
+        if (!parent) continue;
+        while (wrapper.firstChild) {
+          parent.insertBefore(wrapper.firstChild, wrapper);
+        }
+        parent.removeChild(wrapper);
+      }
+
+      document.querySelectorAll('[data-pdf-managed="true"]').forEach(el => {
+        el.classList.remove('pdf-atomic', 'pdf-splittable', 'pdf-heading');
+        el.removeAttribute('data-pdf-managed');
+      });
+
+      window.__pdfPaginationPrepared = false;
+    }
+
+    function preparePdfPagination(explicitRoot) {
+      if (typeof document === 'undefined') return;
+      cleanupPdfPagination();
+
+      const rootEl = resolveActivePrintRoot(explicitRoot);
+      if (!rootEl) return;
+
+      const restoredInlineStyles = [];
+      const temporarilyRevealForMeasure = (el, forceOffscreenWidth) => {
+        if (!el) return;
+        const prev = el.getAttribute('style');
+        restoredInlineStyles.push({ el, prev });
+        if (forceOffscreenWidth) {
+          el.style.display = 'block';
+          el.style.visibility = 'hidden';
+          el.style.position = 'absolute';
+          el.style.left = '-99999px';
+          el.style.top = '0';
+          el.style.width = '180mm';
+        } else {
+          el.style.display = 'block';
+        }
+      };
+
+      try {
+        if (window.getComputedStyle(rootEl).display === 'none') {
+          temporarilyRevealForMeasure(rootEl, true);
+        }
+
+        if (rootEl.id === 'screenIndicators' || (rootEl.closest && rootEl.closest('#screenIndicators'))) {
+          ['indicatorsSectionKPIs', 'indicatorsSectionDrilldown', 'indicatorsSectionLongitudinal'].forEach(secId => {
+            const secEl = document.getElementById(secId);
+            if (secEl && window.getComputedStyle(secEl).display === 'none') {
+              temporarilyRevealForMeasure(secEl, false);
+            }
+          });
+        }
+
+        const rootIdSet = new Set(PDF_ROOT_SPLITTABLE_IDS);
+        PDF_ROOT_SPLITTABLE_IDS.forEach(id => {
+          const el = document.getElementById(id);
+          if (el && (el === rootEl || rootEl.contains(el))) {
+            markPdfManagedClass(el, 'pdf-splittable', 'pdf-atomic');
+          }
+        });
+        rootEl.querySelectorAll('.sf-print-sheet, .synthesis-responses-section').forEach(el => {
+          markPdfManagedClass(el, 'pdf-splittable', 'pdf-atomic');
+        });
+        if (rootEl.matches && rootEl.matches('.sf-print-sheet, .synthesis-responses-section')) {
+          markPdfManagedClass(rootEl, 'pdf-splittable', 'pdf-atomic');
+        }
+
+        rootEl.querySelectorAll(PDF_HEADING_SELECTOR).forEach(hEl => {
+          markPdfManagedClass(hEl, 'pdf-heading', null);
+        });
+
+        const blocks = Array.from(rootEl.querySelectorAll(PDF_BLOCK_SELECTOR)).reverse();
+        blocks.forEach(block => {
+          if (block.id && rootIdSet.has(block.id)) return;
+          if (block.classList.contains('sf-print-sheet') || block.classList.contains('synthesis-responses-section')) return;
+          const rect = block.getBoundingClientRect();
+          if (!rect || rect.height === 0) return;
+
+          if (rect.height <= PDF_MAX_ATOMIC_HEIGHT_PX) {
+            markPdfManagedClass(block, 'pdf-atomic', 'pdf-splittable');
+            return;
+          }
+
+          markPdfManagedClass(block, 'pdf-splittable', 'pdf-atomic');
+
+          const children = getVisibleChildren(block);
+          if (children.length >= 2 && isHeadingLikeElement(children[0])) {
+            markPdfManagedClass(children[0], 'pdf-heading', null);
+            const second = children[1];
+            if (second.tagName !== 'TABLE' && second.tagName !== 'THEAD' && second.tagName !== 'TBODY') {
+              const firstRect = children[0].getBoundingClientRect();
+              const secondRect = second.getBoundingClientRect();
+              if ((firstRect.height + secondRect.height) <= PDF_MAX_ATOMIC_HEIGHT_PX) {
+                wrapPdfLeadPair(children[0], second);
+              } else {
+                const grandChildren = getVisibleChildren(second);
+                if (grandChildren.length > 1) {
+                  markPdfManagedClass(second, 'pdf-splittable', 'pdf-atomic');
+                  const firstGrandRect = grandChildren[0].getBoundingClientRect();
+                  if ((firstRect.height + firstGrandRect.height) <= PDF_MAX_ATOMIC_HEIGHT_PX) {
+                    markPdfManagedClass(children[0], 'pdf-heading', null);
+                  }
+                }
+              }
+            }
+          }
+        });
+
+        // Proteção extra para títulos soltos diretamente sob containers divisíveis (ex: <h3>Matriz...</h3>, .synth-responses-header)
+        const splittableRoots = Array.from(rootEl.querySelectorAll('.pdf-splittable'));
+        if (rootEl.classList && rootEl.classList.contains('pdf-splittable')) {
+          splittableRoots.unshift(rootEl);
+        }
+        splittableRoots.forEach(container => {
+          const children = getVisibleChildren(container);
+          for (let i = 0; i < children.length - 1; i++) {
+            const cur = children[i];
+            const nxt = children[i + 1];
+            if (!isHeadingLikeElement(cur)) continue;
+            if (cur.closest('[data-pdf-temp-wrapper="true"]')) continue;
+            if (nxt.tagName === 'TABLE' || nxt.tagName === 'THEAD' || nxt.tagName === 'TBODY') continue;
+            const curRect = cur.getBoundingClientRect();
+            const nxtRect = nxt.getBoundingClientRect();
+            if (nxtRect.height > 0 && (curRect.height + nxtRect.height) <= PDF_MAX_ATOMIC_HEIGHT_PX) {
+              wrapPdfLeadPair(cur, nxt);
+              i++;
+            }
+          }
+        });
+
+        window.__pdfPaginationPrepared = true;
+      } finally {
+        for (let i = restoredInlineStyles.length - 1; i >= 0; i--) {
+          const item = restoredInlineStyles[i];
+          if (item.prev === null) {
+            item.el.removeAttribute('style');
+          } else {
+            item.el.setAttribute('style', item.prev);
+          }
+        }
+      }
+    }
+
+    function triggerSmartPdfPrint(options = {}) {
+      const {
+        rootEl = null,
+        bodyClass = '',
+        delayMs = 150,
+        onAfterPrint = null
+      } = options || {};
+
+      if (bodyClass && document.body) {
+        document.body.classList.add(bodyClass);
+      }
+
+      preparePdfPagination(rootEl);
+
+      let cleaned = false;
+      const cleanup = () => {
+        if (cleaned) return;
+        cleaned = true;
+        cleanupPdfPagination();
+        if (bodyClass && document.body) {
+          document.body.classList.remove(bodyClass);
+        }
+        if (typeof onAfterPrint === 'function') {
+          onAfterPrint();
+        }
+        window.removeEventListener('afterprint', cleanup);
+        window.removeEventListener('focus', onFocusBack);
+      };
+      const onFocusBack = () => {
+        setTimeout(cleanup, 600);
+      };
+
+      window.addEventListener('afterprint', cleanup, { once: true });
+      setTimeout(() => {
+        window.print();
+        window.addEventListener('focus', onFocusBack, { once: true });
+        setTimeout(cleanup, 45000);
+      }, delayMs);
+    }
+
+    if (typeof window !== 'undefined' && !window.__pdfPaginationListenersBound) {
+      window.__pdfPaginationListenersBound = true;
+      window.addEventListener('beforeprint', () => {
+        if (!window.__pdfPaginationPrepared) {
+          preparePdfPagination();
+        }
+      });
+      window.addEventListener('afterprint', () => {
+        cleanupPdfPagination();
+      });
+    }
+
     function exportHistoryFilteredPDF() {
-      window.print();
+      triggerSmartPdfPrint({
+        rootEl: document.getElementById('screenHistory'),
+        delayMs: 80
+      });
     }
 
     function exportNotesFilteredCSV() {
@@ -298,7 +618,10 @@
     }
 
     function exportNotesFilteredPDF() {
-      window.print();
+      triggerSmartPdfPrint({
+        rootEl: document.getElementById('screenNotes'),
+        delayMs: 80
+      });
     }
 
     // Modal Changelog Controls
@@ -568,6 +891,15 @@
           return;
         }
 
+        if (i > 1) {
+          const prevName = bimMap[i - 1];
+          const prevEnd = newPeriods[prevName].endDate;
+          if (startVal <= prevEnd) {
+            alert(`As janelas dos bimestres não podem se sobrepor: o início do ${bName} (${formatDateBR(startVal)}) deve ser posterior ao término do ${prevName} (${formatDateBR(prevEnd)}).`);
+            return;
+          }
+        }
+
         newPeriods[bName] = {
           startDate: startVal,
           endDate: endVal,
@@ -577,6 +909,11 @@
 
       if (!appState.bimesterPeriods) appState.bimesterPeriods = {};
       appState.bimesterPeriods[activeModalBimesterConfigYear] = newPeriods;
+      if (activeModalBimesterConfigYear === (appState.selectedAcademicYear || getLatestAcademicYear())) {
+        ['1º Bimestre', '2º Bimestre', '3º Bimestre', '4º Bimestre'].forEach(bName => {
+          appState.bimesterPeriods[bName] = JSON.parse(JSON.stringify(newPeriods[bName]));
+        });
+      }
 
       const releaseSelect = document.getElementById('modalReportReleaseStatus');
       const releaseStatus = (releaseSelect && releaseSelect.value === 'bloqueado') ? 'bloqueado' : 'liberado';
@@ -592,9 +929,16 @@
       closeBimesterPeriodsModal();
       showToast(`Períodos dos ciclos avaliativos do ano ${activeModalBimesterConfigYear} atualizados com sucesso na SSOT!`);
 
+      if (typeof applyUserRoleUI === 'function') applyUserRoleUI();
+      if (typeof renderHomeScreen === 'function') renderHomeScreen();
+      if (typeof renderScheduleScreen === 'function') renderScheduleScreen();
       const screenInd = document.getElementById('screenIndicators');
       if (screenInd && screenInd.classList.contains('active')) {
         renderIndicatorsScreen();
+      }
+      const screenSetup = document.getElementById('screenSetup');
+      if (screenSetup && screenSetup.classList.contains('active') && typeof updateSetupBimesterValidationUI === 'function') {
+        updateSetupBimesterValidationUI();
       }
     }
 
@@ -605,6 +949,11 @@
       const defaultForYear = DEFAULT_BIMESTER_PERIODS_BY_YEAR[activeModalBimesterConfigYear] || DEFAULT_BIMESTER_PERIODS_BY_YEAR['2026'];
       if (!appState.bimesterPeriods) appState.bimesterPeriods = {};
       appState.bimesterPeriods[activeModalBimesterConfigYear] = JSON.parse(JSON.stringify(defaultForYear));
+      if (activeModalBimesterConfigYear === (appState.selectedAcademicYear || getLatestAcademicYear())) {
+        ['1º Bimestre', '2º Bimestre', '3º Bimestre', '4º Bimestre'].forEach(bName => {
+          appState.bimesterPeriods[bName] = JSON.parse(JSON.stringify(defaultForYear[bName]));
+        });
+      }
 
       if (!appState.reportReleaseByCycle || typeof appState.reportReleaseByCycle !== 'object') {
         appState.reportReleaseByCycle = {};
@@ -905,7 +1254,7 @@
       "Jornada_Escolar",
       "Turno",
       "Total_Alunos",
-      "Alunos_AEE_Inclusao",
+      "Alunos_Diversidade_Funcional",
       "Docente_1_Nome",
       "Docente_1_Email",
       "Docente_2_Nome",
@@ -1105,7 +1454,7 @@
             const jornada = isIntegral ? 'Tempo Integral' : 'Tempo Parcial';
             const turno = c.shift || (isIntegral ? 'Manhã + Tarde' : 'Matutino');
             const totAlunos = typeof c.totalStudents === 'number' ? c.totalStudents : 20;
-            const aeeAlunos = typeof c.inclusiveStudents === 'number' ? c.inclusiveStudents : 0;
+            const divFuncionalAlunos = typeof c.inclusiveStudents === 'number' ? c.inclusiveStudents : 0;
 
             let orderedTeachers = Array.isArray(c.teachers) ? [...c.teachers] : [];
             if (isIntegral) {
@@ -1143,7 +1492,7 @@
               jornada,
               turno,
               String(totAlunos),
-              String(aeeAlunos),
+              String(divFuncionalAlunos),
               doc1Name,
               getTeacherEmail(doc1Name),
               doc2Name,
@@ -1256,7 +1605,7 @@
       const idxJornada = findIdx(['jornadaescolar', 'jornada']);
       const idxTurno = findIdx(['turno']);
       const idxTotAlunos = findIdx(['totalalunos', 'totalmatriculados', 'alunos']);
-      const idxAeeAlunos = findIdx(['alunosaeeinclusao', 'alunosaee', 'aee', 'inclusao', 'necessidadesespeciais']);
+      const idxDivFuncionalAlunos = findIdx(['alunosdiversidadefuncional', 'diversidadefuncional', 'alunosaeeinclusao', 'alunosaee', 'aee', 'inclusao', 'necessidadesespeciais']);
       const idxDoc1Nome = findIdx(['docente1nome', 'docente1', 'professora1', 'professor1', 'docente']);
       const idxDoc1Email = findIdx(['docente1email']);
       const idxDoc2Nome = findIdx(['docente2nome', 'docente2', 'professora2', 'professor2']);
@@ -1400,7 +1749,7 @@
           }
 
           const totAlunos = parseInt(idxTotAlunos !== -1 ? parts[idxTotAlunos] : '20', 10) || 20;
-          const aeeAlunos = parseInt(idxAeeAlunos !== -1 ? parts[idxAeeAlunos] : '0', 10) || 0;
+          const divFuncionalAlunos = parseInt(idxDivFuncionalAlunos !== -1 ? parts[idxDivFuncionalAlunos] : '0', 10) || 0;
 
           const docSlots = [
             {
@@ -1477,7 +1826,7 @@
               multiStages: multiStages,
               shift: shift,
               totalStudents: totAlunos,
-              inclusiveStudents: aeeAlunos,
+              inclusiveStudents: divFuncionalAlunos,
               teachers: teachers,
               teachersMorning: resolvedMorning,
               teachersAfternoon: resolvedAfternoon
@@ -1489,7 +1838,7 @@
             if (multiStages.length > 0) clsObj.multiStages = multiStages;
             clsObj.shift = shift;
             clsObj.totalStudents = totAlunos;
-            clsObj.inclusiveStudents = aeeAlunos;
+            clsObj.inclusiveStudents = divFuncionalAlunos;
             clsObj.teachers = teachers;
             if (isIntegral) {
               clsObj.teachersMorning = resolvedMorning;

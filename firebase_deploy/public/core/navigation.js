@@ -1,21 +1,174 @@
     // --- 5. NAVIGATION ---
-    function navigateToTab(tabName, subFilter = null) {
-      const user = getCurrentUser();
+    const screenNavHistory = [];
 
-      if (tabName === 'schedule' && (isNucleoEI(user) || user.roleKey === 'pendente' || user.roleKey === 'professora')) {
+    function getCurrentActiveScreenId() {
+      const active = document.querySelector('.app-screen.active');
+      return active ? active.id : 'screenHome';
+    }
+
+    function getCurrentNavSnapshot() {
+      const screenId = getCurrentActiveScreenId();
+      if (screenId === 'screenHome') {
+        const gestaoEl = document.getElementById('homeGestaoView');
+        const isGestaoVisible = gestaoEl && gestaoEl.style.display === 'block';
+        return { tab: isGestaoVisible ? 'opManagement' : 'home', screenId };
+      }
+      const reverseMap = {
+        'screenSchedule': 'schedule',
+        'screenIndicators': 'indicators',
+        'screenHistory': 'history',
+        'screenNotes': 'notes',
+        'screenRefDocs': 'refDocs',
+        'screenRubricsAdmin': 'rubrics',
+        'screenInsumos': 'insumos',
+        'screenSupportFeedback': 'supportFeedback',
+        'screenSetup': 'setup',
+        'screenActiveObs': 'activeObs',
+        'screenSynthesis': 'synthesis'
+      };
+      return { tab: reverseMap[screenId] || 'home', screenId };
+    }
+
+    function recordNavOrigin(explicitTab = null) {
+      const snap = explicitTab ? { tab: explicitTab, screenId: getCurrentActiveScreenId() } : getCurrentNavSnapshot();
+      // Não empilha telas transitórias de observação como origem de retorno padrão
+      if (snap.tab === 'setup' || snap.tab === 'activeObs' || snap.tab === 'synthesis') return;
+      const last = screenNavHistory[screenNavHistory.length - 1];
+      if (!last || last.tab !== snap.tab) {
+        screenNavHistory.push(snap);
+        if (screenNavHistory.length > 15) screenNavHistory.shift();
+      }
+    }
+
+    function navigateBack(fallbackTab = 'home') {
+      const currentSnap = getCurrentNavSnapshot();
+      let target = screenNavHistory.pop();
+      while (target && target.tab === currentSnap.tab && screenNavHistory.length > 0) {
+        target = screenNavHistory.pop();
+      }
+      const destTab = (target && target.tab && target.tab !== currentSnap.tab) ? target.tab : fallbackTab;
+      navigateToTab(destTab, null, { isBack: true });
+    }
+
+    function handleActiveObsBackClick() {
+      if (typeof cancelSubdimAutoCollapse === 'function') {
+        cancelSubdimAutoCollapse();
+      }
+      const obs = appState.currentObs;
+      const isFinalized = !!(obs && (obs.status === 'finalized' || obs.status === 'concluida'));
+      if (isFinalized || appState.isReadOnly) {
+        if (typeof exitReadOnlyMode === 'function') exitReadOnlyMode();
+        else navigateBack('history');
+        return;
+      }
+      if (typeof saveDraftAndExit === 'function') {
+        saveDraftAndExit();
+      } else {
+        navigateBack('home');
+      }
+    }
+
+    function updateMobileTabbarForRole(user) {
+      const curUser = user || (typeof getCurrentUser === 'function' ? getCurrentUser() : null);
+      if (!curUser) return;
+
+      const tabIds = [
+        'mobTabHome',
+        'mobTabDiag',
+        'mobTabHist',
+        'mobTabSchool',
+        'mobTabNotes',
+        'mobTabSchedule',
+        'mobTabInsumos',
+        'mobTabMenu'
+      ];
+      tabIds.forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.style.display = 'none';
+      });
+
+      const showSlot = (id, labelText, maxW) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.style.display = 'flex';
+        el.style.maxWidth = maxW;
+        if (labelText) {
+          const lbl = el.querySelector('.tabbar-label');
+          if (lbl) lbl.innerText = labelText;
+        }
+      };
+
+      if (curUser.roleKey === 'coordenador') {
+        showSlot('mobTabHome', 'Início', '25%');
+        showSlot('mobTabDiag', 'Dados', '25%');
+        showSlot('mobTabHist', 'Histórico', '25%');
+        showSlot('mobTabSchool', 'Escola', '25%');
+      } else if (curUser.roleKey === 'formador') {
+        showSlot('mobTabHome', 'Polo', '25%');
+        showSlot('mobTabDiag', 'Comparar', '25%');
+        showSlot('mobTabNotes', 'Notas', '25%');
+        showSlot('mobTabMenu', 'Menu', '25%');
+      } else if (isNucleoEI(curUser)) {
+        showSlot('mobTabHome', 'Gestão', '33.33%');
+        showSlot('mobTabDiag', 'Dados', '33.33%');
+        showSlot('mobTabMenu', 'Mais', '33.33%');
+      } else if (curUser.roleKey === 'gestor' || curUser.roleKey === 'suprimentos') {
+        showSlot('mobTabInsumos', 'Insumos', '50%');
+        showSlot('mobTabMenu', 'Mais', '50%');
+      } else {
+        showSlot('mobTabHome', 'Início', '33.33%');
+        showSlot('mobTabDiag', 'Dados', '33.33%');
+        showSlot('mobTabMenu', 'Mais', '33.33%');
+      }
+    }
+
+    function navigateToTab(tabName, subFilter = null, options = {}) {
+      const user = getCurrentUser();
+      const secondaryOn = (typeof areSecondaryModulesActive === 'function') ? areSecondaryModulesActive() : false;
+
+      if (tabName === 'home' && (user.roleKey === 'gestor' || user.roleKey === 'suprimentos')) {
+        tabName = 'insumos';
+      }
+      if (tabName === 'insumos') {
+        if (!(user.roleKey === 'gestor' || user.roleKey === 'suprimentos' || user.roleKey === 'formador' || isNucleoEI(user))) {
+          showToast('Acesso restrito ao módulo de infraestrutura e insumos.');
+          return;
+        }
+        if ((user.roleKey === 'formador' || isNucleoEI(user)) && !secondaryOn) {
+          showToast('Ative os módulos secundários no seletor de usuário (computador) para acessar Insumos.');
+          return;
+        }
+      }
+      if (tabName === 'schedule' && (isNucleoEI(user) || user.roleKey === 'pendente' || user.roleKey === 'professora' || user.roleKey === 'gestor' || user.roleKey === 'suprimentos')) {
         showToast('Acesso ao cronograma restrito.');
         return;
       }
-      if (tabName === 'history' && (isNucleoEI(user) || user.roleKey === 'pendente')) {
+      if (tabName === 'history' && (isNucleoEI(user) || user.roleKey === 'pendente' || user.roleKey === 'gestor' || user.roleKey === 'suprimentos')) {
         showToast('Acesso ao histórico restrito: a Coordenadora do Núcleo de EI não realiza observações.');
         return;
       }
-      if ((tabName === 'opManagement' || tabName === 'units' || tabName === 'rubricsAdmin' || tabName === 'admin' || tabName === 'team') && (user.roleKey === 'pendente' || user.roleKey === 'professora')) {
+      if ((tabName === 'opManagement' || tabName === 'units' || tabName === 'rubricsAdmin' || tabName === 'admin' || tabName === 'team') && (user.roleKey === 'pendente' || user.roleKey === 'professora' || user.roleKey === 'gestor' || user.roleKey === 'suprimentos')) {
         showToast('Acesso restrito ao perfil docente.');
         return;
       }
+      if (tabName === 'supportFeedback' && user.roleKey !== 'coordenador') {
+        showToast('Acesso disponível para a Coordenação Pedagógica.');
+        return;
+      }
 
+      const subScreensWithBack = ['schedule', 'refDocs', 'notes', 'rubrics'];
+      if (!options?.isBack && subScreensWithBack.includes(tabName)) {
+        const cur = getCurrentNavSnapshot();
+        if (cur.tab !== tabName) {
+          recordNavOrigin();
+        }
+      }
 
+      if (typeof updateMobileTabbarForRole === 'function') {
+        updateMobileTabbarForRole(user);
+      }
+
+      document.body.classList.remove('obs-active-mode');
       document.querySelectorAll('.app-screen').forEach(s => s.classList.remove('active'));
       document.querySelectorAll('.nav-link, .tabbar-item').forEach(t => t.classList.remove('active'));
 
@@ -30,7 +183,9 @@
         'history': 'screenHistory',
         'notes': 'screenNotes',
         'refDocs': 'screenRefDocs',
-        'rubrics': 'screenRubricsAdmin'
+        'rubrics': 'screenRubricsAdmin',
+        'insumos': 'screenInsumos',
+        'supportFeedback': 'screenSupportFeedback'
       };
       const targetScreenId = screenMap[tabName] || 'screenHome';
       const targetScreenEl = document.getElementById(targetScreenId);
@@ -45,6 +200,12 @@
             opNav.classList.add('active');
           } else {
             document.getElementById('deskTabHome')?.classList.add('active');
+          }
+          const mobSchool = document.getElementById('mobTabSchool');
+          if (mobSchool && mobSchool.style.display !== 'none') {
+            mobSchool.classList.add('active');
+          } else {
+            document.getElementById('mobTabHome')?.classList.add('active');
           }
           if (targetScreenEl) targetScreenEl.classList.add('active');
           const homeStandardView = document.getElementById('homeStandardView');
@@ -74,7 +235,12 @@
           if (targetScreenEl) targetScreenEl.classList.add('active');
         } else if (tabName === 'schedule') {
           document.getElementById('deskTabSchedule')?.classList.add('active');
-          document.getElementById('mobTabSchedule')?.classList.add('active');
+          const mobSched = document.getElementById('mobTabSchedule');
+          if (mobSched && mobSched.style.display !== 'none') {
+            mobSched.classList.add('active');
+          } else {
+            document.getElementById('mobTabMenu')?.classList.add('active');
+          }
           renderScheduleScreen();
           if (targetScreenEl) targetScreenEl.classList.add('active');
         } else if (tabName === 'indicators') {
@@ -84,13 +250,23 @@
           if (targetScreenEl) targetScreenEl.classList.add('active');
         } else if (tabName === 'history') {
           document.getElementById('deskTabHist')?.classList.add('active');
-          if(document.getElementById('mobTabMenu')) document.getElementById('mobTabMenu').classList.add('active');
+          const mobHist = document.getElementById('mobTabHist');
+          if (mobHist && mobHist.style.display !== 'none') {
+            mobHist.classList.add('active');
+          } else if (document.getElementById('mobTabMenu')) {
+            document.getElementById('mobTabMenu').classList.add('active');
+          }
           if (subFilter) appState.historyFilter = subFilter;
           renderHistoryScreen();
           if (targetScreenEl) targetScreenEl.classList.add('active');
         } else if (tabName === 'notes') {
           document.getElementById('deskTabNotes')?.classList.add('active');
-          if(document.getElementById('mobTabMenu')) document.getElementById('mobTabMenu').classList.add('active');
+          const mobNotes = document.getElementById('mobTabNotes');
+          if (mobNotes && mobNotes.style.display !== 'none') {
+            mobNotes.classList.add('active');
+          } else if (document.getElementById('mobTabMenu')) {
+            document.getElementById('mobTabMenu').classList.add('active');
+          }
           renderNotesScreen();
           if (targetScreenEl) targetScreenEl.classList.add('active');
         } else if (tabName === 'refDocs') {
@@ -110,6 +286,19 @@
           document.getElementById('deskTabAdmin')?.classList.add('active');
           if(document.getElementById('mobTabMenu')) document.getElementById('mobTabMenu').classList.add('active');
           renderRubricsAdminScreen();
+          if (targetScreenEl) targetScreenEl.classList.add('active');
+        } else if (tabName === 'insumos') {
+          document.getElementById('deskTabInsumos')?.classList.add('active');
+          document.getElementById('mobTabInsumos')?.classList.add('active');
+          if (typeof renderInsumosScreen === 'function') {
+            renderInsumosScreen();
+          }
+          if (targetScreenEl) targetScreenEl.classList.add('active');
+        } else if (tabName === 'supportFeedback') {
+          document.getElementById('deskTabSupportFeedback')?.classList.add('active');
+          if (typeof renderSupportFeedbackScreen === 'function') {
+            renderSupportFeedbackScreen();
+          }
           if (targetScreenEl) targetScreenEl.classList.add('active');
         }
       } catch (errRender) {
@@ -148,10 +337,10 @@
       const scopedSchedules = getScopedSchedules();
       const pending = scopedSchedules.filter(s => {
         if (s.archived || s.status === 'realizado') return false;
-        // Blindagem resiliente: se já houver observação finalizada vinculada, desconsidera
+        // Blindagem resiliente: se já houver observação finalizada ou rascunho em andamento vinculado, desconsidera
         if (typeof findObservationForSchedule === 'function') {
           const obs = findObservationForSchedule(s);
-          if (obs && (obs.status === 'finalized' || obs.status === 'concluida')) return false;
+          if (obs && (obs.status === 'finalized' || obs.status === 'concluida' || obs.status === 'draft')) return false;
         }
         return true;
       });
@@ -185,6 +374,12 @@
         return;
       }
 
+      // TRAVA DE ANO HISTÓRICO: Impede abertura de nova observação em anos anteriores
+      if (isHistoricalAcademicYear()) {
+        showToast('Ação bloqueada: Neste ano letivo não é possível realizar observações. Alterne para o ano letivo vigente.');
+        return;
+      }
+
       // 1. Verifica observações pendentes de atribuição direta do usuário ativo
       const pendingSchedules = getActionablePendingSchedules();
 
@@ -198,6 +393,10 @@
     }
 
     function openSelectScheduledObsModal() {
+      if (isHistoricalAcademicYear()) {
+        showToast('Ação bloqueada: Neste ano letivo não é possível realizar observações. Alterne para o ano letivo vigente.');
+        return;
+      }
       const modal = document.getElementById('modalSelectScheduledObs');
       const listContainer = document.getElementById('selectScheduledObsList');
       if (!modal || !listContainer) {
@@ -217,47 +416,58 @@
 
       const countTextEl = document.getElementById('selectScheduledObsCountText');
       if (countTextEl) {
-        countTextEl.innerText = `Identificamos ${pendingSchedules.length} observação(ões) planejada(s) sob sua supervisão direta. Selecione um agendamento abaixo para iniciar ou opte por uma observação avulsa.`;
+        countTextEl.innerText = `Toque em uma observação agendada ou inicie fora da agenda.`;
       }
 
+      const user = getCurrentUser();
       const todayStr = getTodayDateString();
+      const esc = s => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      const formatShortDM = (iso) => {
+        if (!iso || iso.length < 10) return '--';
+        const p = iso.split('-');
+        return `${p[2]}/${p[1]}`;
+      };
       listContainer.innerHTML = '';
 
       pendingSchedules.forEach(s => {
-        let badgeHtml = '';
+        let timingText = formatShortDM(s.plannedDate);
+        let timingClass = 'is-planned';
         if (s.plannedDate === todayStr) {
-          badgeHtml = `<span style="font-size:11px; font-weight:600; background:var(--sem-green-bg); color:var(--sem-green-ink); border:1px solid var(--sem-green-rule); padding:2px 8px; border-radius:var(--radius-full);">Prevista para hoje</span>`;
+          timingText = 'Hoje';
+          timingClass = 'is-today';
         } else if (s.plannedDate < todayStr) {
-          badgeHtml = `<span style="font-size:11px; font-weight:600; background:var(--sem-red-bg); color:var(--sem-red-ink); border:1px solid var(--sem-red-rule); padding:2px 8px; border-radius:var(--radius-full);">Em atraso (${formatDateBR(s.plannedDate)})</span>`;
-        } else {
-          badgeHtml = `<span style="font-size:11px; font-weight:600; background:var(--sem-neutral-bg); color:var(--sem-neutral-ink); border:1px solid var(--sem-neutral-rule); padding:2px 8px; border-radius:var(--radius-full);">Prevista (${formatDateBR(s.plannedDate)})</span>`;
+          timingText = 'Atraso';
+          timingClass = 'is-overdue';
         }
 
-        const card = document.createElement('div');
-        card.style.cssText = 'background:#FFFFFF; border:1px solid #E2E8F0; border-radius:10px; padding:12px 14px; display:flex; justify-content:space-between; align-items:center; gap:12px; box-shadow:var(--shadow-sm); transition:border-color 0.15s, background 0.15s;';
-        card.onmouseenter = () => { card.style.borderColor = 'var(--primary)'; card.style.background = '#F8FAFC'; };
-        card.onmouseleave = () => { card.style.borderColor = '#E2E8F0'; card.style.background = '#FFFFFF'; };
+        const isClassTarget = s.targetType === 'turma' || user.roleKey === 'coordenador';
+        const titleText = isClassTarget ? (s.className || s.targetName) : s.targetName;
+        let teachersArr = Array.isArray(s.teachers) && s.teachers.length > 0 ? s.teachers : [];
+        if (isClassTarget && teachersArr.length === 0 && typeof getClassesForSchool === 'function') {
+          const clsObj = getClassesForSchool(s.schoolName).find(c => c.name === (s.className || s.targetName));
+          if (clsObj && Array.isArray(clsObj.teachers)) teachersArr = clsObj.teachers;
+        }
+        const metaParts = [];
+        if (isClassTarget && teachersArr.length > 0) metaParts.push(teachersArr.join(', '));
+        else if (!isClassTarget && s.schoolName) metaParts.push(s.schoolName);
+        if (s.bimester) metaParts.push(s.bimester);
+        metaParts.push(s.plannedTime || '08:00');
 
-        card.innerHTML = `
-          <div style="flex:1;">
-            <div style="display:flex; align-items:center; gap:8px; margin-bottom:4px; flex-wrap:wrap;">
-              <span style="font-size:14px; font-weight:800; color:var(--text-primary);">${s.targetName}</span>
-              ${badgeHtml}
-            </div>
-            <div style="font-size:12px; color:var(--text-secondary); line-height:1.4;">
-              <strong>Escola:</strong> ${s.schoolName}<br>
-              <strong>Bimestre:</strong> <span style="font-weight:700; color:var(--primary);">${s.bimester}</span> · 
-              <strong>Função/Turma:</strong> ${s.className || 'Educação Infantil'} · 
-              <strong>Horário:</strong> ${s.plannedTime || '08:00'}
-            </div>
-          </div>
-          <div>
-            <button class="btn btn-primary" style="white-space:nowrap; padding:7px 12px; font-size:12px; font-weight:700;" onclick="startObsFromScheduledModal('${s.id}')">
-              Iniciar Observação →
-            </button>
-          </div>
+        const rowBtn = document.createElement('button');
+        rowBtn.type = 'button';
+        rowBtn.className = 'obs-choice-row';
+        rowBtn.onclick = () => startObsFromScheduledModal(s.id);
+        rowBtn.innerHTML = `
+          <span class="obs-choice-badge ${timingClass}">${esc(timingText)}</span>
+          <span class="obs-choice-content">
+            <span class="obs-choice-title">${esc(titleText)}</span>
+            <span class="obs-choice-meta">${esc(metaParts.join(' · '))}</span>
+          </span>
+          <span class="obs-choice-chevron" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+          </span>
         `;
-        listContainer.appendChild(card);
+        listContainer.appendChild(rowBtn);
       });
 
       modal.classList.add('active');
@@ -281,6 +491,13 @@
     function openSetupScreen(prefilledSchedule = null) {
       const user = getCurrentUser();
 
+      // TRAVA DE ANO HISTÓRICO: Defesa em profundidade contra abertura direta do setup
+      if (isHistoricalAcademicYear()) {
+        showToast('Ação bloqueada: Neste ano letivo não é possível realizar observações.');
+        navigateToTab('home');
+        return;
+      }
+
       // BLINDAGEM CANÔNICA DE CARGO
       if (prefilledSchedule) {
         const targetMember = (appState.teamMembers || []).find(m => m.name === prefilledSchedule.targetName);
@@ -296,6 +513,11 @@
         }
       }
 
+      if (getCurrentActiveScreenId() !== 'screenSetup') {
+        recordNavOrigin();
+      }
+
+      document.body.classList.remove('obs-active-mode');
       document.querySelectorAll('.app-screen').forEach(s => s.classList.remove('active'));
       document.getElementById('screenSetup').classList.add('active');
 
@@ -306,21 +528,26 @@
       appState.currentSetupScheduleId = prefilledSchedule ? prefilledSchedule.id : null;
 
       const titleEl = document.getElementById('setupScreenTitle');
+      const subtitleEl = document.getElementById('setupScreenSubtitle');
       const hintEl = document.getElementById('setupRoleHint');
+      const schoolGroup = document.getElementById('groupSetupSchool');
       const schoolSelect = document.getElementById('setupSchool');
       const classGroup = document.getElementById('groupSetupClass');
       const teachersCard = document.getElementById('groupSetupTeachersCard');
       const targetGroup = document.getElementById('groupSetupTargetPerson');
       const targetLabel = document.getElementById('setupTargetPersonLabel');
+      const unscheduledNotice = document.getElementById('setupUnscheduledNotice');
 
       schoolSelect.innerHTML = '';
 
       if (user.roleKey === 'coordenador') {
-        titleEl.innerText = 'Nova Observação Pedagógica da Turma';
+        titleEl.innerText = 'Configurar observação';
+        if (subtitleEl) subtitleEl.innerText = prefilledSchedule ? 'Confira a turma agendada e inicie' : 'Selecione a turma para iniciar';
         if (hintEl) {
           hintEl.innerText = '';
           hintEl.style.display = 'none';
         }
+        if (schoolGroup) schoolGroup.style.display = 'none';
         classGroup.style.display = 'block';
         teachersCard.style.display = 'block';
         targetGroup.style.display = 'none';
@@ -332,10 +559,15 @@
         schoolSelect.disabled = true;
 
       } else if (user.roleKey === 'formador') {
-        titleEl.innerText = 'Acompanhamento Formativo da Coordenação';
+        titleEl.innerText = 'Acompanhamento formativo da coordenação';
+        if (subtitleEl) subtitleEl.innerText = 'Selecione a unidade e a coordenadora';
         if (hintEl) {
           hintEl.innerText = '';
           hintEl.style.display = 'none';
+        }
+        if (schoolGroup) {
+          schoolGroup.classList.remove('is-compact-readonly');
+          schoolGroup.style.display = 'block';
         }
         classGroup.style.display = 'none';
         teachersCard.style.display = 'none';
@@ -374,27 +606,24 @@
         setupStartEl.value = getNowTimeString();
       }
       if (setupEndEl) {
-        setupEndEl.value = addMinutesToTime(setupStartEl ? setupStartEl.value : getNowTimeString(), 90);
+        setupEndEl.value = '';
       }
 
-      // Atualiza o seletor rápido de agendamento pendente no topo do setup (APENAS OBSERVAÇÕES ACIONÁVEIS)
+      if (unscheduledNotice) {
+        unscheduledNotice.style.display = prefilledSchedule ? 'none' : 'inline-flex';
+      }
+
       const scheduleSelectGroup = document.getElementById('setupScheduleSelectorGroup');
       const scheduleSelect = document.getElementById('setupLinkedSchedule');
-      if (scheduleSelectGroup && scheduleSelect) {
-        const pendingSchedules = getActionablePendingSchedules();
-
-        if (pendingSchedules.length > 0) {
-          scheduleSelectGroup.style.display = 'block';
-          scheduleSelect.innerHTML = '<option value="">-- Observação Avulsa (Não vinculada ao cronograma) --</option>';
-          pendingSchedules.forEach(s => {
-            const opt = document.createElement('option');
-            opt.value = s.id;
-            opt.text = `${s.targetName} (${s.bimester} · ${formatDateBR(s.plannedDate)} · ${s.schoolName})`;
-            scheduleSelect.appendChild(opt);
-          });
-          scheduleSelect.value = prefilledSchedule ? prefilledSchedule.id : '';
-        } else {
-          scheduleSelectGroup.style.display = 'none';
+      if (scheduleSelectGroup) scheduleSelectGroup.style.display = 'none';
+      if (scheduleSelect) {
+        scheduleSelect.innerHTML = '<option value="">-- Observação Avulsa --</option>';
+        if (prefilledSchedule) {
+          const opt = document.createElement('option');
+          opt.value = prefilledSchedule.id;
+          opt.text = prefilledSchedule.targetName || prefilledSchedule.className || 'Agendada';
+          scheduleSelect.appendChild(opt);
+          scheduleSelect.value = prefilledSchedule.id;
         }
       }
 
@@ -425,27 +654,13 @@
             onSetupTeacherChange();
           }
         }
+      }
 
-        if (prefilledSchedule.bimester) {
-          const bimSelect = document.getElementById('setupBimester');
-          if (bimSelect) bimSelect.value = prefilledSchedule.bimester;
-        }
-
-        // Bloqueio de data futura vinda de agendamento do cronograma:
-        if (prefilledSchedule.plannedDate) {
-          if (prefilledSchedule.plannedDate > todayStr) {
-            setupDateEl.value = todayStr;
-            showToast(`A observação agendada era futura (${formatDateBR(prefilledSchedule.plannedDate)}). A data foi ajustada para hoje.`);
-          } else {
-            setupDateEl.value = prefilledSchedule.plannedDate;
-          }
-        }
-        if (prefilledSchedule.plannedTime) {
-          const startInput = document.getElementById('setupStartTime');
-          if (startInput) startInput.value = prefilledSchedule.plannedTime;
-          const endInput = document.getElementById('setupEndTime');
-          if (endInput) endInput.value = addMinutesToTime(prefilledSchedule.plannedTime, 90);
-        }
+      // O bimestre da observação é SEMPRE atribuído automaticamente pela data vigente
+      const bResSetup = resolveBimesterForDate(todayStr, (appState && appState.selectedAcademicYear) || null);
+      const bimSelect = document.getElementById('setupBimester');
+      if (bimSelect) {
+        bimSelect.value = bResSetup.bimester || '';
       }
 
       validateSetupDateUI();
@@ -479,9 +694,7 @@
         schoolClasses.forEach(cls => {
           const opt = document.createElement('option');
           opt.value = cls.name;
-          const teacherCount = cls.teachers ? cls.teachers.length : 0;
-          const teacherText = teacherCount > 0 ? ` (${teacherCount} regente${teacherCount > 1 ? 's' : ''})` : ' (Sem regente atribuída)';
-          opt.text = `${cls.name} · ${formatMECShift(cls.shift)}${teacherText}`;
+          opt.text = cls.name;
           classSelect.appendChild(opt);
         });
 
@@ -533,7 +746,8 @@
       let morningHtml = `
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
           <div style="font-size:12px; font-weight:800; color:#6D28D9; display:flex; align-items:center; gap:6px;">
-            <span>☀️</span> <span>Turno Matutino (Manhã · ${currentSetupIntegralMorningTeachers.length} Docentes)</span>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/></svg>
+            <span>Turno Matutino (Manhã · ${currentSetupIntegralMorningTeachers.length} Docentes)</span>
           </div>
           <span style="font-size:10px; background:#FAF5FF; color:#7C3AED; border:1px solid #E9D5FF; padding:1px 6px; border-radius:10px; font-weight:700;">Etapa 1</span>
         </div>
@@ -545,7 +759,7 @@
         currentSetupIntegralMorningTeachers.forEach(tName => {
           morningHtml += `
             <div style="background:#F5F3FF; border:1px solid #DDD6FE; border-radius:18px; padding:3px 10px; font-size:12px; font-weight:700; color:#5B21B6; display:inline-flex; align-items:center; gap:8px;">
-              <span>👩‍🏫 ${tName}</span>
+              <span>${tName}</span>
               <button type="button" 
                       onclick="moveTeacherToShift('${tName}', 'afternoon')" 
                       title="Mover para o Turno Vespertino (Tarde)"
@@ -566,7 +780,8 @@
       let afternoonHtml = `
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
           <div style="font-size:12px; font-weight:800; color:#C2410C; display:flex; align-items:center; gap:6px;">
-            <span>🌅</span> <span>Turno Vespertino (Tarde · ${currentSetupIntegralAfternoonTeachers.length} Docentes)</span>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+            <span>Turno Vespertino (Tarde · ${currentSetupIntegralAfternoonTeachers.length} Docentes)</span>
           </div>
           <span style="font-size:10px; background:#FFF7ED; color:#EA580C; border:1px solid #FFEDD5; padding:1px 6px; border-radius:10px; font-weight:700;">Etapa 2</span>
         </div>
@@ -578,7 +793,7 @@
         currentSetupIntegralAfternoonTeachers.forEach(tName => {
           afternoonHtml += `
             <div style="background:#FFF7ED; border:1px solid #FDBA74; border-radius:18px; padding:3px 10px; font-size:12px; font-weight:700; color:#9A3412; display:inline-flex; align-items:center; gap:8px;">
-              <span>👩‍🏫 ${tName}</span>
+              <span>${tName}</span>
               <button type="button" 
                       onclick="moveTeacherToShift('${tName}', 'morning')" 
                       title="Mover para o Turno Matutino (Manhã)"
@@ -622,38 +837,38 @@
       const targetClass = schoolClasses.find(c => c.name === className);
 
       const shiftBadge = document.getElementById('setupClassShiftBadge');
+      const stageBadge = document.getElementById('setupClassStageBadge');
       const teachersListEl = document.getElementById('setupClassTeachersList');
       const isIntegral = isClassIntegral(targetClass?.shift || targetClass?.name || '');
       const integralNotice = document.getElementById('setupIntegralNotice');
       const startBtn = document.getElementById('btnStartObservation');
 
       if (targetClass) {
+        if (stageBadge) {
+          const normStage = normalizeStageName(targetClass.stage);
+          if (normStage === 'Turma Multietapa (Multiada)') {
+            const mCount = Array.isArray(targetClass.multiStages) && targetClass.multiStages.length > 0 ? ` (${targetClass.multiStages.length} faixas)` : '';
+            stageBadge.innerText = `Multietapa${mCount}`;
+          } else {
+            stageBadge.innerText = normStage;
+          }
+          stageBadge.style.display = 'block';
+        }
         if (shiftBadge) {
           if (isIntegral) {
-            shiftBadge.innerText = '🌟 Tempo Integral (2 Turnos: Manhã + Tarde)';
-            shiftBadge.style.background = '#FAF5FF';
-            shiftBadge.style.color = '#7C3AED';
-            shiftBadge.style.border = '1px solid #DDD6FE';
+            shiftBadge.innerText = 'Tempo Integral (2 Turnos: Manhã + Tarde)';
           } else {
             const formattedShift = formatMECShift(targetClass.shift);
-            if (formattedShift === 'Tempo Parcial (Vespertino)') {
-              shiftBadge.innerText = '⛅ Tempo Parcial (Vespertino)';
-              shiftBadge.style.background = '#EFF6FF';
-              shiftBadge.style.color = '#1E40AF';
-              shiftBadge.style.border = '1px solid #BFDBFE';
-            } else {
-              shiftBadge.innerText = '☀️ Tempo Parcial (Matutino)';
-              shiftBadge.style.background = '#EFF6FF';
-              shiftBadge.style.color = '#1E40AF';
-              shiftBadge.style.border = '1px solid #BFDBFE';
-            }
+            shiftBadge.innerText = formattedShift === 'Tempo Parcial (Vespertino)'
+              ? 'Tempo Parcial (Vespertino)'
+              : 'Tempo Parcial (Matutino)';
           }
         }
         if (integralNotice) {
           integralNotice.style.display = isIntegral ? 'block' : 'none';
         }
         if (startBtn) {
-          startBtn.innerText = isIntegral ? 'INICIAR OBSERVAÇÃO · ETAPA 1 (TURNO MATUTINO) →' : 'INICIAR INSTRUMENTO DE OBSERVAÇÃO →';
+          startBtn.innerText = isIntegral ? 'Iniciar observação · Etapa 1 (Manhã) →' : 'Iniciar instrumento de observação →';
         }
         if (teachersListEl) {
           if (isIntegral) {
@@ -669,84 +884,197 @@
             currentSetupIntegralAfternoonTeachers = aTeachers;
             renderSetupIntegralTeachersUI();
           } else {
-            teachersListEl.style.flexDirection = 'row';
-            teachersListEl.style.width = 'auto';
+            teachersListEl.style.display = 'flex';
+            teachersListEl.style.flexDirection = 'column';
+            teachersListEl.style.gap = '4px';
+            teachersListEl.style.width = '100%';
             teachersListEl.innerHTML = '';
             const teachers = targetClass.teachers || [];
             if (teachers.length === 0) {
-              teachersListEl.innerHTML = '<span style="font-size:12px; color:#DC2626; font-style:italic;">⚠️ Nenhuma professora regente vinculada no cadastro desta turma.</span>';
+              teachersListEl.innerHTML = '<span style="font-size:12px; color:#DC2626; font-style:italic;">Nenhuma professora regente vinculada no cadastro desta turma.</span>';
             } else {
               teachers.forEach(tName => {
-                const pill = document.createElement('div');
-                pill.style.cssText = 'background:#FFFFFF; border:1px solid #BFDBFE; border-radius:20px; padding:4px 12px; font-size:12px; font-weight:700; color:#1E40AF; display:inline-flex; align-items:center; gap:6px; box-shadow:0 1px 2px rgba(0,0,0,0.05);';
-                pill.innerHTML = `<span>👩‍🏫</span> <span>${tName}</span> <span style="font-size:10px; background:#EFF6FF; color:#2563EB; padding:1px 6px; border-radius:10px;">Regente Titular</span>`;
-                teachersListEl.appendChild(pill);
+                const line = document.createElement('div');
+                line.className = 'setup-teacher-line';
+                line.textContent = tName;
+                teachersListEl.appendChild(line);
               });
             }
           }
         }
       }
 
-      // Sugere automaticamente o próximo bimestre longitudinal da TURMA
-      autoSelectNextEligibleBimesterForClass(className, schoolName);
+      // Bimestre é atribuído automaticamente pela janela da data vigente
       updateSetupBimesterValidationUI();
     }
 
     function onSetupTeacherChange() {
-      const teacherName = document.getElementById('setupTargetPerson').value;
-      autoSelectNextEligibleBimester(teacherName);
       updateSetupBimesterValidationUI();
     }
 
     // =========================================================================
-    // PILAR 7 & 15: Resolução do Bimestre Corrente do Ano Letivo via SSOT (Patos/PB)
+    // PILAR 7 & 15: Motor SSOT de Janelas Bimestrais e Unicidade
     // =========================================================================
-    function getCurrentSchoolBimester(referenceDate = new Date()) {
-      const d = (referenceDate instanceof Date && !isNaN(referenceDate)) ? referenceDate : new Date(referenceDate);
-      const periods = (appState && appState.bimesterPeriods) ? appState.bimesterPeriods : DEFAULT_BIMESTER_PERIODS;
+    function getBimesterPeriodsForYear(year = null) {
+      const targetYear = year || (appState && appState.selectedAcademicYear) || (typeof getLatestAcademicYear === 'function' ? getLatestAcademicYear() : '2026');
+      const bp = (appState && appState.bimesterPeriods) ? appState.bimesterPeriods : null;
+      if (bp && bp[targetYear] && bp[targetYear]['1º Bimestre']) {
+        return bp[targetYear];
+      }
+      if (bp && bp['1º Bimestre']) {
+        return bp;
+      }
+      if (typeof DEFAULT_BIMESTER_PERIODS_BY_YEAR !== 'undefined' && DEFAULT_BIMESTER_PERIODS_BY_YEAR[targetYear]) {
+        return DEFAULT_BIMESTER_PERIODS_BY_YEAR[targetYear];
+      }
+      return DEFAULT_BIMESTER_PERIODS;
+    }
+
+    function toIsoDateString(dateInput = null) {
+      if (!dateInput) return getTodayDateString();
+      if (typeof dateInput === 'string') {
+        const trimmed = dateInput.trim();
+        if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed;
+        const parsed = new Date(trimmed);
+        if (!isNaN(parsed.getTime())) {
+          return `${parsed.getFullYear()}-${String(parsed.getMonth() + 1).padStart(2, '0')}-${String(parsed.getDate()).padStart(2, '0')}`;
+        }
+        return getTodayDateString();
+      }
+      const d = (dateInput instanceof Date && !isNaN(dateInput.getTime())) ? dateInput : new Date();
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+
+    function resolveBimesterForDate(dateInput = null, year = null) {
+      const dateStr = toIsoDateString(dateInput);
+      const periods = getBimesterPeriodsForYear(year);
       const BIMESTERS_CANONICAL = ['1º Bimestre', '2º Bimestre', '3º Bimestre', '4º Bimestre'];
 
-      const year = d.getFullYear();
-      const month = String(d.getMonth() + 1).padStart(2, '0');
-      const day = String(d.getDate()).padStart(2, '0');
-      const refDateStr = `${year}-${month}-${day}`;
-
-      // 1. Procura se a data coincide diretamente com a janela de algum dos 4 bimestres
-      for (const bName of BIMESTERS_CANONICAL) {
+      for (let i = 0; i < BIMESTERS_CANONICAL.length; i++) {
+        const bName = BIMESTERS_CANONICAL[i];
         const p = periods[bName];
         if (p && p.startDate && p.endDate) {
-          if (refDateStr >= p.startDate && refDateStr <= p.endDate) {
-            return bName;
+          if (dateStr >= p.startDate && dateStr <= p.endDate) {
+            return {
+              status: 'in_window',
+              isInWindow: true,
+              bimester: bName,
+              bimesterNum: i + 1,
+              period: p,
+              dateStr
+            };
           }
         }
       }
 
-      // 2. Se a data de referência for anterior ao 1º Bimestre oficial:
       const firstBim = periods['1º Bimestre'];
-      if (firstBim && firstBim.startDate && refDateStr < firstBim.startDate) {
-        return '1º Bimestre';
+      if (firstBim && firstBim.startDate && dateStr < firstBim.startDate) {
+        return {
+          status: 'before_year',
+          isInWindow: false,
+          bimester: null,
+          bimesterNum: null,
+          nextBimester: '1º Bimestre',
+          nextPeriod: firstBim,
+          dateStr
+        };
       }
 
-      // 3. Se a data estiver em janela de recesso/transição entre bimestres, aponta para o próximo
       for (let i = 0; i < BIMESTERS_CANONICAL.length - 1; i++) {
         const curBim = periods[BIMESTERS_CANONICAL[i]];
         const nextBim = periods[BIMESTERS_CANONICAL[i + 1]];
         if (curBim && nextBim && curBim.endDate && nextBim.startDate) {
-          if (refDateStr > curBim.endDate && refDateStr < nextBim.startDate) {
-            return BIMESTERS_CANONICAL[i + 1];
+          if (dateStr > curBim.endDate && dateStr < nextBim.startDate) {
+            return {
+              status: 'between_bimesters',
+              isInWindow: false,
+              bimester: null,
+              bimesterNum: null,
+              prevBimester: BIMESTERS_CANONICAL[i],
+              prevPeriod: curBim,
+              nextBimester: BIMESTERS_CANONICAL[i + 1],
+              nextPeriod: nextBim,
+              dateStr
+            };
           }
         }
       }
 
-      // 4. Se for posterior ao encerramento do ano letivo oficial:
+      const lastBim = periods['4º Bimestre'];
+      return {
+        status: 'after_year',
+        isInWindow: false,
+        bimester: null,
+        bimesterNum: null,
+        prevBimester: '4º Bimestre',
+        prevPeriod: lastBim || null,
+        dateStr
+      };
+    }
+
+    function isBimesterWindowExpired(bimesterName, referenceDate = null, year = null) {
+      if (!bimesterName) return false;
+      const periods = getBimesterPeriodsForYear(year);
+      const p = periods[bimesterName];
+      if (!p || !p.endDate) return false;
+      const refStr = toIsoDateString(referenceDate);
+      return refStr > p.endDate;
+    }
+
+    function isBimesterWindowFuture(bimesterName, referenceDate = null, year = null) {
+      if (!bimesterName) return false;
+      const periods = getBimesterPeriodsForYear(year);
+      const p = periods[bimesterName];
+      if (!p || !p.startDate) return false;
+      const refStr = toIsoDateString(referenceDate);
+      return refStr < p.startDate;
+    }
+
+    function findExistingObservationForTargetInBimester({ roleKey, schoolName, className, targetName, bimester, academicYear = null }) {
+      if (!bimester || !Array.isArray(appState?.observations)) return null;
+      const bimMatch = String(bimester).match(/([1-4])/);
+      if (!bimMatch) return null;
+      const bimNum = bimMatch[1];
+      const activeYear = academicYear || (appState && appState.selectedAcademicYear) || (typeof getLatestAcademicYear === 'function' ? getLatestAcademicYear() : '2026');
+      const cleanSchool = (schoolName || '').trim().toLowerCase();
+      const cleanClass = (className || '').trim().toLowerCase();
+      const cleanTarget = (targetName || '').trim().toLowerCase();
+
+      const matches = appState.observations.filter(o => {
+        if (!o) return false;
+        if ((o.academicYear || '2026') !== String(activeYear)) return false;
+        const obsBimMatch = (o.bimester || '').match(/([1-4])/);
+        if (!obsBimMatch || obsBimMatch[1] !== bimNum) return false;
+
+        if (roleKey === 'coordenador') {
+          if (!cleanClass || !o.className || o.className.trim().toLowerCase() !== cleanClass) return false;
+          if (cleanSchool && o.schoolName && o.schoolName.trim().toLowerCase() !== cleanSchool) return false;
+          return o.evaluatedType === 'turma' || o.evaluatedType === 'professora';
+        } else {
+          if (!cleanTarget || !o.teacherName || o.teacherName.trim().toLowerCase() !== cleanTarget) return false;
+          return o.evaluatedType === 'coordenador';
+        }
+      });
+
+      if (matches.length === 0) return null;
+      const finalized = matches.find(o => o.status === 'finalized' || o.status === 'concluida');
+      if (finalized) return finalized;
+      return matches.find(o => o.status === 'draft') || matches[0];
+    }
+
+    function getCurrentSchoolBimester(referenceDate = new Date(), year = null) {
+      const res = resolveBimesterForDate(referenceDate, year);
+      if (res.isInWindow && res.bimester) return res.bimester;
+      if (res.status === 'before_year') return '1º Bimestre';
+      if (res.status === 'between_bimesters' && res.nextBimester) return res.nextBimester;
       return '4º Bimestre';
     }
 
     /**
      * Retorna o período oficial formatado de um bimestre para exibição em tabelas (ex: "02/02 a 30/04")
      */
-    function getBimesterPeriodDisplay(bName) {
-      const periods = (appState && appState.bimesterPeriods) ? appState.bimesterPeriods : DEFAULT_BIMESTER_PERIODS;
+    function getBimesterPeriodDisplay(bName, year = null) {
+      const periods = getBimesterPeriodsForYear(year);
       const p = periods[bName];
       if (!p || !p.startDate || !p.endDate) return '';
 
@@ -761,19 +1089,22 @@
       return (s && e) ? `${s} a ${e}` : '';
     }
 
-    // PILAR 1: Retorna o próximo bimestre necessário no ciclo longitudinal da TURMA
+    // Retorna o próximo bimestre vigente/futuro elegível para a TURMA (nunca sugere bimestre já expirado)
     function getNextEligibleBimesterForClass(className, schoolName) {
       const BIMESTERS = ['1º Bimestre', '2º Bimestre', '3º Bimestre', '4º Bimestre'];
-      if (!className) return '1º Bimestre';
+      const todayStr = getTodayDateString();
+      const activeYear = (appState && appState.selectedAcademicYear) || (typeof getLatestAcademicYear === 'function' ? getLatestAcademicYear() : '2026');
+      if (!className) return getCurrentSchoolBimester(todayStr, activeYear);
       const cleanClass = className.trim().toLowerCase();
       const cleanSchool = (schoolName || '').trim().toLowerCase();
 
       for (let i = 0; i < BIMESTERS.length; i++) {
         const bim = BIMESTERS[i];
+        if (isBimesterWindowExpired(bim, todayStr, activeYear)) continue;
         const bimNum = bim.match(/([1-4])/)[1];
 
-        // Verifica se a TURMA já possui observação avaliada (finalizada) neste bimestre
-        const hasFinalized = (appState.observations || []).some(o => {
+        const hasObs = (appState.observations || []).some(o => {
+          if ((o.academicYear || '2026') !== String(activeYear)) return false;
           if (!o.className || o.className.trim().toLowerCase() !== cleanClass) return false;
           if (cleanSchool && o.schoolName && o.schoolName.trim().toLowerCase() !== cleanSchool) return false;
           const obsBimNum = (o.bimester || '').match(/([1-4])/);
@@ -781,12 +1112,11 @@
           return o.status === 'finalized' || o.status === 'concluida';
         });
 
-        // Se este bimestre ainda não foi concluído para esta turma, ele é o próximo necessário!
-        if (!hasFinalized) {
+        if (!hasObs) {
           return bim;
         }
       }
-      return '4º Bimestre';
+      return getCurrentSchoolBimester(todayStr, activeYear);
     }
 
     function autoSelectNextEligibleBimesterForClass(className, schoolName, selectId = 'setupBimester') {
@@ -795,17 +1125,21 @@
       bimesterSelect.value = getNextEligibleBimesterForClass(className, schoolName);
     }
 
-    // Retorna o próximo bimestre necessário no ciclo longitudinal para o profissional (Formadoras)
+    // Retorna o próximo bimestre vigente/futuro elegível para o profissional (Formadoras)
     function getNextEligibleBimester(targetName) {
       const BIMESTERS = ['1º Bimestre', '2º Bimestre', '3º Bimestre', '4º Bimestre'];
-      if (!targetName) return '1º Bimestre';
+      const todayStr = getTodayDateString();
+      const activeYear = (appState && appState.selectedAcademicYear) || (typeof getLatestAcademicYear === 'function' ? getLatestAcademicYear() : '2026');
+      if (!targetName) return getCurrentSchoolBimester(todayStr, activeYear);
       const cleanTarget = targetName.trim().toLowerCase();
 
       for (let i = 0; i < BIMESTERS.length; i++) {
         const bim = BIMESTERS[i];
+        if (isBimesterWindowExpired(bim, todayStr, activeYear)) continue;
         const bimNum = bim.match(/([1-4])/)[1];
 
         const hasFinalized = (appState.observations || []).some(o => {
+          if ((o.academicYear || '2026') !== String(activeYear)) return false;
           if (!o.teacherName || o.teacherName.trim().toLowerCase() !== cleanTarget) return false;
           const obsBimNum = (o.bimester || '').match(/([1-4])/);
           if (!obsBimNum || obsBimNum[1] !== bimNum) return false;
@@ -816,7 +1150,7 @@
           return bim;
         }
       }
-      return '4º Bimestre';
+      return getCurrentSchoolBimester(todayStr, activeYear);
     }
 
     function autoSelectNextEligibleBimester(targetName, selectId = 'setupBimester') {
@@ -825,155 +1159,151 @@
       bimesterSelect.value = getNextEligibleBimester(targetName);
     }
 
-    // Atualiza feedback visual de elegibilidade do bimestre selecionado (Suporta Turma e Profissional)
+    function escapeNavHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    // Atualiza destaque do bimestre vigente e regras de janela/unicidade na tela de configuração
     function updateSetupBimesterValidationUI() {
       const user = getCurrentUser();
       const bimesterEl = document.getElementById('setupBimester');
       const hintEl = document.getElementById('setupBimesterValidationHint');
-      if (!hintEl || !bimesterEl) return;
+      const startBtn = document.getElementById('btnStartObservation');
+      const highlightCard = document.getElementById('setupBimesterHighlightCard');
+      const titleBigEl = document.getElementById('setupBimesterTitleBig');
+      const periodBadgeEl = document.getElementById('setupBimesterPeriodBadge');
+      const autoNoteEl = document.getElementById('setupBimesterAutoNote');
 
-      const bimester = bimesterEl.value;
-      const bimNumMatch = bimester.match(/([1-4])/);
-      const curBimNum = bimNumMatch ? bimNumMatch[1] : '1';
-      const BIMESTERS = ['1º Bimestre', '2º Bimestre', '3º Bimestre', '4º Bimestre'];
-      const curIdx = BIMESTERS.findIndex(b => (b.match(/([1-4])/) || [])[1] === curBimNum);
+      const dateEl = document.getElementById('setupDate');
+      const refDateStr = (dateEl && dateEl.value) ? dateEl.value : getTodayDateString();
+      const activeYear = (appState && appState.selectedAcademicYear) || (typeof getLatestAcademicYear === 'function' ? getLatestAcademicYear() : '2026');
+      const bRes = resolveBimesterForDate(refDateStr, activeYear);
+
+      if (bimesterEl) {
+        bimesterEl.value = bRes.bimester || '';
+      }
+
+      if (highlightCard && titleBigEl && periodBadgeEl && autoNoteEl) {
+        if (bRes.isInWindow && bRes.bimester) {
+          highlightCard.classList.remove('is-closed');
+          titleBigEl.innerText = bRes.bimester;
+          const periodTxt = getBimesterPeriodDisplay(bRes.bimester, activeYear);
+          periodBadgeEl.innerText = periodTxt ? `Janela: ${periodTxt}` : 'Período ativo';
+          autoNoteEl.innerText = 'Atribuído automaticamente pelo calendário oficial da Secretaria · 1 observação por turma neste bimestre.';
+        } else {
+          highlightCard.classList.add('is-closed');
+          titleBigEl.innerText = 'Fora de janela bimestral';
+          periodBadgeEl.innerText = `Data: ${formatDateBR(refDateStr)}`;
+          if (bRes.status === 'before_year' && bRes.nextPeriod) {
+            autoNoteEl.innerText = `O ${bRes.nextBimester} inicia em ${formatDateBR(bRes.nextPeriod.startDate)}.`;
+          } else if (bRes.status === 'between_bimesters' && bRes.nextPeriod) {
+            autoNoteEl.innerText = `O ${bRes.prevBimester} encerrou em ${formatDateBR(bRes.prevPeriod.endDate)}. O ${bRes.nextBimester} inicia em ${formatDateBR(bRes.nextPeriod.startDate)}.`;
+          } else if (bRes.prevPeriod) {
+            autoNoteEl.innerText = `O ${bRes.prevBimester} encerrou em ${formatDateBR(bRes.prevPeriod.endDate)}.`;
+          } else {
+            autoNoteEl.innerText = 'Nenhuma janela bimestral ativa nesta data.';
+          }
+        }
+      }
+
+      const setStartEnabled = (enabled) => {
+        if (!startBtn) return;
+        startBtn.disabled = !enabled;
+        startBtn.style.opacity = enabled ? '1' : '0.55';
+        startBtn.style.cursor = enabled ? 'pointer' : 'not-allowed';
+      };
+
+      if (!hintEl) return;
+
+      // 1. Bloqueio por fora de janela bimestral
+      if (!bRes.isInWindow || !bRes.bimester) {
+        hintEl.style.display = 'block';
+        hintEl.className = 'setup-conflict-box is-blocked';
+        hintEl.innerHTML = `
+          <div class="setup-conflict-title">Período avaliativo fechado</div>
+          <div class="setup-conflict-desc">As observações só podem ser realizadas dentro das janelas definidas pela Secretaria para cada bimestre.</div>
+        `;
+        setStartEnabled(false);
+        return;
+      }
+
+      const bimester = bRes.bimester;
+      const schoolSelect = document.getElementById('setupSchool');
+      const schoolName = schoolSelect ? schoolSelect.value : '';
+      let className = '';
+      let targetName = '';
 
       if (user.roleKey === 'coordenador') {
         const classSelect = document.getElementById('setupClass');
-        const schoolSelect = document.getElementById('setupSchool');
-        const className = classSelect ? classSelect.value : '';
-        const schoolName = schoolSelect ? schoolSelect.value : '';
-
+        className = classSelect ? classSelect.value : '';
         if (!className) {
           hintEl.style.display = 'none';
+          setStartEnabled(false);
           return;
         }
-
-        const cleanClass = className.trim().toLowerCase();
-        const cleanSchool = (schoolName || '').trim().toLowerCase();
-
-        // 1. Verificação de duplicidade de observação no mesmo bimestre para a TURMA
-        const duplicateObs = (appState.observations || []).find(o => {
-          if (!o.className || o.className.trim().toLowerCase() !== cleanClass) return false;
-          if (cleanSchool && o.schoolName && o.schoolName.trim().toLowerCase() !== cleanSchool) return false;
-          const obsBimNum = (o.bimester || '').match(/([1-4])/);
-          if (!obsBimNum || obsBimNum[1] !== curBimNum) return false;
-          return o.status !== 'archived';
-        });
-        if (duplicateObs) {
-          hintEl.style.display = 'block';
-          hintEl.style.color = '#dc2626';
-          hintEl.innerHTML = `⚠️ Já existe uma observação (${duplicateObs.status === 'draft' ? 'rascunho em andamento' : 'concluída'}) para a turma ${className} no ${bimester}.`;
-          return;
-        }
-
-        // 2. Verificação de pré-requisito do bimestre anterior para a TURMA
-        if (curIdx > 0) {
-          const prevBimester = BIMESTERS[curIdx - 1];
-          const prevBimNum = prevBimester.match(/([1-4])/)[1];
-          const prevFinalized = (appState.observations || []).some(o => {
-            if (!o.className || o.className.trim().toLowerCase() !== cleanClass) return false;
-            if (cleanSchool && o.schoolName && o.schoolName.trim().toLowerCase() !== cleanSchool) return false;
-            const obsBimNum = (o.bimester || '').match(/([1-4])/);
-            if (!obsBimNum || obsBimNum[1] !== prevBimNum) return false;
-            return o.status === 'finalized' || o.status === 'concluida';
-          });
-
-          if (!prevFinalized) {
-            const prevDraft = (appState.observations || []).some(o => {
-              if (!o.className || o.className.trim().toLowerCase() !== cleanClass) return false;
-              if (cleanSchool && o.schoolName && o.schoolName.trim().toLowerCase() !== cleanSchool) return false;
-              const obsBimNum = (o.bimester || '').match(/([1-4])/);
-              if (!obsBimNum || obsBimNum[1] !== prevBimNum) return false;
-              return o.status === 'draft';
-            });
-
-            hintEl.style.display = 'block';
-            hintEl.style.color = '#dc2626';
-            if (prevDraft) {
-              hintEl.innerHTML = `🚫 Bloqueado: A observação da turma ${className} no <strong>${prevBimester}</strong> está em rascunho. Finalize-a antes de iniciar o ${bimester}.`;
-            } else {
-              hintEl.innerHTML = `🚫 Bloqueado: Necessário observar a turma ${className} no <strong>${prevBimester}</strong> antes de lançar o ${bimester}.`;
-            }
-            return;
-          }
-        }
-
-        // 3. Pré-requisito atendido para a TURMA
-        hintEl.style.display = 'block';
-        hintEl.style.color = '#16a34a';
-        if (curIdx <= 0) {
-          hintEl.innerHTML = `✅ Apto para o 1º Bimestre da turma (Diagnóstico Inicial).`;
-        } else {
-          const prevBimester = BIMESTERS[curIdx - 1];
-          hintEl.innerHTML = `✅ Pré-requisito atendido: Observação da turma no ${prevBimester} concluída.`;
-        }
-
       } else {
-        // FLUXO FORMADORA (COORDENADORA ACOMPANHADA)
         const targetNameEl = document.getElementById('setupTargetPerson');
-        const targetName = targetNameEl ? targetNameEl.value : '';
-
+        targetName = targetNameEl ? targetNameEl.value : '';
         if (!targetName) {
           hintEl.style.display = 'none';
+          setStartEnabled(false);
           return;
-        }
-
-        const cleanTarget = targetName.trim().toLowerCase();
-
-        // 1. Verificação de duplicidade de observação no mesmo bimestre
-        const duplicateObs = (appState.observations || []).find(o => {
-          if (!o.teacherName || o.teacherName.trim().toLowerCase() !== cleanTarget) return false;
-          const obsBimNum = (o.bimester || '').match(/([1-4])/);
-          if (!obsBimNum || obsBimNum[1] !== curBimNum) return false;
-          return o.status !== 'archived';
-        });
-        if (duplicateObs) {
-          hintEl.style.display = 'block';
-          hintEl.style.color = '#dc2626';
-          hintEl.innerHTML = `⚠️ Já existe um acompanhamento (${duplicateObs.status === 'draft' ? 'rascunho em andamento' : 'concluído'}) para ${targetName} no ${bimester}.`;
-          return;
-        }
-
-        // 2. Verificação de pré-requisito do bimestre anterior
-        if (curIdx > 0) {
-          const prevBimester = BIMESTERS[curIdx - 1];
-          const prevBimNum = prevBimester.match(/([1-4])/)[1];
-          const prevFinalized = (appState.observations || []).some(o => {
-            if (!o.teacherName || o.teacherName.trim().toLowerCase() !== cleanTarget) return false;
-            const obsBimNum = (o.bimester || '').match(/([1-4])/);
-            if (!obsBimNum || obsBimNum[1] !== prevBimNum) return false;
-            return o.status === 'finalized' || o.status === 'concluida';
-          });
-
-          if (!prevFinalized) {
-            const prevDraft = (appState.observations || []).some(o => {
-              if (!o.teacherName || o.teacherName.trim().toLowerCase() !== cleanTarget) return false;
-              const obsBimNum = (o.bimester || '').match(/([1-4])/);
-              if (!obsBimNum || obsBimNum[1] !== prevBimNum) return false;
-              return o.status === 'draft';
-            });
-
-            hintEl.style.display = 'block';
-            hintEl.style.color = '#dc2626';
-            if (prevDraft) {
-              hintEl.innerHTML = `🚫 Bloqueado: O acompanhamento de ${targetName} no <strong>${prevBimester}</strong> está em rascunho pendente. Finalize-o antes de iniciar o ${bimester}.`;
-            } else {
-              hintEl.innerHTML = `🚫 Bloqueado: Necessário acompanhar no <strong>${prevBimester}</strong> antes de lançar o ${bimester}.`;
-            }
-            return;
-          }
-        }
-
-        hintEl.style.display = 'block';
-        hintEl.style.color = '#16a34a';
-        if (curIdx <= 0) {
-          hintEl.innerHTML = `✅ Apto para o 1º Bimestre (Diagnóstico Inicial).`;
-        } else {
-          const prevBimester = BIMESTERS[curIdx - 1];
-          hintEl.innerHTML = `✅ Pré-requisito atendido: Acompanhamento do ${prevBimester} concluído.`;
         }
       }
+
+      // 2. Regra estrita: apenas 1 observação (formulário) por turma/alvo por bimestre
+      const existingObs = findExistingObservationForTargetInBimester({
+        roleKey: user.roleKey,
+        schoolName,
+        className,
+        targetName,
+        bimester,
+        academicYear: activeYear
+      });
+
+      const targetDisplay = user.roleKey === 'coordenador' ? `a turma ${className}` : targetName;
+
+      if (existingObs) {
+        const safeId = escapeNavHtml(existingObs.id).replace(/'/g, "\\'");
+        if (existingObs.status === 'draft') {
+          hintEl.style.display = 'block';
+          hintEl.className = 'setup-conflict-box is-draft';
+          hintEl.innerHTML = `
+            <div class="setup-conflict-title">Já existe um rascunho para ${escapeNavHtml(targetDisplay)} no ${escapeNavHtml(bimester)}</div>
+            <div class="setup-conflict-desc">
+              Só é permitida <strong>1 observação por turma em cada bimestre</strong>. Continue o rascunho em andamento ou apague-o para reiniciar do zero.
+            </div>
+            <div class="setup-conflict-actions">
+              <button type="button" class="btn btn-primary" onclick="resumeObservation('${safeId}', false)">Seguir com o rascunho →</button>
+              <button type="button" class="btn btn-secondary setup-btn-danger-outline" onclick="discardDraftAndRestartObservation('${safeId}')">Apagar rascunho e reiniciar</button>
+            </div>
+          `;
+        } else {
+          const doneDate = existingObs.date ? formatDateBR(existingObs.date) : '';
+          hintEl.style.display = 'block';
+          hintEl.className = 'setup-conflict-box is-blocked';
+          hintEl.innerHTML = `
+            <div class="setup-conflict-title">Observação já concluída no ${escapeNavHtml(bimester)}</div>
+            <div class="setup-conflict-desc">
+              Só é permitida <strong>1 observação por turma em cada bimestre</strong>. ${escapeNavHtml(targetDisplay)} já possui formulário finalizado${doneDate ? ' em ' + doneDate : ''}.
+            </div>
+            <div class="setup-conflict-actions">
+              <button type="button" class="btn btn-secondary" onclick="resumeObservation('${safeId}', true)">Visualizar observação concluída</button>
+            </div>
+          `;
+        }
+        setStartEnabled(false);
+        return;
+      }
+
+      // Apto para iniciar
+      hintEl.style.display = 'none';
+      hintEl.innerHTML = '';
+      setStartEnabled(true);
     }
 
 /**

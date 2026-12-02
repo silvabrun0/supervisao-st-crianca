@@ -69,7 +69,9 @@
           { id: '2.3.1', text: 'Permite acesso livre aos materiais para criação e brincadeira.' },
           { id: '2.3.2', text: 'Seleciona os materiais de acordo com a proposta e faixa etária — a maioria das crianças consegue usar com autonomia.' },
           { id: '2.3.3', text: 'Há cartazes/painéis na parede na altura das crianças com intenção de retomar rotinas, registros e combinados feitos com elas. (Rotina, Calendário, Chamadinha, Palavras do Cotidiano, Alfabetos, Números)' },
-          { id: '2.3.4', text: 'Os materiais estão acessíveis às crianças e são utilizados com intenção pedagógica (riscadores, pinceis, tintas, materiais não estruturados, brinquedos, blocos lógicos, alfabetos e números móveis), de forma variada, e favorecem a criação por parte das crianças.' }
+          { id: '2.3.4', text: 'Os materiais estão acessíveis às crianças e são utilizados com intenção pedagógica (riscadores, pinceis, tintas, materiais não estruturados, brinquedos, blocos lógicos, alfabetos e números móveis), de forma variada, e favorecem a criação por parte das crianças.' },
+          { id: '2.3.5', text: 'Nível de Predominância de Materiais', type: 'material_level' },
+          { id: '2.3.6', text: 'Tipo de Material Predominante', type: 'material_type' }
         ]
       }
     ]
@@ -98,19 +100,23 @@
       {
         id: '4.1',
         title: 'Interações Verbais e Físicas',
+        scaleType: 'binary',
+        positiveValue: 'no',
         criteria: [
-          { id: '4.1.1', text: 'Realiza interações verbais negativas.' },
-          { id: '4.1.2', text: 'Utiliza interações físicas inadequadas.' }
+          { id: '4.1.1', text: 'Realiza interações verbais negativas.', scaleType: 'binary', positiveValue: 'no' },
+          { id: '4.1.2', text: 'Utiliza interações físicas inadequadas.', scaleType: 'binary', positiveValue: 'no' }
         ]
       },
       {
         id: '4.2',
         title: 'Questões Étnico-raciais e de Gênero',
+        scaleType: 'binary',
+        positiveValue: 'yes',
         criteria: [
-          { id: '4.2.1', text: 'Respeita a diversidade étnico-racial: Não faz estigmatização ou ofensas.' },
-          { id: '4.2.2', text: 'Respeita a diversidade de gênero: Não faz estigmatização ou ofensas.' },
-          { id: '4.2.3', text: 'Respeita pessoas com deficiência: Não faz estigmatização ou ofensas.' },
-          { id: '4.2.4', text: 'Promove discussões e reflexões que fortalecem o respeito às diferenças, a empatia e o pensamento crítico, reconduzindo de forma educativa e acolhedora comportamentos discriminatórios e incentivando atitudes respeitosas' }
+          { id: '4.2.1', text: 'Respeita a diversidade étnico-racial: Não faz estigmatização ou ofensas.', scaleType: 'binary', positiveValue: 'yes' },
+          { id: '4.2.2', text: 'Respeita a diversidade de gênero: Não faz estigmatização ou ofensas.', scaleType: 'binary', positiveValue: 'yes' },
+          { id: '4.2.3', text: 'Respeita pessoas com deficiência: Não faz estigmatização ou ofensas.', scaleType: 'binary', positiveValue: 'yes' },
+          { id: '4.2.4', text: 'Promove discussões e reflexões que fortalecem o respeito às diferenças, a empatia e o pensamento crítico, reconduzindo de forma educativa e acolhedora comportamentos discriminatórios e incentivando atitudes respeitosas', scaleType: 'binary', positiveValue: 'yes' }
         ]
       },
       {
@@ -279,6 +285,197 @@ function getActiveSections(obs) {
   return obs.evaluatedType === "coordenador" ? (appState.activeSectionsCoordinator || DEFAULT_SECTIONS_COORDINATOR) : (appState.activeSectionsTeacher || DEFAULT_SECTIONS_TEACHER);
 }
 
+function isSpecialMaterialCriterion(crit) {
+  if (!crit) return false;
+  return crit.type === 'material_level' || crit.type === 'material_type' || crit.id === '2.3.5' || crit.id === '2.3.6';
+}
+
+// Faixas calibradas para consistência pura (sem 50% de Parcial na pontuação)
+const CONSISTENCY_THRESHOLDS = {
+  strong: 75,
+  attention: 50
+};
+
+/**
+ * Classifica um percentual de consistência nas faixas semânticas vigentes.
+ */
+function getConsistencyBand(pct) {
+  if (pct === null || pct === undefined || Number.isNaN(Number(pct))) {
+    return {
+      key: 'none',
+      color: 'var(--text-secondary)',
+      mutedColor: 'var(--ink-muted)',
+      inkColor: 'var(--ink-muted)',
+      bgColor: 'var(--bg-surface-subtle)',
+      borderColor: 'var(--border-rule)',
+      pillClass: 'pill-neutral',
+      label: 'Sem Observações Finalizadas',
+      severity: 'stable'
+    };
+  }
+  const num = Number(pct);
+  if (num >= CONSISTENCY_THRESHOLDS.strong) {
+    return {
+      key: 'strong',
+      color: 'var(--green)',
+      mutedColor: 'var(--green)',
+      inkColor: 'var(--sem-green-ink)',
+      bgColor: 'var(--sem-green-bg)',
+      borderColor: 'var(--sem-green-border)',
+      pillClass: 'pill-green',
+      label: 'Consistência Forte',
+      severity: 'stable'
+    };
+  }
+  if (num >= CONSISTENCY_THRESHOLDS.attention) {
+    return {
+      key: 'attention',
+      color: 'var(--yellow)',
+      mutedColor: 'var(--yellow)',
+      inkColor: 'var(--sem-amber-ink)',
+      bgColor: 'var(--sem-amber-bg)',
+      borderColor: 'var(--sem-amber-border)',
+      pillClass: 'pill-amber',
+      label: 'Atenção Necessária',
+      severity: 'warning'
+    };
+  }
+  return {
+    key: 'alert',
+    color: 'var(--red)',
+    mutedColor: 'var(--red)',
+    inkColor: 'var(--sem-red-ink)',
+    bgColor: 'var(--sem-red-bg)',
+    borderColor: 'var(--sem-red-border)',
+    pillClass: 'pill-red',
+    label: 'Alerta de Fragilidade',
+    severity: 'critical'
+  };
+}
+
+/**
+ * Resolve a configuração de escala de um critério (4 níveis padrão vs. binário Sim/Não/N/A em 4.1 e 4.2).
+ */
+function getCriterionScaleConfig(critOrId) {
+  const id = typeof critOrId === 'string' ? critOrId : (critOrId && critOrId.id ? String(critOrId.id) : '');
+  const scaleType = (typeof critOrId === 'object' && critOrId && critOrId.scaleType) ? critOrId.scaleType : null;
+  const positiveFromObj = (typeof critOrId === 'object' && critOrId && critOrId.positiveValue) ? critOrId.positiveValue : null;
+
+  if (scaleType === 'binary' || id.startsWith('4.1.') || id.startsWith('4.2.')) {
+    const positiveValue = positiveFromObj || (id.startsWith('4.1.') ? 'no' : 'yes');
+    return {
+      isBinary: true,
+      positiveValue,
+      negativeValue: positiveValue === 'yes' ? 'no' : 'yes'
+    };
+  }
+  return {
+    isBinary: false,
+    positiveValue: 'consistent',
+    negativeValue: 'not_done'
+  };
+}
+
+/**
+ * Normaliza qualquer resposta bruta ('consistent', 'partial', 'not_done', 'yes', 'no', 'na')
+ * para a categoria canônica de pontuação ('consistent' | 'partial' | 'not_done' | 'na' | null).
+ */
+function normalizeResponseToCanonicalCategory(rawVal, critOrId) {
+  if (!rawVal) return null;
+  const val = String(rawVal).trim();
+  if (!val) return null;
+  if (val === 'na' || val === 'nao_observado') return 'na';
+
+  const cfg = getCriterionScaleConfig(critOrId);
+  if (cfg.isBinary) {
+    if (val === 'yes') return cfg.positiveValue === 'yes' ? 'consistent' : 'not_done';
+    if (val === 'no') return cfg.positiveValue === 'no' ? 'consistent' : 'not_done';
+    // Retrocompatibilidade com registros legados
+    if (val === 'consistent' || val === 'partial' || val === 'not_done') return val;
+    return null;
+  }
+
+  if (val === 'consistent' || val === 'yes') return 'consistent';
+  if (val === 'partial') return 'partial';
+  if (val === 'not_done' || val === 'no') return 'not_done';
+  return null;
+}
+
+/**
+ * Retorna rótulos e classes visuais para exibição de uma resposta individual.
+ */
+function formatCriterionResponseMeta(rawVal, critOrId, isCoordinator = false) {
+  const cfg = getCriterionScaleConfig(critOrId);
+  const canonical = normalizeResponseToCanonicalCategory(rawVal, critOrId);
+
+  if (!rawVal || !canonical) {
+    return {
+      label: 'Sem resposta',
+      shortLabel: '—',
+      badgeClass: 'is-empty',
+      canonicalCategory: null,
+      isBinary: cfg.isBinary
+    };
+  }
+
+  if (canonical === 'na') {
+    return {
+      label: 'Não se Aplica',
+      shortLabel: 'N/A',
+      badgeClass: 'is-na',
+      canonicalCategory: 'na',
+      isBinary: cfg.isBinary
+    };
+  }
+
+  if (cfg.isBinary) {
+    if (rawVal === 'yes') {
+      return {
+        label: 'Sim',
+        shortLabel: 'Sim',
+        badgeClass: cfg.positiveValue === 'yes' ? 'is-consistent' : 'is-notdone',
+        canonicalCategory: canonical,
+        isBinary: true
+      };
+    }
+    if (rawVal === 'no') {
+      return {
+        label: 'Não',
+        shortLabel: 'Não',
+        badgeClass: cfg.positiveValue === 'no' ? 'is-consistent' : 'is-notdone',
+        canonicalCategory: canonical,
+        isBinary: true
+      };
+    }
+  }
+
+  if (canonical === 'consistent') {
+    return {
+      label: isCoordinator ? 'Sim / Consistente' : 'Consistente',
+      shortLabel: 'Consist.',
+      badgeClass: 'is-consistent',
+      canonicalCategory: 'consistent',
+      isBinary: cfg.isBinary
+    };
+  }
+  if (canonical === 'partial') {
+    return {
+      label: 'Parcial',
+      shortLabel: 'Parcial',
+      badgeClass: 'is-partial',
+      canonicalCategory: 'partial',
+      isBinary: cfg.isBinary
+    };
+  }
+  return {
+    label: isCoordinator ? 'Não / Não Realizado' : 'Não Realizado',
+    shortLabel: 'Não realiz.',
+    badgeClass: 'is-notdone',
+    canonicalCategory: 'not_done',
+    isBinary: cfg.isBinary
+  };
+}
+
 // Orientações formativas contextuais para superação do mecanicismo ("Ficha Denise" - Pilar 23)
 // Mantém 100% intactos os enunciados canônicos da matriz docente.
 const ANTI_MECHANISM_GUIDANCE = {
@@ -362,6 +559,17 @@ const ANTI_MECHANISM_GUIDANCE = {
         roleTitle: 'Formadora Pedagógica',
         avatarText: 'FP',
         school: 'Polo Regional 1 (Norte)',
+        supervisor: 'Helena Martins'
+      },
+      beatriz: {
+        id: 'beatriz',
+        email: 'beatriz@teste.com',
+        password: '123456',
+        name: 'Beatriz Nogueira',
+        roleKey: 'formador',
+        roleTitle: 'Formadora Pedagógica',
+        avatarText: 'BN',
+        school: 'Polo Regional 2 (Sul)',
         supervisor: 'Helena Martins'
       },
       helena: {

@@ -69,7 +69,9 @@
           { id: '2.3.1', text: 'Permite acesso livre aos materiais para criação e brincadeira.' },
           { id: '2.3.2', text: 'Seleciona os materiais de acordo com a proposta e faixa etária — a maioria das crianças consegue usar com autonomia.' },
           { id: '2.3.3', text: 'Há cartazes/painéis na parede na altura das crianças com intenção de retomar rotinas, registros e combinados feitos com elas. (Rotina, Calendário, Chamadinha, Palavras do Cotidiano, Alfabetos, Números)' },
-          { id: '2.3.4', text: 'Os materiais estão acessíveis às crianças e são utilizados com intenção pedagógica (riscadores, pinceis, tintas, materiais não estruturados, brinquedos, blocos lógicos, alfabetos e números móveis), de forma variada, e favorecem a criação por parte das crianças.' }
+          { id: '2.3.4', text: 'Os materiais estão acessíveis às crianças e são utilizados com intenção pedagógica (riscadores, pinceis, tintas, materiais não estruturados, brinquedos, blocos lógicos, alfabetos e números móveis), de forma variada, e favorecem a criação por parte das crianças.' },
+          { id: '2.3.5', text: 'Nível de Predominância de Materiais', type: 'material_level' },
+          { id: '2.3.6', text: 'Tipo de Material Predominante', type: 'material_type' }
         ]
       }
     ]
@@ -98,19 +100,23 @@
       {
         id: '4.1',
         title: 'Interações Verbais e Físicas',
+        scaleType: 'binary',
+        positiveValue: 'no',
         criteria: [
-          { id: '4.1.1', text: 'Realiza interações verbais negativas.' },
-          { id: '4.1.2', text: 'Utiliza interações físicas inadequadas.' }
+          { id: '4.1.1', text: 'Realiza interações verbais negativas.', scaleType: 'binary', positiveValue: 'no' },
+          { id: '4.1.2', text: 'Utiliza interações físicas inadequadas.', scaleType: 'binary', positiveValue: 'no' }
         ]
       },
       {
         id: '4.2',
         title: 'Questões Étnico-raciais e de Gênero',
+        scaleType: 'binary',
+        positiveValue: 'yes',
         criteria: [
-          { id: '4.2.1', text: 'Respeita a diversidade étnico-racial: Não faz estigmatização ou ofensas.' },
-          { id: '4.2.2', text: 'Respeita a diversidade de gênero: Não faz estigmatização ou ofensas.' },
-          { id: '4.2.3', text: 'Respeita pessoas com deficiência: Não faz estigmatização ou ofensas.' },
-          { id: '4.2.4', text: 'Promove discussões e reflexões que fortalecem o respeito às diferenças, a empatia e o pensamento crítico, reconduzindo de forma educativa e acolhedora comportamentos discriminatórios e incentivando atitudes respeitosas' }
+          { id: '4.2.1', text: 'Respeita a diversidade étnico-racial: Não faz estigmatização ou ofensas.', scaleType: 'binary', positiveValue: 'yes' },
+          { id: '4.2.2', text: 'Respeita a diversidade de gênero: Não faz estigmatização ou ofensas.', scaleType: 'binary', positiveValue: 'yes' },
+          { id: '4.2.3', text: 'Respeita pessoas com deficiência: Não faz estigmatização ou ofensas.', scaleType: 'binary', positiveValue: 'yes' },
+          { id: '4.2.4', text: 'Promove discussões e reflexões que fortalecem o respeito às diferenças, a empatia e o pensamento crítico, reconduzindo de forma educativa e acolhedora comportamentos discriminatórios e incentivando atitudes respeitosas', scaleType: 'binary', positiveValue: 'yes' }
         ]
       },
       {
@@ -257,12 +263,247 @@ const DEFAULT_SECTIONS_COORDINATOR = [
         ]
       }
     ]
+  },
+  {
+    key: 'superacao_mecanicismo',
+    title: 'Alinhamento Pedagógico e Superação do Mecanicismo',
+    subSections: [
+      {
+        id: '8',
+        title: 'Enfrentamento ao Mecanicismo',
+        criteria: [
+          { id: '8.1', text: 'Diagnostica e desestimula práticas mecanicistas na UE (ex.: cópia mecânica do quadro, treino repetitivo do nome ou folhas descontextualizadas)?' },
+          { id: '8.2', text: 'Orienta os docentes a promoverem escrita espontânea, oralidade, perguntas abertas e criação autoral em vez de exercícios de repetição?' },
+          { id: '8.3', text: 'Acompanha a organização de cantos diversificados e a redução de tempos ociosos de espera nas rotinas das turmas?' }
+        ]
+      }
+    ]
   }
 ];
 function getActiveSections(obs) {
   if (!obs) return appState.activeSectionsTeacher || DEFAULT_SECTIONS_TEACHER;
   return obs.evaluatedType === "coordenador" ? (appState.activeSectionsCoordinator || DEFAULT_SECTIONS_COORDINATOR) : (appState.activeSectionsTeacher || DEFAULT_SECTIONS_TEACHER);
 }
+
+function isSpecialMaterialCriterion(crit) {
+  if (!crit) return false;
+  return crit.type === 'material_level' || crit.type === 'material_type' || crit.id === '2.3.5' || crit.id === '2.3.6';
+}
+
+// Faixas calibradas para consistência pura (sem 50% de Parcial na pontuação)
+const CONSISTENCY_THRESHOLDS = {
+  strong: 75,
+  attention: 50
+};
+
+/**
+ * Classifica um percentual de consistência nas faixas semânticas vigentes.
+ */
+function getConsistencyBand(pct) {
+  if (pct === null || pct === undefined || Number.isNaN(Number(pct))) {
+    return {
+      key: 'none',
+      color: 'var(--text-secondary)',
+      mutedColor: 'var(--ink-muted)',
+      inkColor: 'var(--ink-muted)',
+      bgColor: 'var(--bg-surface-subtle)',
+      borderColor: 'var(--border-rule)',
+      pillClass: 'pill-neutral',
+      label: 'Sem Observações Finalizadas',
+      severity: 'stable'
+    };
+  }
+  const num = Number(pct);
+  if (num >= CONSISTENCY_THRESHOLDS.strong) {
+    return {
+      key: 'strong',
+      color: 'var(--green)',
+      mutedColor: 'var(--green)',
+      inkColor: 'var(--sem-green-ink)',
+      bgColor: 'var(--sem-green-bg)',
+      borderColor: 'var(--sem-green-border)',
+      pillClass: 'pill-green',
+      label: 'Consistência Forte',
+      severity: 'stable'
+    };
+  }
+  if (num >= CONSISTENCY_THRESHOLDS.attention) {
+    return {
+      key: 'attention',
+      color: 'var(--yellow)',
+      mutedColor: 'var(--yellow)',
+      inkColor: 'var(--sem-amber-ink)',
+      bgColor: 'var(--sem-amber-bg)',
+      borderColor: 'var(--sem-amber-border)',
+      pillClass: 'pill-amber',
+      label: 'Atenção Necessária',
+      severity: 'warning'
+    };
+  }
+  return {
+    key: 'alert',
+    color: 'var(--red)',
+    mutedColor: 'var(--red)',
+    inkColor: 'var(--sem-red-ink)',
+    bgColor: 'var(--sem-red-bg)',
+    borderColor: 'var(--sem-red-border)',
+    pillClass: 'pill-red',
+    label: 'Alerta de Fragilidade',
+    severity: 'critical'
+  };
+}
+
+/**
+ * Resolve a configuração de escala de um critério (4 níveis padrão vs. binário Sim/Não/N/A em 4.1 e 4.2).
+ */
+function getCriterionScaleConfig(critOrId) {
+  const id = typeof critOrId === 'string' ? critOrId : (critOrId && critOrId.id ? String(critOrId.id) : '');
+  const scaleType = (typeof critOrId === 'object' && critOrId && critOrId.scaleType) ? critOrId.scaleType : null;
+  const positiveFromObj = (typeof critOrId === 'object' && critOrId && critOrId.positiveValue) ? critOrId.positiveValue : null;
+
+  if (scaleType === 'binary' || id.startsWith('4.1.') || id.startsWith('4.2.')) {
+    const positiveValue = positiveFromObj || (id.startsWith('4.1.') ? 'no' : 'yes');
+    return {
+      isBinary: true,
+      positiveValue,
+      negativeValue: positiveValue === 'yes' ? 'no' : 'yes'
+    };
+  }
+  return {
+    isBinary: false,
+    positiveValue: 'consistent',
+    negativeValue: 'not_done'
+  };
+}
+
+/**
+ * Normaliza qualquer resposta bruta ('consistent', 'partial', 'not_done', 'yes', 'no', 'na')
+ * para a categoria canônica de pontuação ('consistent' | 'partial' | 'not_done' | 'na' | null).
+ */
+function normalizeResponseToCanonicalCategory(rawVal, critOrId) {
+  if (!rawVal) return null;
+  const val = String(rawVal).trim();
+  if (!val) return null;
+  if (val === 'na' || val === 'nao_observado') return 'na';
+
+  const cfg = getCriterionScaleConfig(critOrId);
+  if (cfg.isBinary) {
+    if (val === 'yes') return cfg.positiveValue === 'yes' ? 'consistent' : 'not_done';
+    if (val === 'no') return cfg.positiveValue === 'no' ? 'consistent' : 'not_done';
+    // Retrocompatibilidade com registros legados
+    if (val === 'consistent' || val === 'partial' || val === 'not_done') return val;
+    return null;
+  }
+
+  if (val === 'consistent' || val === 'yes') return 'consistent';
+  if (val === 'partial') return 'partial';
+  if (val === 'not_done' || val === 'no') return 'not_done';
+  return null;
+}
+
+/**
+ * Retorna rótulos e classes visuais para exibição de uma resposta individual.
+ */
+function formatCriterionResponseMeta(rawVal, critOrId, isCoordinator = false) {
+  const cfg = getCriterionScaleConfig(critOrId);
+  const canonical = normalizeResponseToCanonicalCategory(rawVal, critOrId);
+
+  if (!rawVal || !canonical) {
+    return {
+      label: 'Sem resposta',
+      shortLabel: '—',
+      badgeClass: 'is-empty',
+      canonicalCategory: null,
+      isBinary: cfg.isBinary
+    };
+  }
+
+  if (canonical === 'na') {
+    return {
+      label: 'Não se Aplica',
+      shortLabel: 'N/A',
+      badgeClass: 'is-na',
+      canonicalCategory: 'na',
+      isBinary: cfg.isBinary
+    };
+  }
+
+  if (cfg.isBinary) {
+    if (rawVal === 'yes') {
+      return {
+        label: 'Sim',
+        shortLabel: 'Sim',
+        badgeClass: cfg.positiveValue === 'yes' ? 'is-consistent' : 'is-notdone',
+        canonicalCategory: canonical,
+        isBinary: true
+      };
+    }
+    if (rawVal === 'no') {
+      return {
+        label: 'Não',
+        shortLabel: 'Não',
+        badgeClass: cfg.positiveValue === 'no' ? 'is-consistent' : 'is-notdone',
+        canonicalCategory: canonical,
+        isBinary: true
+      };
+    }
+  }
+
+  if (canonical === 'consistent') {
+    return {
+      label: isCoordinator ? 'Sim / Consistente' : 'Consistente',
+      shortLabel: 'Consist.',
+      badgeClass: 'is-consistent',
+      canonicalCategory: 'consistent',
+      isBinary: cfg.isBinary
+    };
+  }
+  if (canonical === 'partial') {
+    return {
+      label: 'Parcial',
+      shortLabel: 'Parcial',
+      badgeClass: 'is-partial',
+      canonicalCategory: 'partial',
+      isBinary: cfg.isBinary
+    };
+  }
+  return {
+    label: isCoordinator ? 'Não / Não Realizado' : 'Não Realizado',
+    shortLabel: 'Não realiz.',
+    badgeClass: 'is-notdone',
+    canonicalCategory: 'not_done',
+    isBinary: cfg.isBinary
+  };
+}
+
+// Orientações formativas contextuais para superação do mecanicismo ("Ficha Denise" - Pilar 23)
+// Mantém 100% intactos os enunciados canônicos da matriz docente.
+const ANTI_MECHANISM_GUIDANCE = {
+  '1.3.1': {
+    badge: 'Escrita espontânea vs. cópia mecânica',
+    title: 'Diferencie elaboração infantil de treino repetitivo',
+    observePractice: 'Observe se as crianças elaboram hipóteses próprias sobre a escrita (desenhos, garatujas, letras móveis, listas e textos coletivos com sentido social) e expressam suas ideias oralmente.',
+    avoidMechanism: 'Sinal de alerta ("Ficha Denise"): cópia mecânica do quadro, treino isolado e repetitivo do próprio nome em folha xerocada ou leitura artificial de palavras soltas sem contexto.'
+  },
+  '1.1.2': {
+    badge: 'Escuta e perguntas abertas',
+    title: 'Instigue curiosidade e formulação de hipóteses',
+    observePractice: 'Priorize perguntas que abrem múltiplas respostas ("Por que você acha que aconteceu isso?", "Como podemos testar?") e dê tempo para a criança argumentar e ouvir os colegas.',
+    avoidMechanism: 'Evite perguntas fechadas em coro ou testes mecânicos de memorização que reduzem a roda a respostas únicas de "sim/não" ou repetição automática.'
+  },
+  '2.1.4': {
+    badge: 'Fluidez da rotina e tempos de espera',
+    title: 'Elimine filas e tempos ociosos prolongados',
+    observePractice: 'Verifique se há propostas paralelas significativas (cantos de livros, desenho livre, jogos exploratórios) disponíveis enquanto o docente media pequenos grupos ou momentos individuais.',
+    avoidMechanism: 'Tempo ocioso passivo (crianças aguardando sentadas em fila ou de braços cruzados nas mesas até a próxima tarefa coletiva padronizada).'
+  },
+  '2.3.4': {
+    badge: 'Cantos diversificados e autoria',
+    title: 'Garanta acesso ativo a materiais variados',
+    observePractice: 'Confirme se cantos temáticos e riscadores, tintas, blocos lógicos, alfabetos móveis e materiais não estruturados estão na altura das crianças para criação e investigação autônoma.',
+    avoidMechanism: 'Substituição sistemática de materiais expressivos e cantos por folhas padronizadas de pontilhado, treino motor ou colorir com modelo único.'
+  }
+};
 
     const SYNTHESIS_LEVELS = [
       { level: 1, title: 'Nível 1: Uso exclusivo de folhas pré-prontas (xerox)', desc: 'Atividades totalmente estruturadas (ligue, pinte, complete) sem variação ou escolha de materiais pelas crianças.' },
@@ -320,6 +561,17 @@ function getActiveSections(obs) {
         school: 'Polo Regional 1 (Norte)',
         supervisor: 'Helena Martins'
       },
+      beatriz: {
+        id: 'beatriz',
+        email: 'beatriz@teste.com',
+        password: '123456',
+        name: 'Beatriz Nogueira',
+        roleKey: 'formador',
+        roleTitle: 'Formadora Pedagógica',
+        avatarText: 'BN',
+        school: 'Polo Regional 2 (Sul)',
+        supervisor: 'Helena Martins'
+      },
       helena: {
         id: 'helena',
         email: 'helena@teste.com',
@@ -341,6 +593,67 @@ function getActiveSections(obs) {
         avatarText: 'NE',
         school: 'Núcleo de Educação Infantil',
         supervisor: 'Helena Martins'
+      },
+      coord_teste: {
+        id: 'coord_teste',
+        email: 'coordenador.teste@patos.pb',
+        password: '123456',
+        name: 'Coordenação Teste (Homologação)',
+        roleKey: 'coordenador',
+        roleTitle: 'Coordenação Pedagógica (Homologação)',
+        avatarText: 'CH',
+        school: 'CEI Professora Maria de Lourdes',
+        supervisor: 'Clarice Barbosa',
+        isSandbox: true
+      },
+      formador_teste: {
+        id: 'formador_teste',
+        email: 'formador.teste@patos.pb',
+        password: '123456',
+        name: 'Formadora Teste (Homologação)',
+        roleKey: 'formador',
+        roleTitle: 'Formadora Pedagógica (Homologação)',
+        avatarText: 'FH',
+        school: 'Polo Regional 1 (Norte)',
+        supervisor: 'Helena Martins',
+        isSandbox: true
+      },
+      nucleo_teste: {
+        id: 'nucleo_teste',
+        email: 'nucleo.teste@patos.pb',
+        password: '123456',
+        name: 'Núcleo EI Teste (Homologação)',
+        roleKey: 'nucleo_ei',
+        roleTitle: 'Coordenação do Núcleo de EI (Homologação)',
+        avatarText: 'NH',
+        school: 'Secretaria Municipal de Educação',
+        supervisor: 'Secretário de Educação',
+        isSandbox: true
+      },
+      gestor_teste: {
+        id: 'gestor_teste',
+        email: 'gestor.teste@patos.pb',
+        password: '123456',
+        name: 'Gestor Escolar Teste (Homologação)',
+        roleKey: 'gestor',
+        roleTitle: 'Gestor(a) Escolar',
+        avatarText: 'GE',
+        escolaId: 'ue-1',
+        school: 'CEI Professora Maria de Lourdes',
+        supervisor: 'Secretaria Municipal de Educação',
+        isSandbox: true
+      },
+      rafael_suprimentos: {
+        id: 'rafael_suprimentos',
+        email: 'suprimentos.teste@patos.pb',
+        password: '123456',
+        name: 'Rafael · Suprimentos SEMED',
+        roleKey: 'suprimentos',
+        roleTitle: 'Setor de Suprimentos (SEMED)',
+        avatarText: 'RS',
+        school: 'Secretaria Municipal de Educação (SEMED)',
+        supervisor: 'Helena Martins',
+        isSandbox: true
       }
     };
 

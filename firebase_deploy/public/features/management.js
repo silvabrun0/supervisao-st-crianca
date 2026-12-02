@@ -157,123 +157,90 @@
           const currentClass = schoolClasses.find(c => c.id === selectedClassId) || schoolClasses[0];
 
           let detailHtml = '';
-          if (activeViewMode === 'class' && currentClass) {
-            const clsTot = typeof currentClass.totalStudents === 'number' ? currentClass.totalStudents : 20;
-            const clsInc = typeof currentClass.inclusiveStudents === 'number' ? currentClass.inclusiveStudents : 0;
-            const clsReg = Math.max(0, clsTot - clsInc);
-            const clsTeachers = Array.isArray(currentClass.teachers) && currentClass.teachers.length > 0 ? currentClass.teachers.join(', ') : 'Aguardando atribuição';
+          if (activeViewMode === 'class') {
+            if (currentClass) {
+              const clsTot = typeof currentClass.totalStudents === 'number' ? currentClass.totalStudents : 20;
+              const clsInc = typeof currentClass.inclusiveStudents === 'number' ? currentClass.inclusiveStudents : 0;
+              const clsReg = Math.max(0, clsTot - clsInc);
+              const clsTeachers = Array.isArray(currentClass.teachers) && currentClass.teachers.length > 0 ? currentClass.teachers.join(', ') : 'Aguardando atribuição';
 
-            detailHtml = `
-              <div style="background:var(--gestao-ground); border:1px solid var(--border); border-radius:10px; padding:16px; margin-bottom:16px;">
-                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
-                  <div>
-                    <h4 style="margin:0; font-size:15px; font-weight:800; color:var(--primary-dark);">${currentClass.name}</h4>
-                    <span style="font-size:12px; color:var(--text-secondary);">${currentClass.stage || 'Educação Infantil'} · ${currentClass.shift || 'Parcial'}</span>
-                  </div>
-                  <button class="btn btn-secondary" style="font-size:11px; padding:5px 10px;" onclick="openEditClassModal('${currentClass.id}')">
-                    <svg class="btn-icon-sm" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="display:inline-block; vertical-align:middle; margin-right:4px;"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
-                    Editar Turma
-                  </button>
+              detailHtml = `
+                <div class="school-class-summary-head">
+                  <h4 class="school-class-summary-title">${currentClass.name}</h4>
+                  <span class="school-class-summary-meta">${currentClass.stage || 'Educação Infantil'} · ${currentClass.shift || 'Parcial'}</span>
                 </div>
-                <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(0, 1fr)); gap:10px;">
-                  <div class="stat-box-hallmark">
-                    <div class="stat-label-hallmark">Total de alunos</div>
-                    <div class="stat-value-hallmark accent">${clsTot}</div>
-                    <div style="font-size:10px; color:var(--text-secondary);">Crianças matriculadas</div>
+                <div class="school-metrics-grid">
+                  <div class="stat-box-hallmark school-metric-card">
+                    <div class="stat-label-hallmark school-metric-label">Total de alunos</div>
+                    <div class="stat-value-hallmark school-metric-value accent">${clsTot}</div>
+                    <div class="school-metric-sub">Matriculados</div>
                   </div>
-                  <div class="stat-box-hallmark">
-                    <div class="stat-label-hallmark">Necessidades especiais</div>
-                    <div class="stat-value-hallmark active">${clsInc}</div>
-                    <div style="font-size:10px; color:var(--text-secondary);">${clsInc > 0 ? 'Público AEE nesta turma' : 'Nenhum aluno AEE'}</div>
+                  <div class="stat-box-hallmark school-metric-card">
+                    <div class="stat-label-hallmark school-metric-label">Diversidade Funcional</div>
+                    <div class="stat-value-hallmark school-metric-value active">${clsInc}</div>
+                    <div class="school-metric-sub">${clsInc > 0 ? 'Diversidade Funcional' : 'Sem Diversidade Funcional'}</div>
                   </div>
-                  <div class="stat-box-hallmark">
-                    <div class="stat-label-hallmark">Alunos regulares</div>
-                    <div class="stat-value-hallmark" style="color:var(--text-secondary);">${clsReg}</div>
-                    <div style="font-size:10px; color:var(--text-secondary);">Sem necessidade especial</div>
+                  <div class="stat-box-hallmark school-metric-card">
+                    <div class="stat-label-hallmark school-metric-label">Alunos regulares</div>
+                    <div class="stat-value-hallmark school-metric-value" style="color:var(--text-secondary);">${clsReg}</div>
+                    <div class="school-metric-sub">Sem Diversidade Funcional</div>
                   </div>
-                  <div class="stat-box-hallmark">
-                    <div class="stat-label-hallmark">Docentes regentes</div>
-                    <div style="font-size:12px; font-weight:700; color:var(--text-primary); margin-top:6px; line-height:1.3;">${clsTeachers}</div>
+                  <div class="stat-box-hallmark school-metric-card">
+                    <div class="stat-label-hallmark school-metric-label">Docentes regentes</div>
+                    <div class="school-metric-text">${clsTeachers}</div>
+                    <div class="school-metric-sub">${currentClass.shift || 'Parcial'}</div>
                   </div>
                 </div>
-              </div>
-            `;
+              `;
+            } else {
+              detailHtml = `<div class="school-empty-state">Nenhuma turma cadastrada nesta unidade escolar.</div>`;
+            }
           } else {
             detailHtml = `
-              <!-- Grid de Métricas Agregadas da UE -->
-              <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(0, 1fr)); gap:14px; margin-bottom:20px;">
-                <div class="stat-box-hallmark">
-                  <div class="stat-label-hallmark">Alunos matriculados (soma)</div>
-                  <div class="stat-value-hallmark accent">${agg.totalStudents}</div>
-                  <div style="font-size:11px; color:var(--text-secondary); margin-top:4px;">Somatório de todas as ${agg.totalClasses} turmas</div>
+              <div class="school-metrics-grid">
+                <div class="stat-box-hallmark school-metric-card">
+                  <div class="stat-label-hallmark school-metric-label">Alunos matriculados</div>
+                  <div class="stat-value-hallmark school-metric-value accent">${agg.totalStudents}</div>
+                  <div class="school-metric-sub">Em ${agg.totalClasses} ${agg.totalClasses === 1 ? 'turma' : 'turmas'}</div>
                 </div>
-
-                <div class="stat-box-hallmark">
-                  <div class="stat-label-hallmark">Educação inclusiva / AEE</div>
-                  <div class="stat-value-hallmark active">${agg.inclusiveStudents} <span style="font-size:13px; font-weight:600; color:var(--text-secondary);">(${agg.inclusionRate}%)</span></div>
-                  <div style="font-size:11px; color:var(--text-secondary); margin-top:4px;">Crianças com necessidades especiais</div>
+                <div class="stat-box-hallmark school-metric-card">
+                  <div class="stat-label-hallmark school-metric-label">Diversidade Funcional</div>
+                  <div class="stat-value-hallmark school-metric-value active">${agg.inclusiveStudents} <span class="school-metric-pct">(${agg.inclusionRate}%)</span></div>
+                  <div class="school-metric-sub">Diversidade Funcional</div>
                 </div>
-
-                <div class="stat-box-hallmark">
-                  <div class="stat-label-hallmark">Turmas em atividade</div>
-                  <div class="stat-value-hallmark purple">${agg.totalClasses}</div>
-                  <div style="font-size:11px; color:var(--text-secondary); margin-top:4px;">Turmas ativas sob sua gestão</div>
+                <div class="stat-box-hallmark school-metric-card">
+                  <div class="stat-label-hallmark school-metric-label">Turmas ativas</div>
+                  <div class="stat-value-hallmark school-metric-value purple">${agg.totalClasses}</div>
+                  <div class="school-metric-sub">Sob sua gestão</div>
                 </div>
-
-                <div class="stat-box-hallmark">
-                  <div class="stat-label-hallmark">Docentes na UE</div>
-                  <div class="stat-value-hallmark" style="color:#D97706;">${agg.teachersCount}</div>
-                  <div style="font-size:11px; color:var(--text-secondary); margin-top:4px;">Professoras titulares lotadas</div>
+                <div class="stat-box-hallmark school-metric-card">
+                  <div class="stat-label-hallmark school-metric-label">Docentes</div>
+                  <div class="stat-value-hallmark school-metric-value" style="color:#D97706;">${agg.teachersCount}</div>
+                  <div class="school-metric-sub">Regentes titulares</div>
                 </div>
               </div>
             `;
           }
 
           coordContainer.innerHTML = `
-            <div class="card" style="border-top: 3px solid var(--primary); padding: 20px;">
-              <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:12px; margin-bottom:16px;">
-                <div>
-                  <div style="display:flex; align-items:center; gap:8px;">
-                    <svg class="btn-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18M3 7l9-4 9 4v14M9 21V9h6v12"/></svg>
-                    <h3 style="font-size:18px; font-weight:800; color:var(--primary-dark); margin:0; display:flex; align-items:center;">
-                      <span>${myUnit.name}</span>
-                      <button type="button" class="btn-platform-info" onclick="openPlatformInfoModal('Caracterização da Unidade Escolar', 'Caracterização calculada a partir do somatório canônico de turmas da unidade escolar.')" aria-label="Informações sobre caracterização da escola">
-                        <svg class="info-pictogram" viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
-                      </button>
-                    </h3>
-                  </div>
-                  <p class="platform-info-text" style="font-size:12px; color:var(--text-secondary); margin:4px 0 0 0;">Caracterização calculada a partir do somatório canônico de turmas da unidade escolar.</p>
+            <div class="card school-coord-card" style="border-top: 3px solid var(--primary); padding: 20px;">
+              <div class="school-mode-toolbar">
+                <div class="school-mode-switch" role="tablist" aria-label="Modo de visualização dos índices">
+                  <button type="button" role="tab" aria-selected="${activeViewMode !== 'class'}" class="school-mode-switch-btn ${activeViewMode !== 'class' ? 'active' : ''}" onclick="setCoordinatorCharView('aggregated')">
+                    Índices gerais
+                  </button>
+                  <button type="button" role="tab" aria-selected="${activeViewMode === 'class'}" class="school-mode-switch-btn ${activeViewMode === 'class' ? 'active' : ''}" onclick="setCoordinatorCharView('class')">
+                    Por turma
+                  </button>
                 </div>
-                
-                <!-- Seletor de Modo de Visualização da Coordenadora -->
-                <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-                  <div class="btn-group" style="display:inline-flex; border:1px solid var(--border); border-radius:8px; overflow:hidden;">
-                    <button class="btn btn-secondary ${activeViewMode === 'aggregated' ? 'active' : ''}" style="font-size:11px; padding:6px 12px; border:none; ${activeViewMode === 'aggregated' ? 'background:var(--primary); color:#FFF;' : ''}" onclick="setCoordinatorCharView('aggregated')">
-                      Consolidado da Escola
-                    </button>
-                    <button class="btn btn-secondary ${activeViewMode === 'class' ? 'active' : ''}" style="font-size:11px; padding:6px 12px; border:none; ${activeViewMode === 'class' ? 'background:var(--primary); color:#FFF;' : ''}" onclick="setCoordinatorCharView('class')">
-                      Especificar por Turma
-                    </button>
-                  </div>
-                  ${activeViewMode === 'class' ? `
-                    <select id="coordCharClassSelect" class="form-select" style="font-size:12px; padding:5px 10px; width:auto;" onchange="setCoordinatorCharClass(this.value)">
-                      ${schoolClasses.map(c => `<option value="${c.id}" ${c.id === (currentClass ? currentClass.id : '') ? 'selected' : ''}>${c.name}</option>`).join('')}
-                    </select>
-                  ` : ''}
-                </div>
+                ${activeViewMode === 'class' && schoolClasses.length > 0 ? `
+                  <select id="coordCharClassSelect" class="form-select school-class-select" style="width:auto;" onchange="setCoordinatorCharClass(this.value)">
+                    ${schoolClasses.map(c => `<option value="${c.id}" ${c.id === (currentClass ? currentClass.id : '') ? 'selected' : ''}>${c.name}</option>`).join('')}
+                  </select>
+                ` : ''}
               </div>
 
               ${detailHtml}
-
-              <div class="form-group" style="margin-bottom:12px;">
-                <label class="form-label" style="font-size:12px;">Endereço / Bairro da Unidade Escolar</label>
-                <div style="display:flex; gap:10px;">
-                  <input type="text" id="coordUnitAddress" class="form-input" value="${myUnit.address || ''}" placeholder="Ex: Bairro Alto das Flores, Rua das Acácias, nº 120">
-                  <button class="btn btn-primary" onclick="saveSchoolAddressOnly()" style="font-size:12px; padding:8px 14px; white-space:nowrap;">
-                    Salvar Endereço
-                  </button>
-                </div>
-              </div>
             </div>
           `;
         }
@@ -459,7 +426,7 @@
       if (classesCountEl) classesCountEl.innerText = `${unitClasses.length} turma(s)`;
       if (teachersCountEl) teachersCountEl.innerText = `${unitTeachers.length} docente(s)`;
       if (studentsEl) {
-        studentsEl.innerText = `${unitAgg.totalStudents} (${unitAgg.inclusiveStudents} AEE)`;
+        studentsEl.innerText = `${unitAgg.totalStudents} (${unitAgg.inclusiveStudents} Diversidade Funcional)`;
       }
 
       // Renderização da Tabela de Turmas & Docentes Atribuídos
@@ -509,11 +476,11 @@
             tr.innerHTML = `
               <td>
                 <strong style="color:var(--primary-dark); font-size:13px;">${cls.name}</strong><br>
-                <span class="badge-hallmark-neutral">${cls.stage || 'Educação Infantil'}</span>
+                ${formatStageBadge(cls)}
               </td>
               <td>
                 <strong style="color:var(--badge-accent-ink);">${clsTot} alunos</strong>
-                ${clsInc > 0 ? `<br><span class="badge-hallmark-active">${clsInc} com AEE</span>` : ''}
+                ${clsInc > 0 ? `<br><span class="badge-hallmark-active">${clsInc} Diversidade Funcional</span>` : ''}
               </td>
               <td>${jornadaBadge}</td>
               <td>${turnoBadge}</td>
@@ -676,6 +643,9 @@
         applyUserRoleUI();
       }
 
+      if (typeof ensureRelationalIdsIntegrity === 'function') {
+        ensureRelationalIdsIntegrity();
+      }
       saveState();
       closeEditPoloModal();
       renderUnitsScreen();
@@ -802,9 +772,10 @@
       }
 
       const newUnit = {
-        id: 'ue-' + Date.now(),
+        id: typeof generateCanonicalId === 'function' ? generateCanonicalId('ue') : ('ue-' + Date.now()),
         name,
         polo,
+        poloId: typeof resolvePoloId === 'function' ? resolvePoloId(polo) : null,
         address,
         totalStudents: 120,
         inclusiveStudents: 5,
@@ -812,6 +783,9 @@
       };
 
       appState.units.push(newUnit);
+      if (typeof ensureRelationalIdsIntegrity === 'function') {
+        ensureRelationalIdsIntegrity();
+      }
       saveState();
       closeAddUnitModal();
       renderUnitsScreen();
@@ -881,71 +855,90 @@
 
       const oldName = appState.units[unitIndex].name;
 
-      // Atualiza a unidade escolar
+      // Atualiza a unidade escolar preservando id e vinculando poloId imutável
       const curAgg = getSchoolClassesAggregates(oldName);
+      const nextPoloId = (typeof resolvePoloId === 'function' ? resolvePoloId(polo) : null) || appState.units[unitIndex].poloId || null;
       appState.units[unitIndex] = {
         ...appState.units[unitIndex],
         name,
         polo,
+        poloId: nextPoloId,
         address: address || '',
         totalStudents: curAgg.totalStudents,
         inclusiveStudents: curAgg.inclusiveStudents,
         totalClasses: curAgg.totalClasses
       };
 
-      // Propagação de integridade relacional se o nome da unidade mudou
+      // Propagação de integridade relacional (por escolaId e nome anterior) se o nome da unidade mudou
       if (oldName && oldName !== name) {
         if (appState.teamMembers) {
           appState.teamMembers.forEach(m => {
-            if (m.school === oldName) {
+            if (m.escolaId === id || m.school === oldName) {
               m.school = name;
+              m.escolaId = id;
+              if (nextPoloId) m.poloId = nextPoloId;
             }
           });
         }
         if (appState.customUsers) {
           Object.values(appState.customUsers).forEach(u => {
-            if (u.school === oldName) {
+            if (u.escolaId === id || u.school === oldName) {
               u.school = name;
+              u.escolaId = id;
+              if (nextPoloId) u.poloId = nextPoloId;
             }
           });
         }
         if (typeof USERS_DB !== 'undefined') {
           Object.values(USERS_DB).forEach(u => {
-            if (u.school === oldName) {
+            if (u.escolaId === id || u.school === oldName) {
               u.school = name;
+              u.escolaId = id;
+              if (nextPoloId) u.poloId = nextPoloId;
             }
           });
         }
         if (appState.classes) {
           appState.classes.forEach(c => {
-            if (c.school === oldName) {
+            if (c.escolaId === id || c.school === oldName) {
               c.school = name;
+              c.escolaId = id;
+              if (nextPoloId) c.poloId = nextPoloId;
             }
           });
         }
         if (appState.notes) {
           appState.notes.forEach(n => {
-            if (n.schoolName === oldName) {
+            if (n.escolaId === id || n.schoolName === oldName) {
               n.schoolName = name;
+              n.escolaId = id;
+              if (nextPoloId) n.poloId = nextPoloId;
             }
           });
         }
         if (appState.schedules) {
           appState.schedules.forEach(s => {
-            if (s.schoolName === oldName) {
+            if (s.escolaId === id || s.schoolName === oldName) {
               s.schoolName = name;
+              s.escolaId = id;
+              if (nextPoloId) s.poloId = nextPoloId;
             }
           });
         }
         if (appState.observations) {
           appState.observations.forEach(o => {
-            if (o.schoolName === oldName) {
+            if (o.escolaId === id || o.schoolName === oldName) {
               o.schoolName = name;
+              o.escolaId = id;
+              if (nextPoloId) o.poloId = nextPoloId;
             }
           });
         }
       }
 
+      if (typeof ensureRelationalIdsIntegrity === 'function') {
+        ensureRelationalIdsIntegrity();
+      }
       saveState();
       closeEditUnitModal();
       renderUnitsScreen();
@@ -1134,94 +1127,10 @@
         const activeViewMode = charPanel.dataset.viewMode || 'aggregated';
 
         if (user.roleKey === 'coordenador') {
-          const agg = getSchoolClassesAggregates(user.school);
-          const schoolClasses = agg.classes;
-          const selectedClassId = charPanel.dataset.selectedClassId || (schoolClasses[0] ? schoolClasses[0].id : '');
-          const currentClass = schoolClasses.find(c => c.id === selectedClassId) || schoolClasses[0];
-
-          let kpiContent = '';
-          if (activeViewMode === 'class' && currentClass) {
-            const clsTot = typeof currentClass.totalStudents === 'number' ? currentClass.totalStudents : 20;
-            const clsInc = typeof currentClass.inclusiveStudents === 'number' ? currentClass.inclusiveStudents : 0;
-            const clsReg = Math.max(0, clsTot - clsInc);
-
-            kpiContent = `
-              <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(0, 1fr)); gap:10px; margin-top:12px;">
-                <div class="stat-box-hallmark">
-                  <div class="stat-label-hallmark">Alunos na turma</div>
-                  <div class="stat-value-hallmark accent">${clsTot}</div>
-                  <div style="font-size:10px; color:var(--text-secondary);">Matriculados</div>
-                </div>
-                <div class="stat-box-hallmark">
-                  <div class="stat-label-hallmark">Necessidades especiais</div>
-                  <div class="stat-value-hallmark active">${clsInc}</div>
-                  <div style="font-size:10px; color:var(--text-secondary);">${clsInc > 0 ? 'Público AEE' : 'Nenhum AEE'}</div>
-                </div>
-                <div class="stat-box-hallmark">
-                  <div class="stat-label-hallmark">Alunos regulares</div>
-                  <div class="stat-value-hallmark" style="color:var(--text-secondary);">${clsReg}</div>
-                  <div style="font-size:10px; color:var(--text-secondary);">Sem necessidade especial</div>
-                </div>
-                <div class="stat-box-hallmark">
-                  <div class="stat-label-hallmark">Jornada / turno</div>
-                  <div style="font-size:12px; font-weight:700; color:var(--primary-dark); margin-top:6px;">${currentClass.shift || 'Parcial'}</div>
-                  <div style="font-size:10px; color:var(--text-secondary);">${currentClass.stage || 'Educação Infantil'}</div>
-                </div>
-              </div>
-            `;
-          } else {
-            kpiContent = `
-              <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(0, 1fr)); gap:10px; margin-top:12px;">
-                <div class="stat-box-hallmark">
-                  <div class="stat-label-hallmark">Alunos matriculados</div>
-                  <div class="stat-value-hallmark accent">${agg.totalStudents}</div>
-                  <div style="font-size:10px; color:var(--text-secondary);">Soma das turmas</div>
-                </div>
-                <div class="stat-box-hallmark">
-                  <div class="stat-label-hallmark">Educação inclusiva (AEE)</div>
-                  <div class="stat-value-hallmark active">${agg.inclusiveStudents} <span style="font-size:11px; font-weight:600; color:var(--text-secondary);">(${agg.inclusionRate}%)</span></div>
-                  <div style="font-size:10px; color:var(--text-secondary);">Necessidades especiais</div>
-                </div>
-                <div class="stat-box-hallmark">
-                  <div class="stat-label-hallmark">Alunos regulares</div>
-                  <div class="stat-value-hallmark" style="color:var(--text-secondary);">${agg.regularStudents}</div>
-                  <div style="font-size:10px; color:var(--text-secondary);">Sem necessidades especiais</div>
-                </div>
-                <div class="stat-box-hallmark">
-                  <div class="stat-label-hallmark">Turmas ativas</div>
-                  <div class="stat-value-hallmark purple">${agg.totalClasses}</div>
-                  <div style="font-size:10px; color:var(--text-secondary);">${agg.teachersCount} docente(s)</div>
-                </div>
-              </div>
-            `;
-          }
-
-          charPanel.innerHTML = `
-            <div class="card" style="padding:14px; background:#F8FAFC; border:1px solid var(--border);">
-              <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-                <div>
-                  <strong style="font-size:13px; color:var(--primary-dark);">Caracterização por Turma & Inclusão (AEE) · ${user.school}</strong>
-                </div>
-                <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-                  <div class="btn-group" style="display:inline-flex; border:1px solid var(--border); border-radius:8px; overflow:hidden;">
-                    <button class="btn btn-secondary ${activeViewMode === 'aggregated' ? 'active' : ''}" style="font-size:11px; padding:4px 10px; border:none; ${activeViewMode === 'aggregated' ? 'background:var(--primary); color:#FFF;' : ''}" onclick="setClassesCharView('aggregated')">
-                      Consolidado da Escola
-                    </button>
-                    <button class="btn btn-secondary ${activeViewMode === 'class' ? 'active' : ''}" style="font-size:11px; padding:4px 10px; border:none; ${activeViewMode === 'class' ? 'background:var(--primary); color:#FFF;' : ''}" onclick="setClassesCharView('class')">
-                      Especificar por Turma
-                    </button>
-                  </div>
-                  ${activeViewMode === 'class' ? `
-                    <select class="form-select" style="font-size:11px; padding:4px 8px; width:auto;" onchange="setClassesCharClass(this.value)">
-                      ${schoolClasses.map(c => `<option value="${c.id}" ${c.id === (currentClass ? currentClass.id : '') ? 'selected' : ''}>${c.name}</option>`).join('')}
-                    </select>
-                  ` : ''}
-                </div>
-              </div>
-              ${kpiContent}
-            </div>
-          `;
+          charPanel.innerHTML = '';
+          charPanel.style.display = 'none';
         } else if (user.roleKey === 'formador') {
+          charPanel.style.display = '';
           const poloName = user.school;
           const poloUnits = (appState.units || []).filter(u => u.polo === poloName || u.name === poloName).map(u => u.name);
           const poloAgg = getPoloClassesAggregates(poloName);
@@ -1246,9 +1155,9 @@
                   <div style="font-size:10px; color:var(--text-secondary);">${currentClass.school}</div>
                 </div>
                 <div class="stat-box-hallmark">
-                  <div class="stat-label-hallmark">Necessidades especiais</div>
+                  <div class="stat-label-hallmark">Diversidade Funcional</div>
                   <div class="stat-value-hallmark active">${clsInc}</div>
-                  <div style="font-size:10px; color:var(--text-secondary);">${clsInc > 0 ? 'Público AEE' : 'Nenhum AEE'}</div>
+                  <div style="font-size:10px; color:var(--text-secondary);">${clsInc > 0 ? 'Diversidade Funcional' : 'Sem Diversidade Funcional'}</div>
                 </div>
                 <div class="stat-box-hallmark">
                   <div class="stat-label-hallmark">Alunos regulares</div>
@@ -1271,9 +1180,9 @@
                   <div style="font-size:10px; color:var(--text-secondary);">Soma de ${schoolAgg.totalClasses} turmas</div>
                 </div>
                 <div class="stat-box-hallmark">
-                  <div class="stat-label-hallmark">Educação inclusiva (AEE)</div>
+                  <div class="stat-label-hallmark">Diversidade Funcional</div>
                   <div class="stat-value-hallmark active">${schoolAgg.inclusiveStudents} <span style="font-size:11px; font-weight:600; color:var(--text-secondary);">(${schoolAgg.inclusionRate}%)</span></div>
-                  <div style="font-size:10px; color:var(--text-secondary);">Alunos com AEE na UE</div>
+                  <div style="font-size:10px; color:var(--text-secondary);">Alunos com Diversidade Funcional na UE</div>
                 </div>
                 <div class="stat-box-hallmark">
                   <div class="stat-label-hallmark">Alunos regulares</div>
@@ -1297,9 +1206,9 @@
                   <div style="font-size:10px; color:var(--text-secondary);">Soma das turmas do polo</div>
                 </div>
                 <div class="stat-box-hallmark">
-                  <div class="stat-label-hallmark">Educação inclusiva (AEE)</div>
+                  <div class="stat-label-hallmark">Diversidade Funcional</div>
                   <div class="stat-value-hallmark active">${poloAgg.inclusiveStudents} <span style="font-size:11px; font-weight:600; color:var(--text-secondary);">(${poloAgg.inclusionRate}%)</span></div>
-                  <div style="font-size:10px; color:var(--text-secondary);">Total AEE no Polo</div>
+                  <div style="font-size:10px; color:var(--text-secondary);">Total Diversidade Funcional no Polo</div>
                 </div>
                 <div class="stat-box-hallmark">
                   <div class="stat-label-hallmark">Alunos regulares</div>
@@ -1349,6 +1258,7 @@
             </div>
           `;
         } else if (isNucleoEI(user)) {
+          charPanel.style.display = '';
           // Núcleo de EI: Agregado da Rede Municipal / Polo / UE / Turma
           const netAgg = getNetworkClassesAggregates();
           const allPolos = getAllPolosList();
@@ -1377,9 +1287,9 @@
                   <div style="font-size:10px; color:var(--text-secondary);">${currentClass.school}</div>
                 </div>
                 <div class="stat-box-hallmark">
-                  <div class="stat-label-hallmark">Necessidades especiais</div>
+                  <div class="stat-label-hallmark">Diversidade Funcional</div>
                   <div class="stat-value-hallmark active">${clsInc}</div>
-                  <div style="font-size:10px; color:var(--text-secondary);">${clsInc > 0 ? 'Público AEE' : 'Nenhum AEE'}</div>
+                  <div style="font-size:10px; color:var(--text-secondary);">${clsInc > 0 ? 'Diversidade Funcional' : 'Sem Diversidade Funcional'}</div>
                 </div>
                 <div class="stat-box-hallmark">
                   <div class="stat-label-hallmark">Alunos regulares</div>
@@ -1402,9 +1312,9 @@
                   <div style="font-size:10px; color:var(--text-secondary);">Soma de ${schoolAgg.totalClasses} turmas</div>
                 </div>
                 <div class="stat-box-hallmark">
-                  <div class="stat-label-hallmark">Educação inclusiva (AEE)</div>
+                  <div class="stat-label-hallmark">Diversidade Funcional</div>
                   <div class="stat-value-hallmark active">${schoolAgg.inclusiveStudents} <span style="font-size:11px; font-weight:600; color:var(--text-secondary);">(${schoolAgg.inclusionRate}%)</span></div>
-                  <div style="font-size:10px; color:var(--text-secondary);">Total AEE na escola</div>
+                  <div style="font-size:10px; color:var(--text-secondary);">Total Diversidade Funcional na escola</div>
                 </div>
                 <div class="stat-box-hallmark">
                   <div class="stat-label-hallmark">Alunos regulares</div>
@@ -1427,9 +1337,9 @@
                   <div style="font-size:10px; color:var(--text-secondary);">Soma das turmas</div>
                 </div>
                 <div class="stat-box-hallmark">
-                  <div class="stat-label-hallmark">Educação inclusiva (AEE)</div>
+                  <div class="stat-label-hallmark">Diversidade Funcional</div>
                   <div class="stat-value-hallmark active">${poloAgg.inclusiveStudents} <span style="font-size:11px; font-weight:600; color:var(--text-secondary);">(${poloAgg.inclusionRate}%)</span></div>
-                  <div style="font-size:10px; color:var(--text-secondary);">Total AEE no Polo</div>
+                  <div style="font-size:10px; color:var(--text-secondary);">Total Diversidade Funcional no Polo</div>
                 </div>
                 <div class="stat-box-hallmark">
                   <div class="stat-label-hallmark">Alunos regulares</div>
@@ -1453,9 +1363,9 @@
                   <div style="font-size:10px; color:var(--text-secondary);">Crianças matriculadas</div>
                 </div>
                 <div class="stat-box-hallmark">
-                  <div class="stat-label-hallmark">Educação inclusiva (AEE)</div>
+                  <div class="stat-label-hallmark">Diversidade Funcional</div>
                   <div class="stat-value-hallmark active">${netAgg.inclusiveStudents} <span style="font-size:11px; font-weight:600; color:var(--text-secondary);">(${netAgg.inclusionRate}%)</span></div>
-                  <div style="font-size:10px; color:var(--text-secondary);">Crianças com necessidades especiais</div>
+                  <div style="font-size:10px; color:var(--text-secondary);">Crianças com Diversidade Funcional</div>
                 </div>
                 <div class="stat-box-hallmark">
                   <div class="stat-label-hallmark">Alunos regulares</div>
@@ -1574,7 +1484,7 @@
         const totStudents = typeof cls.totalStudents === 'number' ? cls.totalStudents : 20;
         const incStudents = typeof cls.inclusiveStudents === 'number' ? cls.inclusiveStudents : 0;
         const incBadge = incStudents > 0 
-          ? `<span class="badge-hallmark-active">${incStudents} AEE</span>`
+          ? `<span class="badge-hallmark-active">${incStudents} Diversidade Funcional</span>`
           : `<span style="color:var(--text-secondary); font-size:12px;">0</span>`;
 
         let teachersDisplay = '';
@@ -1596,7 +1506,7 @@
         tr.innerHTML = `
           <td data-label="Turma / Etapa">
             <strong style="color:var(--primary-dark); font-size:13px;">${cls.name}</strong><br>
-            <span class="badge-hallmark-neutral">${cls.stage || 'Educação Infantil'}</span>
+            ${formatStageBadge(cls)}
           </td>
           <td data-label="Unidade Escolar" style="font-size:12px;">${cls.school}</td>
           <td data-label="Alunos (Total)" style="font-size:13px; font-weight:700; color:var(--badge-accent-ink);">${totStudents} alunos</td>
@@ -1613,6 +1523,15 @@
       });
     }
 
+    function onClassStageChange() {
+      const stageSelect = document.getElementById('classEditorStage');
+      const multiGroup = document.getElementById('groupClassMultiStageDetails');
+      if (!stageSelect || !multiGroup) return;
+
+      const isMulti = stageSelect.value === 'Turma Multietapa (Multiada)';
+      multiGroup.style.display = isMulti ? 'block' : 'none';
+    }
+
     function openAddClassModal() {
       const user = getCurrentUser();
       if (isNucleoEI(user)) {
@@ -1622,7 +1541,12 @@
       document.getElementById('modalClassEditorTitle').innerText = 'Cadastrar Nova Turma';
       document.getElementById('editClassId').value = '';
       document.getElementById('classEditorName').value = '';
-      document.getElementById('classEditorStage').value = 'Infantil I';
+      document.getElementById('classEditorStage').value = '4 anos a 4 anos e 11 meses (Pré-escola 1)';
+      
+      // Limpa checkboxes de multietapa
+      document.querySelectorAll('input[name="classMultiStage"]').forEach(cb => cb.checked = false);
+      onClassStageChange();
+
       document.getElementById('classEditorShiftType').value = 'parcial';
       document.getElementById('classEditorShiftPeriod').value = 'Tempo Parcial (Matutino)';
       const totInput = document.getElementById('classEditorTotalStudents');
@@ -1687,7 +1611,18 @@
       document.getElementById('modalClassEditorTitle').innerText = `Editar Turma: ${cls.name}`;
       document.getElementById('editClassId').value = cls.id;
       document.getElementById('classEditorName').value = cls.name;
-      document.getElementById('classEditorStage').value = cls.stage || 'Infantil I';
+      
+      // Normalização e atribuição da etapa canônica
+      const normalizedStage = normalizeStageName(cls.stage);
+      document.getElementById('classEditorStage').value = normalizedStage;
+
+      // Preenchimento de checkboxes multietapa
+      const isMulti = normalizedStage === 'Turma Multietapa (Multiada)';
+      const multiStages = Array.isArray(cls.multiStages) ? cls.multiStages : [];
+      document.querySelectorAll('input[name="classMultiStage"]').forEach(cb => {
+        cb.checked = isMulti && multiStages.includes(cb.value);
+      });
+      onClassStageChange();
       
       const isIntegral = (cls.shift || '').toLowerCase().includes('integral');
       document.getElementById('classEditorShiftType').value = isIntegral ? 'integral' : 'parcial';
@@ -1825,6 +1760,19 @@
       const school = document.getElementById('classEditorSchool').value;
       const name = document.getElementById('classEditorName').value.trim();
       const stage = document.getElementById('classEditorStage').value;
+      const isMultiStage = stage === 'Turma Multietapa (Multiada)';
+      let finalMultiStages = [];
+
+      if (isMultiStage) {
+        document.querySelectorAll('input[name="classMultiStage"]:checked').forEach(cb => {
+          finalMultiStages.push(cb.value);
+        });
+        if (finalMultiStages.length === 0) {
+          showToast('Atenção: Para turmas multietapa, selecione ao menos uma faixa etária atendida.');
+          return;
+        }
+      }
+
       const shiftType = document.getElementById('classEditorShiftType').value;
       const shiftPeriod = document.getElementById('classEditorShiftPeriod').value;
       const totalStudents = parseInt(document.getElementById('classEditorTotalStudents')?.value, 10);
@@ -1862,22 +1810,70 @@
         document.querySelectorAll('input[name="classTeacherSingle"]:checked').forEach(cb => finalTeachers.push(cb.value));
       }
 
-      if (finalShift !== 'Tempo Integral') {
-        const currentYear = appState.selectedAcademicYear || '2026';
-        const otherClasses = (appState.classes || []).filter(c => 
-          c.id !== id && 
-          (c.academicYear || '2026') === currentYear &&
-          c.school === school &&
-          c.shift !== 'Tempo Integral'
-        );
-        for (const tName of finalTeachers) {
-          const conflictingCls = otherClasses.find(c => (c.teachers || []).includes(tName));
-          if (conflictingCls) {
-            showToast(`A docente "${tName}" já possui alocação na turma "${conflictingCls.name}". Não é permitida alocação dupla em turmas de tempo parcial.`);
+      // =========================================================================
+      // PILAR 17: VALIDAÇÃO INTELIGENTE ANTI-COLISÃO DE TURNOS DOCENTES
+      // Permite múltiplas matrículas, dobra e contratos duplos em turnos opostos.
+      // Bloqueia unicamente a colisão no MESMO turno (ex: Matutino + Matutino).
+      // =========================================================================
+      const currentYear = appState.selectedAcademicYear || '2026';
+      const otherClasses = (appState.classes || []).filter(c => 
+        c.id !== id && 
+        (c.academicYear || '2026') === currentYear
+      );
+
+      // Helper para identificar o turno normalizado de uma turma
+      function getClassShifts(clsObj) {
+        const s = (clsObj.shift || '').toLowerCase();
+        if (s.includes('integral')) {
+          return { isIntegral: true, morning: true, afternoon: true };
+        }
+        if (s.includes('vespertino') || s.includes('tarde')) {
+          return { isIntegral: false, morning: false, afternoon: true };
+        }
+        return { isIntegral: false, morning: true, afternoon: false };
+      }
+
+      const targetShifts = getClassShifts({ shift: finalShift });
+
+      // Validação para cada docente selecionado na turma em edição
+      for (const tName of finalTeachers) {
+        // Se a turma sendo salva possui turno matutino, verifica se a docente já leciona na manhã
+        const isSelectedInMorning = targetShifts.isIntegral 
+          ? (Array.isArray(finalMorning) && finalMorning.includes(tName))
+          : targetShifts.morning;
+
+        const isSelectedInAfternoon = targetShifts.isIntegral 
+          ? (Array.isArray(finalAfternoon) && finalAfternoon.includes(tName))
+          : targetShifts.afternoon;
+
+        for (const oc of otherClasses) {
+          const ocShifts = getClassShifts(oc);
+          const inOcMorning = ocShifts.isIntegral 
+            ? (Array.isArray(oc.teachersMorning) && oc.teachersMorning.includes(tName))
+            : (ocShifts.morning && Array.isArray(oc.teachers) && oc.teachers.includes(tName));
+
+          const inOcAfternoon = ocShifts.isIntegral 
+            ? (Array.isArray(oc.teachersAfternoon) && oc.teachersAfternoon.includes(tName))
+            : (ocShifts.afternoon && Array.isArray(oc.teachers) && oc.teachers.includes(tName));
+
+          if (isSelectedInMorning && inOcMorning) {
+            showToast(`Colisão de horário: A docente "${tName}" já está alocada no turno Matutino na turma "${oc.name}" (${oc.school}). Não é permitida alocação simultânea no mesmo turno.`);
+            return;
+          }
+
+          if (isSelectedInAfternoon && inOcAfternoon) {
+            showToast(`Colisão de horário: A docente "${tName}" já está alocada no turno Vespertino na turma "${oc.name}" (${oc.school}). Não é permitida alocação simultânea no mesmo turno.`);
             return;
           }
         }
       }
+
+      const resolvedClsEscolaId = typeof resolveUnitId === 'function' ? resolveUnitId(school) : null;
+      const resolvedClsUnit = typeof findUnitByIdOrName === 'function' ? findUnitByIdOrName(school) : null;
+      const resolvedClsPoloId = (resolvedClsUnit && resolvedClsUnit.poloId) || null;
+      const resolvedClsTeacherIds = (Array.isArray(finalTeachers) && typeof findMemberByIdOrEmailOrName === 'function')
+        ? finalTeachers.map(tn => findMemberByIdOrEmailOrName(tn, resolvedClsEscolaId || school)?.id).filter(Boolean)
+        : [];
 
       if (id) {
         // Modo Edição
@@ -1891,36 +1887,46 @@
           ...appState.classes[idx],
           name,
           school,
+          escolaId: resolvedClsEscolaId || appState.classes[idx].escolaId || null,
+          poloId: resolvedClsPoloId || appState.classes[idx].poloId || null,
           stage,
+          multiStages: finalMultiStages,
           shift: finalShift,
           teachers: finalTeachers,
+          teacherIds: resolvedClsTeacherIds,
           teachersMorning: finalMorning,
           teachersAfternoon: finalAfternoon,
           totalStudents,
           inclusiveStudents
         };
 
-        // Propagação de integridade relacional SSOT se o nome da turma mudou
+        // Propagação de integridade relacional SSOT (por turmaId/classId e nome anterior) se o nome da turma mudou
         if (oldName && oldName !== name) {
           if (Array.isArray(appState.schedules)) {
             appState.schedules.forEach(s => {
-              if (s.className === oldName && s.schoolName === school) {
+              if (s.turmaId === id || s.classId === id || (s.className === oldName && s.schoolName === school)) {
                 s.className = name;
                 s.targetName = name;
+                s.turmaId = id;
+                s.classId = id;
               }
             });
           }
           if (Array.isArray(appState.notes)) {
             appState.notes.forEach(n => {
-              if (n.className === oldName && n.schoolName === school) {
+              if (n.turmaId === id || n.classId === id || (n.className === oldName && n.schoolName === school)) {
                 n.className = name;
+                n.turmaId = id;
+                n.classId = id;
               }
             });
           }
           if (Array.isArray(appState.observations)) {
             appState.observations.forEach(o => {
-              if (o.className === oldName && o.schoolName === school) {
+              if (o.turmaId === id || o.classId === id || (o.className === oldName && o.schoolName === school)) {
                 o.className = name;
+                o.turmaId = id;
+                o.classId = id;
               }
             });
           }
@@ -1928,14 +1934,19 @@
         showToast(`Turma "${name}" atualizada com sucesso!`);
       } else {
         // Modo Criação
-        const newId = 'cls-' + Date.now();
+        const newId = typeof generateCanonicalId === 'function' ? generateCanonicalId('cls') : ('cls-' + Date.now());
         const newClass = {
           id: newId,
           name,
           school,
+          escolaId: resolvedClsEscolaId,
+          poloId: resolvedClsPoloId,
+          academicYear: appState.selectedAcademicYear || '2026',
           stage,
+          multiStages: finalMultiStages,
           shift: finalShift,
           teachers: finalTeachers,
+          teacherIds: resolvedClsTeacherIds,
           teachersMorning: finalMorning,
           teachersAfternoon: finalAfternoon,
           totalStudents,
@@ -1946,6 +1957,9 @@
         showToast(`Turma "${name}" cadastrada com sucesso!`);
       }
 
+      if (typeof ensureRelationalIdsIntegrity === 'function') {
+        ensureRelationalIdsIntegrity();
+      }
       syncUnitCharacterizationFromClasses();
       saveState();
       closeClassEditorModal();
@@ -1990,46 +2004,155 @@
 
     // Team Management
     function renderTeamScreen() {
-      const supSelect = document.getElementById('teamFilterSupervisor');
-      if (supSelect && supSelect.options.length <= 1) {
-        const sups = Array.from(new Set(appState.teamMembers.map(m => m.supervisor).filter(Boolean)));
-        sups.forEach(s => {
-          const opt = document.createElement('option');
-          opt.value = s;
-          opt.text = s;
-          supSelect.appendChild(opt);
-        });
-      }
-
-      const schoolOrPoloSelect = document.getElementById('teamFilterSchoolOrPolo');
-      if (schoolOrPoloSelect && schoolOrPoloSelect.options.length <= 1) {
-        const distinctLocations = Array.from(new Set(appState.units.map(u => u.name).concat(appState.units.map(u => u.polo))));
-        distinctLocations.forEach(loc => {
-          const opt = document.createElement('option');
-          opt.value = loc;
-          opt.text = loc;
-          schoolOrPoloSelect.appendChild(opt);
-        });
-      }
-
-      const tbody = document.getElementById('teamTableBody');
-      if (!tbody) return;
-      tbody.innerHTML = '';
-
-      const roleFilter = document.getElementById('teamFilterRole')?.value || 'ALL';
-      const supervisorFilter = document.getElementById('teamFilterSupervisor')?.value || 'ALL';
-      const schoolOrPoloFilter = document.getElementById('teamFilterSchoolOrPolo')?.value || 'ALL';
-      const searchQuery = (document.getElementById('teamFilterSearch')?.value || '').trim().toLowerCase();
-
-      let members = appState.teamMembers;
       const user = getCurrentUser();
+      const btnExpCsv = document.getElementById('btnExportTeamCsv');
+      const btnExpJson = document.getElementById('btnExportTeamJson');
+      const canExportTeam = isNucleoEI(user);
+      if (btnExpCsv) btnExpCsv.style.display = canExportTeam ? 'inline-flex' : 'none';
+      if (btnExpJson) btnExpJson.style.display = canExportTeam ? 'inline-flex' : 'none';
+
+      const roleSelect = document.getElementById('teamFilterRole');
+      const supSelect = document.getElementById('teamFilterSupervisor');
+      const schoolOrPoloSelect = document.getElementById('teamFilterSchoolOrPolo');
+      const classSelect = document.getElementById('teamFilterClass');
+      const searchInput = document.getElementById('teamFilterSearch');
+
+      const normText = (v) => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+      const activeYear = appState.selectedAcademicYear || '2026';
+      const getTeacherAssignedClasses = (memberName) => (appState.classes || []).filter(c =>
+        (c.academicYear || '2026') === activeYear &&
+        (
+          (Array.isArray(c.teachers) && c.teachers.includes(memberName)) ||
+          (Array.isArray(c.teachersMorning) && c.teachersMorning.includes(memberName)) ||
+          (Array.isArray(c.teachersAfternoon) && c.teachersAfternoon.includes(memberName))
+        )
+      );
+
+      let members = appState.teamMembers || [];
 
       if (user.roleKey === 'coordenador') {
+        if (roleSelect) {
+          roleSelect.style.display = 'none';
+          roleSelect.value = 'ALL';
+        }
+        if (supSelect) {
+          supSelect.style.display = 'none';
+          supSelect.value = 'ALL';
+        }
+        if (schoolOrPoloSelect) {
+          schoolOrPoloSelect.style.display = 'none';
+          schoolOrPoloSelect.value = 'ALL';
+        }
+        if (classSelect) {
+          classSelect.style.display = '';
+          const prevClassVal = classSelect.value || 'ALL';
+          const schoolClasses = getClassesForSchool(user.school);
+          classSelect.innerHTML = '<option value="ALL">Todas as turmas</option>';
+          schoolClasses.forEach(c => {
+            const opt = document.createElement('option');
+            opt.value = c.id;
+            opt.text = c.name;
+            classSelect.appendChild(opt);
+          });
+          const noClassOpt = document.createElement('option');
+          noClassOpt.value = '__NO_CLASS__';
+          noClassOpt.text = 'Sem turma vinculada';
+          classSelect.appendChild(noClassOpt);
+          const validValues = new Set(['ALL', '__NO_CLASS__', ...schoolClasses.map(c => c.id)]);
+          classSelect.value = validValues.has(prevClassVal) ? prevClassVal : 'ALL';
+        }
+        if (searchInput) searchInput.placeholder = 'Buscar docente por nome…';
+
         members = members.filter(m => m.school === user.school && m.roleKey === 'professora');
+
+        const classFilter = classSelect?.value || 'ALL';
+        if (classFilter === '__NO_CLASS__') {
+          members = members.filter(m => getTeacherAssignedClasses(m.name).length === 0);
+        } else if (classFilter !== 'ALL') {
+          members = members.filter(m => getTeacherAssignedClasses(m.name).some(c => c.id === classFilter));
+        }
       } else if (user.roleKey === 'formador') {
+        if (roleSelect) {
+          roleSelect.style.display = 'none';
+          roleSelect.value = 'ALL';
+        }
+        if (supSelect) {
+          supSelect.style.display = 'none';
+          supSelect.value = 'ALL';
+        }
+        if (classSelect) {
+          classSelect.style.display = 'none';
+          classSelect.value = 'ALL';
+        }
         const formadorUnits = (appState.units || []).filter(u => u.polo === user.school || u.name === user.school).map(u => u.name);
+        if (schoolOrPoloSelect) {
+          schoolOrPoloSelect.style.display = '';
+          const prevSchoolVal = schoolOrPoloSelect.value || 'ALL';
+          schoolOrPoloSelect.innerHTML = '<option value="ALL">Todas as UEs do Polo</option>';
+          formadorUnits.forEach(uName => {
+            const opt = document.createElement('option');
+            opt.value = uName;
+            opt.text = uName;
+            schoolOrPoloSelect.appendChild(opt);
+          });
+          const validValues = new Set(['ALL', ...formadorUnits]);
+          schoolOrPoloSelect.value = validValues.has(prevSchoolVal) ? prevSchoolVal : 'ALL';
+        }
+        if (searchInput) searchInput.placeholder = 'Buscar por nome…';
+
         members = members.filter(m => m.roleKey === 'coordenador' && formadorUnits.includes(m.school));
+        const schoolFilter = schoolOrPoloSelect?.value || 'ALL';
+        if (schoolFilter !== 'ALL') {
+          members = members.filter(m => m.school === schoolFilter);
+        }
       } else {
+        if (roleSelect) roleSelect.style.display = '';
+        if (supSelect) {
+          supSelect.style.display = '';
+          const prevSup = supSelect.value || 'ALL';
+          const allSups = Array.from(new Set(
+            (appState.teamMembers || []).map(m => {
+              if (m.roleKey === 'professora') {
+                const cp = (appState.teamMembers || []).find(c => c.roleKey === 'coordenador' && c.school === m.school);
+                if (cp) return cp.name;
+              }
+              return m.supervisor;
+            }).filter(Boolean)
+          ));
+          supSelect.innerHTML = '<option value="ALL">Todos os Superiores/Vinculação</option>';
+          allSups.forEach(s => {
+            const opt = document.createElement('option');
+            opt.value = s;
+            opt.text = s;
+            supSelect.appendChild(opt);
+          });
+          supSelect.value = (prevSup === 'ALL' || allSups.includes(prevSup)) ? prevSup : 'ALL';
+        }
+        if (schoolOrPoloSelect) {
+          schoolOrPoloSelect.style.display = '';
+          const prevLoc = schoolOrPoloSelect.value || 'ALL';
+          const distinctLocations = Array.from(new Set(
+            (appState.units || []).map(u => u.name).concat((appState.units || []).map(u => u.polo)).filter(Boolean)
+          ));
+          schoolOrPoloSelect.innerHTML = '<option value="ALL">Todas as UEs / Polos</option>';
+          distinctLocations.forEach(loc => {
+            const opt = document.createElement('option');
+            opt.value = loc;
+            opt.text = loc;
+            schoolOrPoloSelect.appendChild(opt);
+          });
+          schoolOrPoloSelect.value = (prevLoc === 'ALL' || distinctLocations.includes(prevLoc)) ? prevLoc : 'ALL';
+        }
+        if (classSelect) {
+          classSelect.style.display = 'none';
+          classSelect.value = 'ALL';
+        }
+        if (searchInput) searchInput.placeholder = 'Buscar por nome…';
+
+        const roleFilter = roleSelect?.value || 'ALL';
+        const supervisorFilter = supSelect?.value || 'ALL';
+        const schoolOrPoloFilter = schoolOrPoloSelect?.value || 'ALL';
+
         if (roleFilter !== 'ALL') {
           if (roleFilter === 'nucleo_ei' || roleFilter === 'tecnico') {
             members = members.filter(m => isNucleoEI(m));
@@ -2042,7 +2165,7 @@
           members = members.filter(m => {
             let sup = m.supervisor;
             if (m.roleKey === 'professora') {
-              const cp = appState.teamMembers.find(c => c.roleKey === 'coordenador' && c.school === m.school);
+              const cp = (appState.teamMembers || []).find(c => c.roleKey === 'coordenador' && c.school === m.school);
               if (cp) sup = cp.name;
             }
             return sup === supervisorFilter;
@@ -2052,15 +2175,27 @@
         if (schoolOrPoloFilter !== 'ALL') {
           members = members.filter(m => {
             if (m.roleKey === 'pendente') return true; // Sempre exibe pendentes para facilitar a atribuição pelo admin
-            const ue = appState.units.find(u => u.name === m.school);
+            const ue = (appState.units || []).find(u => u.name === m.school);
             const polo = ue ? ue.polo : m.school;
             return m.school === schoolOrPoloFilter || polo === schoolOrPoloFilter;
           });
         }
       }
 
+      const tbody = document.getElementById('teamTableBody');
+      if (!tbody) return;
+      tbody.innerHTML = '';
+
+      const searchQuery = normText(searchInput?.value || '');
       if (searchQuery) {
-        members = members.filter(m => m.name.toLowerCase().includes(searchQuery) || (m.school && m.school.toLowerCase().includes(searchQuery)));
+        members = members.filter(m => {
+          if (normText(m.name).includes(searchQuery)) return true;
+          if (m.school && normText(m.school).includes(searchQuery)) return true;
+          if (m.roleKey === 'professora') {
+            return getTeacherAssignedClasses(m.name).some(c => normText(c.name).includes(searchQuery));
+          }
+          return false;
+        });
       }
 
       if (members.length === 0) {
@@ -2092,10 +2227,43 @@
         const emailSubtitle = (m.roleKey === 'professora')
           ? ''
           : `<br><span style="font-size:11px; color:var(--text-secondary);">${memberEmail ? memberEmail : 'Sem e-mail vinculado'}</span>`;
+
+        // PILAR 17: Resolução de turmas atribuídas e regime de dobra do docente
+        let classesDisplay = '';
+        if (m.roleKey === 'professora') {
+          const assignedClasses = getTeacherAssignedClasses(m.name);
+
+          if (assignedClasses.length > 1) {
+            const classLabels = assignedClasses.map(c => {
+              const shiftShort = (c.shift || '').toLowerCase().includes('vespertino') ? 'Tarde' : 'Manhã';
+              return `${c.name} (${shiftShort})`;
+            }).join(' · ');
+            classesDisplay = `
+              <div style="margin-top:3px; font-size:11px; color:var(--text-secondary); line-height:1.3;">
+                <span class="badge-hallmark-accent" style="margin-right:4px;">Dobra de Turno</span>
+                <span>${classLabels}</span>
+              </div>
+            `;
+          } else if (assignedClasses.length === 1) {
+            const c = assignedClasses[0];
+            const shiftShort = (c.shift || '').toLowerCase().includes('vespertino') ? 'Tarde' : 'Manhã';
+            classesDisplay = `
+              <div style="margin-top:2px; font-size:11px; color:var(--text-secondary);">
+                <span>${c.name} (${shiftShort})</span>
+              </div>
+            `;
+          } else {
+            classesDisplay = `
+              <div style="margin-top:2px; font-size:11px; color:var(--text-secondary); font-style:italic;">
+                Sem turma vinculada
+              </div>
+            `;
+          }
+        }
         
         tr.innerHTML = `
           <td data-label="Nome do Servidor">
-            <strong>${m.name}</strong>${emailSubtitle}
+            <strong>${m.name}</strong>${emailSubtitle}${classesDisplay}
           </td>
           <td data-label="Cargo / Função"><span style="font-size:12px; font-weight:700; color:var(--primary);">${m.roleTitle}</span></td>
           <td data-label="Unidade de Lotação">${m.school || 'Rede Municipal'}</td>
@@ -2118,6 +2286,18 @@
     function syncUserToAuthDb(member) {
       if (!member || member.roleKey === 'professora') return; // Docentes não acessam o sistema
       const dbKey = (typeof findUserDbKey === 'function' ? findUserDbKey(member.id) || findUserDbKey(member.name) || findUserDbKey(member.email) : null) || member.id;
+
+      // Mantém chaves relacionais imutáveis coerentes com member.school quando atualizado via SSOT
+      if (member.roleKey === 'formador' && member.school && typeof resolvePoloId === 'function') {
+        const resolvedPoloId = resolvePoloId(member.school);
+        if (resolvedPoloId) member.poloId = resolvedPoloId;
+      } else if ((member.roleKey === 'coordenador' || member.roleKey === 'gestor') && member.school && typeof findUnitByIdOrName === 'function') {
+        const resolvedUnit = findUnitByIdOrName(member.school);
+        if (resolvedUnit) {
+          member.escolaId = resolvedUnit.id;
+          if (resolvedUnit.poloId) member.poloId = resolvedUnit.poloId;
+        }
+      }
       
       if (!USERS_DB[dbKey]) {
         USERS_DB[dbKey] = {
@@ -2126,6 +2306,8 @@
           roleKey: member.roleKey,
           roleTitle: member.roleTitle,
           school: member.school,
+          escolaId: member.escolaId || null,
+          poloId: member.poloId || null,
           supervisor: member.supervisor,
           email: member.email || `${dbKey}@teste.com`,
           password: '123456',
@@ -2136,6 +2318,8 @@
         USERS_DB[dbKey].roleKey = member.roleKey;
         USERS_DB[dbKey].roleTitle = member.roleTitle;
         USERS_DB[dbKey].school = member.school;
+        if (member.escolaId) USERS_DB[dbKey].escolaId = member.escolaId;
+        if (member.poloId) USERS_DB[dbKey].poloId = member.poloId;
         USERS_DB[dbKey].supervisor = member.supervisor;
         if (member.email) USERS_DB[dbKey].email = member.email;
       }
@@ -2147,6 +2331,217 @@
     // =========================================================================
     // GESTÃO DE PROFESSORES (SEM LOGIN, SEM COLETA DE E-MAIL, ESCRITA NA SSOT)
     // =========================================================================
+    function normalizePersonNameForMatch(name) {
+      return String(name || '')
+        .trim()
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-z0-9\s]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+    }
+
+    function getCanonicalNameTokens(name) {
+      const stopWords = new Set(['da', 'de', 'do', 'das', 'dos', 'e']);
+      const norm = normalizePersonNameForMatch(name);
+      if (!norm) return [];
+      return norm.split(' ').filter(t => t && !stopWords.has(t));
+    }
+
+    function computeLevenshteinDistance(a, b) {
+      const s1 = String(a || '');
+      const s2 = String(b || '');
+      if (s1 === s2) return 0;
+      if (!s1.length) return s2.length;
+      if (!s2.length) return s1.length;
+
+      const dp = Array.from({ length: s1.length + 1 }, (_, i) => {
+        const row = new Array(s2.length + 1);
+        row[0] = i;
+        return row;
+      });
+      for (let j = 0; j <= s2.length; j++) dp[0][j] = j;
+
+      for (let i = 1; i <= s1.length; i++) {
+        for (let j = 1; j <= s2.length; j++) {
+          const cost = s1[i - 1] === s2[j - 1] ? 0 : 1;
+          dp[i][j] = Math.min(
+            dp[i - 1][j] + 1,
+            dp[i][j - 1] + 1,
+            dp[i - 1][j - 1] + cost
+          );
+        }
+      }
+      return dp[s1.length][s2.length];
+    }
+
+    function findSimilarTeachersInBase(rawName, preferredSchool = '') {
+      const normInput = normalizePersonNameForMatch(rawName);
+      if (!normInput || normInput.length < 3) return [];
+
+      const inputTokens = getCanonicalNameTokens(rawName);
+      const inputCanonStr = inputTokens.join(' ');
+      if (!inputCanonStr) return [];
+
+      const cleanPrefSchool = normalizePersonNameForMatch(preferredSchool);
+      const members = Array.isArray(appState?.teamMembers) ? appState.teamMembers : [];
+      const matches = [];
+
+      members.forEach(m => {
+        if (!m || !m.name) return;
+        const normCand = normalizePersonNameForMatch(m.name);
+        if (!normCand) return;
+        const candTokens = getCanonicalNameTokens(m.name);
+        const candCanonStr = candTokens.join(' ');
+        if (!candCanonStr) return;
+
+        let matchLevel = null;
+        let matchLabel = '';
+        let score = 0;
+
+        if (normInput === normCand) {
+          matchLevel = 'exact';
+          matchLabel = 'Nome idêntico';
+          score = 100;
+        } else if (inputCanonStr === candCanonStr) {
+          matchLevel = 'very_similar';
+          matchLabel = 'Muito parecido';
+          score = 95;
+        } else {
+          const shorter = inputTokens.length <= candTokens.length ? inputTokens : candTokens;
+          const longer = inputTokens.length <= candTokens.length ? candTokens : inputTokens;
+
+          if (shorter.length >= 2) {
+            const longerSet = new Set(longer);
+            const allContained = shorter.every(t => longerSet.has(t));
+            if (allContained) {
+              matchLevel = 'very_similar';
+              matchLabel = 'Muito parecido';
+              score = 88;
+            }
+          }
+
+          if (!matchLevel) {
+            const maxLen = Math.max(inputCanonStr.length, candCanonStr.length);
+            const fullDist = computeLevenshteinDistance(inputCanonStr, candCanonStr);
+            const fullSim = maxLen > 0 ? (1 - fullDist / maxLen) : 0;
+
+            let matchedTokenCount = 0;
+            shorter.forEach(st => {
+              const hasCloseToken = longer.some(lt => {
+                if (st === lt) return true;
+                const tMax = Math.max(st.length, lt.length);
+                if (tMax < 3) return false;
+                const d = computeLevenshteinDistance(st, lt);
+                return d <= 1 || (1 - d / tMax) >= 0.82;
+              });
+              if (hasCloseToken) matchedTokenCount++;
+            });
+
+            const tokenCoverage = shorter.length > 0 ? (matchedTokenCount / shorter.length) : 0;
+
+            if (fullSim >= 0.80) {
+              matchLevel = 'similar';
+              matchLabel = 'Parecido';
+              score = Math.round(fullSim * 100);
+            } else if (shorter.length >= 2 && matchedTokenCount >= 2 && tokenCoverage >= 0.75) {
+              matchLevel = 'similar';
+              matchLabel = 'Parecido';
+              score = Math.round(75 + tokenCoverage * 10);
+            }
+          }
+        }
+
+        if (matchLevel) {
+          const sameSchool = Boolean(cleanPrefSchool && normalizePersonNameForMatch(m.school) === cleanPrefSchool);
+          matches.push({
+            id: m.id,
+            name: m.name,
+            school: m.school || 'Unidade não informada',
+            roleKey: m.roleKey || 'professora',
+            roleTitle: m.roleTitle || 'Docente',
+            matchLevel,
+            matchLabel,
+            score,
+            sameSchool
+          });
+        }
+      });
+
+      matches.sort((a, b) => {
+        if (b.score !== a.score) return b.score - a.score;
+        if (a.sameSchool !== b.sameSchool) return a.sameSchool ? -1 : 1;
+        if ((a.roleKey === 'professora') !== (b.roleKey === 'professora')) {
+          return a.roleKey === 'professora' ? -1 : 1;
+        }
+        return a.name.localeCompare(b.name);
+      });
+
+      return matches.slice(0, 5);
+    }
+
+    function escapeMgmtHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function checkSimilarTeachersUI() {
+      const nameInput = document.getElementById('newTeacherName');
+      const schoolSelect = document.getElementById('newTeacherSchool');
+      const warningEl = document.getElementById('newTeacherDuplicateWarning');
+      if (!nameInput || !warningEl) return [];
+
+      const rawName = (nameInput.value || '').trim();
+      const user = typeof getCurrentUser === 'function' ? getCurrentUser() : {};
+      const selectedSchool = (user.roleKey === 'coordenador') ? user.school : (schoolSelect ? schoolSelect.value : '');
+
+      const matches = findSimilarTeachersInBase(rawName, selectedSchool);
+      if (matches.length === 0) {
+        warningEl.style.display = 'none';
+        warningEl.className = 'teacher-duplicate-warning';
+        warningEl.innerHTML = '';
+        return [];
+      }
+
+      const hasExact = matches.some(m => m.matchLevel === 'exact');
+      warningEl.className = `teacher-duplicate-warning ${hasExact ? 'is-exact' : 'is-similar'}`;
+      warningEl.style.display = 'block';
+
+      const titleText = hasExact
+        ? 'Nome já cadastrado na base'
+        : 'Possível duplicidade · Nomes parecidos encontrados na base';
+
+      const itemsHtml = matches.map(m => {
+        const roleTag = m.roleKey !== 'professora' ? ` · ${escapeMgmtHtml(m.roleTitle)}` : '';
+        const schoolTag = m.sameSchool ? `${escapeMgmtHtml(m.school)} (mesma unidade)` : escapeMgmtHtml(m.school);
+        const badgeCls = m.matchLevel === 'exact' ? 'is-exact' : (m.matchLevel === 'very_similar' ? 'is-very-similar' : 'is-similar');
+        return `
+          <div class="teacher-dup-item">
+            <div class="teacher-dup-info">
+              <span class="teacher-dup-name">${escapeMgmtHtml(m.name)}</span>
+              <span class="teacher-dup-meta">${schoolTag}${roleTag}</span>
+            </div>
+            <span class="teacher-dup-badge ${badgeCls}">${escapeMgmtHtml(m.matchLabel)}</span>
+          </div>
+        `;
+      }).join('');
+
+      warningEl.innerHTML = `
+        <div class="teacher-dup-header">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+          <span>${titleText}</span>
+        </div>
+        <div class="teacher-dup-list">${itemsHtml}</div>
+        <div class="teacher-dup-foot">Verifique se não se trata do mesmo docente antes de salvar.</div>
+      `;
+
+      return matches;
+    }
+
     function openAddTeacherModal() {
       const user = getCurrentUser();
       const modalTitle = document.getElementById('modalAddTeacherTitle');
@@ -2156,6 +2551,12 @@
       const btnSave = document.getElementById('btnSaveTeacher');
 
       document.getElementById('newTeacherName').value = '';
+      const warningEl = document.getElementById('newTeacherDuplicateWarning');
+      if (warningEl) {
+        warningEl.style.display = 'none';
+        warningEl.className = 'teacher-duplicate-warning';
+        warningEl.innerHTML = '';
+      }
       schoolSelect.innerHTML = '';
 
       if (user.roleKey === 'coordenador') {
@@ -2231,6 +2632,20 @@
         return;
       }
 
+      const similarMatches = findSimilarTeachersInBase(name, school);
+      if (similarMatches.length > 0) {
+        checkSimilarTeachersUI();
+        const hasExact = similarMatches.some(m => m.matchLevel === 'exact');
+        const listPreview = similarMatches.map(m => `• ${m.name} (${m.school}) — ${m.matchLabel}`).join('\n');
+        const confirmTitle = hasExact
+          ? 'Já existe um profissional com este nome na base:'
+          : 'Foram encontrados nomes parecidos na base:';
+        if (!window.confirm(`${confirmTitle}\n\n${listPreview}\n\nDeseja cadastrar "${name}" mesmo assim?`)) {
+          if (nameInput) nameInput.focus();
+          return;
+        }
+      }
+
       let supervisor = '';
       if (user.roleKey === 'coordenador') {
         supervisor = user.name;
@@ -2239,13 +2654,16 @@
         supervisor = cp ? cp.name : 'Coordenação Pedagógica da Unidade';
       }
 
-      const newId = 'usr-' + Date.now();
+      const newId = typeof generateCanonicalId === 'function' ? generateCanonicalId('usr') : ('usr-' + Date.now());
+      const unitObjNewT = typeof findUnitByIdOrName === 'function' ? findUnitByIdOrName(school) : null;
       const newTeacher = {
         id: newId,
         name: name,
         roleKey: 'professora',
         roleTitle: 'Professora',
         school: school,
+        escolaId: unitObjNewT ? unitObjNewT.id : null,
+        poloId: (unitObjNewT && unitObjNewT.poloId) || null,
         supervisor: supervisor,
         email: '',
         password: '',
@@ -2257,6 +2675,9 @@
       appState.teamMembers.push(newTeacher);
 
       // Docentes não acessam o sistema: não sincronizar em USERS_DB nem em customUsers
+      if (typeof ensureRelationalIdsIntegrity === 'function') {
+        ensureRelationalIdsIntegrity();
+      }
       saveState();
       closeAddTeacherModal();
       renderTeamScreen();
@@ -2409,13 +2830,21 @@
       const schoolVal = isNucleoEI(roleKey) ? 'Sede / Gestão Geral' : ((roleKey === 'pendente') ? 'Aguardando Definição' : school);
       const supVal = (roleKey === 'pendente') ? 'Aguardando Definição' : (supervisor || 'Helena Martins');
 
-      const newId = 'usr-' + Date.now();
+      const newId = typeof generateCanonicalId === 'function' ? generateCanonicalId('usr') : ('usr-' + Date.now());
+      const resolvedUsrUnit = (roleKey === 'coordenador' || roleKey === 'professora' || roleKey === 'gestor') && typeof findUnitByIdOrName === 'function'
+        ? findUnitByIdOrName(schoolVal)
+        : null;
+      const resolvedUsrPoloId = (roleKey === 'formador' && typeof resolvePoloId === 'function')
+        ? resolvePoloId(schoolVal)
+        : ((resolvedUsrUnit && resolvedUsrUnit.poloId) || null);
       const newUser = {
         id: newId,
         name,
         roleKey,
         roleTitle,
         school: schoolVal,
+        escolaId: resolvedUsrUnit ? resolvedUsrUnit.id : null,
+        poloId: resolvedUsrPoloId,
         supervisor: supVal,
         email,
         password,
@@ -2431,6 +2860,9 @@
       appState.customUsers[newId] = newUser;
       USERS_DB[newId] = newUser;
 
+      if (typeof ensureRelationalIdsIntegrity === 'function') {
+        ensureRelationalIdsIntegrity();
+      }
       saveState();
       closeAddUserModal();
       renderTeamScreen();
@@ -2720,13 +3152,21 @@
         emailVal = oldMember.email;
       }
 
-      // 2. Atualiza os dados do próprio profissional
+      // 2. Atualiza os dados do próprio profissional preservando ou atualizando chaves relacionais imutáveis
+      const nextUnitObj = (roleKey === 'coordenador' || roleKey === 'professora' || roleKey === 'gestor') && typeof findUnitByIdOrName === 'function'
+        ? findUnitByIdOrName(schoolVal)
+        : null;
+      const nextPoloIdMember = (roleKey === 'formador' && typeof resolvePoloId === 'function')
+        ? resolvePoloId(schoolVal)
+        : ((nextUnitObj && nextUnitObj.poloId) || oldMember.poloId || null);
       appState.teamMembers[memberIndex] = {
         ...appState.teamMembers[memberIndex],
         name,
         roleKey,
         roleTitle,
         school: schoolVal,
+        escolaId: nextUnitObj ? nextUnitObj.id : ((roleKey === 'formador' || isNucleoEI(roleKey)) ? null : oldMember.escolaId || null),
+        poloId: nextPoloIdMember,
         supervisor: supVal,
         email: emailVal
       };
@@ -2845,6 +3285,9 @@
       }
 
       // 5. Se o usuário editado for o usuário logado ativo, atualiza UI da sessão imediatamente
+      if (typeof ensureRelationalIdsIntegrity === 'function') {
+        ensureRelationalIdsIntegrity();
+      }
       if (appState.currentUserKey === dbKey || appState.currentUserKey === id) {
         applyUserRoleUI();
       }

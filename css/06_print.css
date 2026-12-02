@@ -124,3 +124,166 @@
       from { transform: translateY(100%); }
       to { transform: translateY(0); }
     }
+
+    /* =========================================================================
+       MOTOR UNIVERSAL DE PAGINAÇÃO INTELIGENTE PARA EXPORTAÇÃO PDF (@media print)
+       Garante blocos íntegros (título + conteúdo juntos) e quebra funcional
+       apenas para blocos maiores que uma página A4 útil.
+       ========================================================================= */
+    @media print {
+      @page {
+        size: A4 portrait;
+        margin: 1.5cm;
+      }
+
+      html,
+      body {
+        height: auto !important;
+        overflow: visible !important;
+      }
+
+      p,
+      li,
+      td,
+      .sf-print-entry-text,
+      .synth-item-head,
+      .synth-item-results {
+        orphans: 3;
+        widows: 3;
+      }
+
+      /* Proteção Zero-Órfãos para títulos e cabeçalhos */
+      h1,
+      h2,
+      h3,
+      h4,
+      h5,
+      h6,
+      .pdf-heading,
+      [data-pdf-heading="true"],
+      .page-title-row,
+      .ind-header-clean,
+      .ind-card-head,
+      .synth-responses-header,
+      .synth-dim-header,
+      .synth-sub-header,
+      .synthesis-unified-header,
+      .synthesis-schedule-subhead,
+      .sf-print-section-title,
+      .sf-print-entry-header,
+      .sf-print-interest-head,
+      .ue-executive-table-header,
+      .semaphore-header-row,
+      .drilldown-header {
+        break-after: avoid !important;
+        page-break-after: avoid !important;
+      }
+
+      /* Wrapper temporário criado pelo motor JS para colar título ao primeiro bloco filho */
+      .pdf-keep-lead {
+        break-inside: avoid !important;
+        page-break-inside: avoid !important;
+        display: block !important;
+      }
+
+      /* Blocos inerentemente atômicos e blocos medidos <= 1 página útil */
+      .pdf-atomic,
+      .print-official-header,
+      .print-signatures-box,
+      .sf-print-header,
+      .sf-print-meta-box,
+      .sf-print-interest-card,
+      .sf-print-entry-card,
+      .synth-item-row,
+      .synth-occurrence-item,
+      .synthesis-unified-card,
+      .synthesis-integral-box,
+      .photo-thumb-wrapper,
+      .pdf-photo-card,
+      .ind-priority-row,
+      .ind-dim-row,
+      .ind-dd-crit-row,
+      .rx-criterion-card,
+      .sem-mobile-class-card,
+      .sem-stat-card,
+      .ind-hero-summary-card,
+      .ind-dossier-header,
+      .ind-dossier-summary-card,
+      .ind-evolution-card,
+      .ind-materials-card,
+      .print-rubric-item,
+      .pdf-longitudinal-header,
+      .pdf-longitudinal-dossier,
+      .pdf-devolutiva-header,
+      .pdf-devolutiva-meta {
+        break-inside: avoid !important;
+        page-break-inside: avoid !important;
+      }
+
+      /* Containers divisíveis (> 1 página útil): declarados após .pdf-atomic para sobrescrever defaults estáticos */
+      .pdf-splittable {
+        break-inside: auto !important;
+        page-break-inside: auto !important;
+      }
+
+      /* Quebra funcional de tabelas com repetição de cabeçalho */
+      table,
+      .teacher-print-table,
+      .data-table,
+      .ue-executive-table,
+      .semaphore-table,
+      .sf-print-meta-table {
+        break-inside: auto !important;
+        page-break-inside: auto !important;
+        border-collapse: collapse;
+      }
+
+      thead {
+        display: table-header-group !important;
+      }
+
+      tfoot {
+        display: table-footer-group !important;
+      }
+
+      tr {
+        break-inside: avoid !important;
+        page-break-inside: avoid !important;
+      }
+
+      table > thead,
+      table > tbody > tr:first-child {
+        break-before: avoid;
+        page-break-before: avoid;
+      }
+
+      /* Normalização de layout no motor de impressão do Chromium (Grid/Flex podem ignorar break-inside) */
+      #historyCardsContainer.grid-2col {
+        display: block !important;
+      }
+
+      #historyCardsContainer > .card,
+      #notesListContainer > .card,
+      #historyOccurrencesContainer > .card {
+        margin-bottom: 14px !important;
+      }
+
+      .history-toolbar-card,
+      .notes-toolbar-card,
+      .mobile-hist-filters-btn,
+      .indicators-filter-toolbar,
+      .ind-context-bar,
+      .ind-bimester-pills,
+      .indicators-lens-nav,
+      .formadora-note-composer {
+        display: none !important;
+      }
+
+      #synthesisPhotosBlock .pdf-photo-grid {
+        display: flex !important;
+        flex-wrap: wrap !important;
+        gap: 12px !important;
+        break-inside: auto !important;
+        page-break-inside: auto !important;
+      }
+    }

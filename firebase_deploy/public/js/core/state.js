@@ -21,6 +21,8 @@
       indicatorsCompareMode: 'standard', // 'standard' | 'class_vs_class' (Pilar 20)
       indicatorsCompareClassA: '',
       indicatorsCompareClassB: '',
+      indicatorsCompareClassBimA: 'ALL',
+      indicatorsCompareClassBimB: 'ALL',
       infraChecklists: {}, // Pilar 21: Matriz de infraestrutura por escolaId
       semedDemands: [], // Pilar 21: Esteira centralizada SEMED
       activeInsumosSubTab: 'heatmap',
@@ -36,8 +38,25 @@
       expandedDrilldowns: {},
       desktopSecondaryModulesEnabled: false,
       indicatorsActiveLens: 'summary', // 'summary' | 'compare' | 'evolution' | 'coverage'
-      indicatorsCompareSubMode: 'auto', // 'auto' | 'coordinators' | 'classes' | 'polos'
-      openCriterionExtras: {}
+      indicatorsCompareSubMode: 'auto', // 'auto' | 'coordinators' | 'formadoras' | 'bimesters' | 'classes' | 'polos'
+      indicatorsSystemicLevelFilter: 'all', // 'all' | 'dims' | 'subdims'
+      indicatorsSystemicShowAll: false,
+      indicatorsFormadoraCompareA: '',
+      indicatorsFormadoraCompareB: '',
+      coordCompareScopeMode: 'my_polo', // 'my_polo' | 'all_network'
+      formadorasRankMetricKey: 'ALL',
+      openCriterionExtras: {},
+      sampleObsSeedVersion: 0,
+      supportFeedbackRecords: [],
+      supportFeedbackUI: {
+        mode: 'feedback',
+        activeRecordId: null,
+        selectedTeacherIds: [],
+        selectedObsByTeacher: {},
+        searchQuery: '',
+        historyFilterMode: 'ALL',
+        historySearch: ''
+      }
     };
 
     // --- UTILITÁRIOS DE CONTROLE TEMPORAL E ANOS LETIVOS (SSOT) ---
@@ -168,12 +187,28 @@
           }
           if (typeof appState.indicatorsCompareClassA !== 'string') appState.indicatorsCompareClassA = '';
           if (typeof appState.indicatorsCompareClassB !== 'string') appState.indicatorsCompareClassB = '';
+          if (typeof appState.indicatorsCompareClassBimA !== 'string') appState.indicatorsCompareClassBimA = 'ALL';
+          if (typeof appState.indicatorsCompareClassBimB !== 'string') appState.indicatorsCompareClassBimB = 'ALL';
           if (typeof appState.desktopSecondaryModulesEnabled !== 'boolean') appState.desktopSecondaryModulesEnabled = false;
           if (!['summary', 'compare', 'evolution', 'coverage'].includes(appState.indicatorsActiveLens)) {
             appState.indicatorsActiveLens = 'summary';
           }
-          if (!['auto', 'coordinators', 'classes', 'polos'].includes(appState.indicatorsCompareSubMode)) {
+          if (!['auto', 'coordinators', 'formadoras', 'bimesters', 'classes', 'polos'].includes(appState.indicatorsCompareSubMode)) {
             appState.indicatorsCompareSubMode = 'auto';
+          }
+          if (!['all', 'dims', 'subdims'].includes(appState.indicatorsSystemicLevelFilter)) {
+            appState.indicatorsSystemicLevelFilter = 'all';
+          }
+          if (typeof appState.indicatorsSystemicShowAll !== 'boolean') {
+            appState.indicatorsSystemicShowAll = false;
+          }
+          if (typeof appState.indicatorsFormadoraCompareA !== 'string') appState.indicatorsFormadoraCompareA = '';
+          if (typeof appState.indicatorsFormadoraCompareB !== 'string') appState.indicatorsFormadoraCompareB = '';
+          if (!['my_polo', 'all_network'].includes(appState.coordCompareScopeMode)) {
+            appState.coordCompareScopeMode = 'my_polo';
+          }
+          if (typeof appState.formadorasRankMetricKey !== 'string' || !appState.formadorasRankMetricKey) {
+            appState.formadorasRankMetricKey = 'ALL';
           }
           if (!['observations', 'occurrences'].includes(appState.historySubTab)) {
             appState.historySubTab = 'observations';
@@ -181,10 +216,78 @@
           if (!appState.openCriterionExtras || typeof appState.openCriterionExtras !== 'object') {
             appState.openCriterionExtras = {};
           }
+          if (!Array.isArray(appState.supportFeedbackRecords)) {
+            appState.supportFeedbackRecords = [];
+          }
+          if (!appState.supportFeedbackUI || typeof appState.supportFeedbackUI !== 'object') {
+            appState.supportFeedbackUI = {
+              mode: 'feedback',
+              activeRecordId: null,
+              selectedTeacherIds: [],
+              selectedObsByTeacher: {},
+              searchQuery: '',
+              historyFilterMode: 'ALL',
+              historySearch: ''
+            };
+          }
           if (!appState.teamMembers || appState.teamMembers.length === 0) appState.teamMembers = JSON.parse(JSON.stringify(INITIAL_TEAM));
           if (!appState.notes) appState.notes = JSON.parse(JSON.stringify(INITIAL_NOTES));
           if (!appState.schedules) appState.schedules = JSON.parse(JSON.stringify(INITIAL_SCHEDULES));
           if (!appState.activeSectionsTeacher) appState.activeSectionsTeacher = appState.customDefaultTeacher ? JSON.parse(JSON.stringify(appState.customDefaultTeacher)) : JSON.parse(JSON.stringify(DEFAULT_SECTIONS_TEACHER));
+          if (Array.isArray(appState.activeSectionsTeacher)) {
+            const dim2 = appState.activeSectionsTeacher.find(s => s && s.key === 'gestao_grupo') || appState.activeSectionsTeacher[1];
+            const sub23 = dim2 && Array.isArray(dim2.subSections) ? dim2.subSections.find(sub => sub && String(sub.id) === '2.3') : null;
+            if (sub23) {
+              if (!Array.isArray(sub23.criteria)) sub23.criteria = [];
+              let teacherRubricsMigrated = false;
+              const existing235 = sub23.criteria.find(c => c && (c.id === '2.3.5' || c.type === 'material_level'));
+              if (!existing235) {
+                sub23.criteria.push({ id: '2.3.5', text: 'Nível de Predominância de Materiais', type: 'material_level' });
+                teacherRubricsMigrated = true;
+              } else if (!existing235.type) {
+                existing235.type = 'material_level';
+                teacherRubricsMigrated = true;
+              }
+              const existing236 = sub23.criteria.find(c => c && (c.id === '2.3.6' || c.type === 'material_type'));
+              if (!existing236) {
+                sub23.criteria.push({ id: '2.3.6', text: 'Tipo de Material Predominante', type: 'material_type' });
+                teacherRubricsMigrated = true;
+              } else if (!existing236.type) {
+                existing236.type = 'material_type';
+                teacherRubricsMigrated = true;
+              }
+              if (teacherRubricsMigrated) {
+                saveState();
+              }
+            }
+            // Garante metadados de escala binária (Sim/Não/N/A) nas subdimensões 4.1 e 4.2 ao carregar do localStorage
+            let binaryScaleMigrated = false;
+            appState.activeSectionsTeacher.forEach(sec => {
+              if (!sec || !Array.isArray(sec.subSections)) return;
+              sec.subSections.forEach(sub => {
+                if (!sub || !Array.isArray(sub.criteria)) return;
+                const subId = String(sub.id || '');
+                if (subId === '4.1' || subId === '4.2') {
+                  const posVal = subId === '4.1' ? 'no' : 'yes';
+                  if (sub.scaleType !== 'binary' || sub.positiveValue !== posVal) {
+                    sub.scaleType = 'binary';
+                    sub.positiveValue = posVal;
+                    binaryScaleMigrated = true;
+                  }
+                  sub.criteria.forEach(c => {
+                    if (c && (c.scaleType !== 'binary' || c.positiveValue !== posVal)) {
+                      c.scaleType = 'binary';
+                      c.positiveValue = posVal;
+                      binaryScaleMigrated = true;
+                    }
+                  });
+                }
+              });
+            });
+            if (binaryScaleMigrated) {
+              saveState();
+            }
+          }
           if (!appState.activeSectionsCoordinator) {
             appState.activeSectionsCoordinator = appState.customDefaultCoordinator
               ? JSON.parse(JSON.stringify(appState.customDefaultCoordinator))
@@ -311,6 +414,44 @@
             // Saneamento transparente contra agendamentos duplicados pré-existentes
             if (typeof sanitizeDuplicateSchedules === 'function') {
               sanitizeDuplicateSchedules();
+            }
+
+            // Migração não-destrutiva de observações fictícias, turmas e membros canônicos
+            const targetSeedVersion = (typeof SAMPLE_OBSERVATIONS_SEED_VERSION === 'number') ? SAMPLE_OBSERVATIONS_SEED_VERSION : 3;
+            if ((appState.sampleObsSeedVersion || 0) < targetSeedVersion) {
+              if (typeof INITIAL_TEAM !== 'undefined' && Array.isArray(INITIAL_TEAM)) {
+                const existingMemberIds = new Set((appState.teamMembers || []).map(m => m && m.id).filter(Boolean));
+                INITIAL_TEAM.forEach(initM => {
+                  if (initM && initM.id && !existingMemberIds.has(initM.id)) {
+                    appState.teamMembers.push(JSON.parse(JSON.stringify(initM)));
+                    existingMemberIds.add(initM.id);
+                  }
+                });
+              }
+              if (typeof INITIAL_CLASSES !== 'undefined' && Array.isArray(INITIAL_CLASSES)) {
+                if (!Array.isArray(appState.classes)) appState.classes = [];
+                const deletedSet = new Set(appState.deletedClassIds || []);
+                const existingClsIds = new Set(appState.classes.map(c => c && c.id).filter(Boolean));
+                INITIAL_CLASSES.forEach(initC => {
+                  if (initC && initC.id && !deletedSet.has(initC.id) && !existingClsIds.has(initC.id)) {
+                    appState.classes.push(JSON.parse(JSON.stringify(initC)));
+                    existingClsIds.add(initC.id);
+                  }
+                });
+              }
+              if (typeof getSeedSampleObservations === 'function') {
+                if (!Array.isArray(appState.observations)) appState.observations = [];
+                const existingObsIds = new Set(appState.observations.map(o => o && o.id).filter(Boolean));
+                const sampleObsList = getSeedSampleObservations();
+                sampleObsList.forEach(sampleObs => {
+                  if (sampleObs && sampleObs.id && !existingObsIds.has(sampleObs.id)) {
+                    appState.observations.push(sampleObs);
+                    existingObsIds.add(sampleObs.id);
+                  }
+                });
+              }
+              appState.sampleObsSeedVersion = targetSeedVersion;
+              sanitized = true;
             }
 
             // Pilar 24: Blindagem contínua de integridade relacional por IDs imutáveis
@@ -924,6 +1065,34 @@
           }
         });
       }
+
+      // 8. Registros de Feedback e Plano de Apoio
+      if (!Array.isArray(appState.supportFeedbackRecords)) {
+        appState.supportFeedbackRecords = [];
+      }
+      appState.supportFeedbackRecords.forEach(rec => {
+        if (!rec) return;
+        if (!rec.id) { rec.id = generateCanonicalId('sf'); changed = true; }
+        if (!rec.escolaId && rec.schoolName) {
+          const uId = resolveUnitId(rec.schoolName);
+          if (uId) { rec.escolaId = uId; changed = true; }
+        } else if (rec.escolaId && unitById.has(rec.escolaId)) {
+          const uObj = unitById.get(rec.escolaId);
+          if (rec.schoolName !== uObj.name) { rec.schoolName = uObj.name; changed = true; }
+        }
+        if (Array.isArray(rec.targets)) {
+          rec.targets.forEach(t => {
+            if (!t) return;
+            if (!t.memberId && t.name) {
+              const tm = findMemberByIdOrEmailOrName(t.name, rec.escolaId || rec.schoolName);
+              if (tm) { t.memberId = tm.id; changed = true; }
+            } else if (t.memberId) {
+              const tm = findMemberByIdOrEmailOrName(t.memberId, rec.escolaId || rec.schoolName);
+              if (tm && tm.name && t.name !== tm.name) { t.name = tm.name; changed = true; }
+            }
+          });
+        }
+      });
 
       return changed;
     }

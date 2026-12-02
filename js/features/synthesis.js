@@ -26,15 +26,23 @@
         window.scrollTo({ top: 0, behavior: 'smooth' });
       }
 
-      // Conditional rendering for didactic section (coordinators skip 1-4)
+      // Conditional rendering for occurrences & feedback title
       const didacticSection = document.getElementById('synthesisDidacticSection');
       const feedbackTitle = document.getElementById('synthesisFeedbackTitle');
+      const feedbackBlock = document.getElementById('synthesisFeedbackBlock');
+      const generalCommentsEl = document.getElementById('synthesisGeneralComments');
       if (obs.evaluatedType === 'coordenador') {
         if (didacticSection) didacticSection.style.display = 'none';
-        if (feedbackTitle) feedbackTitle.innerText = '1. Parecer Pedagógico e Devolutiva Formativa';
+        if (feedbackTitle) feedbackTitle.innerText = 'Parecer Pedagógico e Devolutiva Formativa';
+        if (generalCommentsEl) generalCommentsEl.placeholder = 'Pontos fortes observados, combinados formativos e orientações pedagógicas para a próxima observação...';
+        if (feedbackBlock) feedbackBlock.classList.remove('no-print');
       } else {
         if (didacticSection) didacticSection.style.display = 'block';
-        if (feedbackTitle) feedbackTitle.innerText = '6. Parecer Pedagógico e Devolutiva Formativa';
+        if (feedbackTitle) feedbackTitle.innerText = 'Parecer Pedagógico Geral (Opcional)';
+        if (generalCommentsEl) generalCommentsEl.placeholder = 'Observações gerais opcionais sobre a observação...';
+        if (feedbackBlock) {
+          feedbackBlock.classList.toggle('no-print', !(obs.comments && obs.comments.trim().length > 0));
+        }
       }
 
       // População do Bloco de Identificação Oficial da Observação
@@ -291,431 +299,42 @@
         pendencyBox.classList.remove('visible');
       }
 
-      // Synthesis Levels
-      const levelsGrid = document.getElementById('synthesisLevelsGrid');
-      levelsGrid.innerHTML = '';
-      SYNTHESIS_LEVELS.forEach(lvl => {
-        const isSel = obs.synthesisMaterialDimension === lvl.level;
-        const box = document.createElement('div');
-        box.className = `level-box ${isSel ? 'selected' : ''}`;
-        box.innerHTML = `
-          <div class="level-box-title">${lvl.title} ${isSel ? '✓' : ''}</div>
-          <div class="level-box-desc">${lvl.desc}</div>
-        `;
-        if (!appState.isReadOnly) {
-          box.onclick = () => {
-            obs.synthesisMaterialDimension = lvl.level;
-            saveState();
-            renderSynthesisScreen(true); // preserve scroll on mobile
-          };
-        }
-        levelsGrid.appendChild(box);
-      });
-
-      // Predominant Material
-      const matList = document.getElementById('synthesisMaterialsList');
-      matList.innerHTML = '';
-      SYNTHESIS_MATERIALS.forEach(opt => {
-        const isSel = obs.synthesisPredominant === opt;
-        const row = document.createElement('div');
-        row.style.cssText = `display:flex; align-items:center; gap:10px; padding:10px 0; cursor:${appState.isReadOnly ? 'default' : 'pointer'}; min-height:44px;`;
-        row.innerHTML = `
-          <div style="width:22px; height:22px; border-radius:11px; border:2px solid ${isSel ? 'var(--primary)' : 'var(--border)'}; background:${isSel ? 'var(--primary)' : 'transparent'}; flex-shrink:0;"></div>
-          <span style="font-size:13px; font-weight:${isSel ? '700' : '500'}; color:var(--text-primary); line-height:1.4;">${opt}</span>
-        `;
-        if (!appState.isReadOnly) {
-          row.onclick = () => {
-            obs.synthesisPredominant = opt;
-            saveState();
-            renderSynthesisScreen(true); // preserve scroll on mobile
-          };
-        }
-        matList.appendChild(row);
-      });
-
-      // Organization
-      const orgList = document.getElementById('synthesisOrgList');
-      orgList.innerHTML = '';
-      SYNTHESIS_ORGANIZATION.forEach(opt => {
-        const isSel = obs.synthesisOrg === opt;
-        const row = document.createElement('div');
-        row.style.cssText = `display:flex; align-items:center; gap:10px; padding:10px 0; cursor:${appState.isReadOnly ? 'default' : 'pointer'}; min-height:44px;`;
-        row.innerHTML = `
-          <div style="width:22px; height:22px; border-radius:11px; border:2px solid ${isSel ? 'var(--primary)' : 'var(--border)'}; background:${isSel ? 'var(--primary)' : 'transparent'}; flex-shrink:0;"></div>
-          <span style="font-size:13px; font-weight:${isSel ? '700' : '500'}; color:var(--text-primary); line-height:1.4;">${opt}</span>
-        `;
-        if (!appState.isReadOnly) {
-          row.onclick = () => {
-            obs.synthesisOrg = opt;
-            saveState();
-            renderSynthesisScreen(true); // preserve scroll on mobile
-          };
-        }
-        orgList.appendChild(row);
-      });
-
-      // Linked Qualitative Notes
+      // Linked Qualitative Notes (Ocorrências e Registros de Campo)
       const notesContainer = document.getElementById('synthesisLinkedNotesContainer');
-      notesContainer.innerHTML = '';
-      if (!obs.linkedNotes || obs.linkedNotes.length === 0) {
-        notesContainer.innerHTML = `<div style="font-size:12px; color:var(--text-secondary); font-style:italic;">Nenhuma ocorrência vinculada a este roteiro de observação.</div>`;
-      } else {
-        obs.linkedNotes.forEach((noteText, nIdx) => {
-          const item = document.createElement('div');
-          item.style.cssText = 'background:#F8FAFC; border:1px solid #E2E8F0; padding:10px 14px; border-radius:8px; margin-bottom:6px; font-size:12px; display:flex; justify-content:space-between; align-items:center;';
-          item.innerHTML = `
-            <span>📌 ${noteText}</span>
-            ${!appState.isReadOnly ? `<button class="btn btn-secondary" style="padding:2px 8px; font-size:10px; color:var(--red);" onclick="removeLinkedNoteFromSynthesis(${nIdx})">✕</button>` : ''}
-          `;
-          notesContainer.appendChild(item);
-        });
-      }
-
-      // ==========================================
-      // PILAR 5: RENDERIZAÇÃO DOS BLOCOS NOMINAIS POR PROFESSOR REGENTE NA SÍNTESE
-      // ==========================================
-      const synthTeachersSection = document.getElementById('synthesisTeachersSection');
-      const synthTeachersCardsContainer = document.getElementById('synthesisTeacherCardsContainer');
-      const synthTeachersSectionTitle = document.getElementById('synthesisTeachersSectionTitle');
-
-      if (synthTeachersSection && synthTeachersCardsContainer) {
-        if (obs.evaluatedType !== 'turma') {
-          synthTeachersSection.style.display = 'none';
+      if (notesContainer) {
+        notesContainer.innerHTML = '';
+        if (!obs.linkedNotes || obs.linkedNotes.length === 0) {
+          notesContainer.innerHTML = `<div style="font-size:12px; color:var(--text-secondary); font-style:italic;">Nenhuma ocorrência vinculada a este roteiro de observação.</div>`;
         } else {
-          synthTeachersSection.style.display = 'block';
-          if (synthTeachersSectionTitle) {
-            synthTeachersSectionTitle.innerText = '5. Avaliação Nominal e Devolutiva por Professor(a) Regente';
-          }
-          synthTeachersCardsContainer.innerHTML = '';
-
-          const dimLabels = [
-            { key: 'estrategias', title: '1. Estratégias Didáticas' },
-            { key: 'gestao_grupo', title: '2. Gestão do Grupo e Ambiente' },
-            { key: 'mediacao_individual', title: '3. Mediação Individualizada' },
-            { key: 'respeito_integridade', title: '4. Respeito, Diversidade e Proteção' },
-            { key: 'gestao_cuidados', title: '5. Gestão dos Cuidados e Autonomia' }
-          ];
-
-          if (!obs.teacherSynthesis) obs.teacherSynthesis = {};
-
-          // Helper interno para gerar o card de cada docente (com suporte a bloqueio condicional por turno)
-          function buildTeacherCard(tName, globalIdx, shiftTag = null, isBlocked = false) {
-            if (!obs.teacherSynthesis[tName]) {
-              obs.teacherSynthesis[tName] = {
-                dimensions: {
-                  estrategias: null,
-                  gestao_grupo: null,
-                  mediacao_individual: null,
-                  respeito_integridade: null,
-                  gestao_cuidados: null
-                },
-                feedback: ''
-              };
-            }
-            const tData = obs.teacherSynthesis[tName];
-            const tDims = tData.dimensions || {};
-            const isDisabled = appState.isReadOnly || isBlocked;
-
-            // Mapeia critérios com nota parcial atribuídos a esta docente
-            const assignedPartialItems = [];
-            const assignedConsistentItems = [];
-            const responses = obs.responses || {};
-            const attributions = obs.partialAttributions || {};
-            const consistentAttrs = obs.consistentAttributions || {};
-            const sections = getActiveSections(obs);
-
-            Object.keys(responses).forEach(critId => {
-              if (responses[critId] === 'partial') {
-                const attr = attributions[critId];
-                if (attr && Array.isArray(attr.teachers) && attr.teachers.includes(tName)) {
-                  let critObj = null;
-                  sections.forEach(s => s.subSections.forEach(sub => sub.criteria.forEach(c => {
-                    if (c.id === critId) critObj = c;
-                  })));
-                  assignedPartialItems.push({
-                    id: critId,
-                    text: critObj ? critObj.text : `Critério ${critId}`,
-                    justification: attr.justification || 'Sem justificativa registrada.'
-                  });
-                }
-              } else if (responses[critId] === 'consistent') {
-                const cAttr = consistentAttrs[critId];
-                if (cAttr && Array.isArray(cAttr.teachers) && cAttr.teachers.includes(tName) && cAttr.note && cAttr.note.trim()) {
-                  let critObj = null;
-                  sections.forEach(s => s.subSections.forEach(sub => sub.criteria.forEach(c => {
-                    if (c.id === critId) critObj = c;
-                  })));
-                  assignedConsistentItems.push({
-                    id: critId,
-                    text: critObj ? critObj.text : `Critério ${critId}`,
-                    note: cAttr.note.trim()
-                  });
-                }
-              }
-            });
-
-            const card = document.createElement('div');
-            card.className = `teacher-synthesis-card ${isBlocked ? 'teacher-card-blocked' : ''}`;
-            card.id = `teacher-synthesis-card-${globalIdx}`;
-            if (isBlocked) {
-              card.style.opacity = '0.72';
-              card.style.background = '#F8FAFC';
-              card.style.border = '1px dashed #CBD5E1';
-              card.style.transition = 'all 0.2s ease';
-            }
-
-            let cardHtml = `
-              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px; padding-bottom:10px; border-bottom:1px solid #E2E8F0;">
-                <div style="display:flex; align-items:center; gap:10px;">
-                  <div style="width:36px; height:36px; border-radius:18px; background:${isBlocked ? '#94A3B8' : 'var(--primary)'}; color:#fff; display:flex; align-items:center; justify-content:center; font-weight:800; font-size:14px;">
-                    ${tName.split(' ').map(n=>n[0]).slice(0,2).join('')}
-                  </div>
-                  <div>
-                    <div style="font-size:15px; font-weight:800; color:${isBlocked ? '#64748B' : 'var(--text-primary)'};">${tName}</div>
-                    <div style="font-size:11px; color:var(--text-secondary);">Docente Regente Titular</div>
-                  </div>
-                </div>
-                <div style="display:flex; align-items:center; gap:6px;">
-                  ${shiftTag ? `
-                    <span class="badge" style="font-size:10px; font-weight:700; ${shiftTag.style}">
-                      ${shiftTag.label}
-                    </span>
-                  ` : ''}
-                  ${isBlocked ? `
-                    <span class="badge" style="background:#F1F5F9; color:#475569; border:1px solid #CBD5E1; font-size:10px; font-weight:700;">
-                      🔒 Bloqueado no Turno Matutino
-                    </span>
-                  ` : `
-                    <span class="badge" style="background:#EFF6FF; color:#1E40AF; border:1px solid #BFDBFE; font-size:10px;">
-                      Devolutiva Individual
-                    </span>
-                  `}
-                </div>
-              </div>
-
-              ${isBlocked ? `
-                <div style="background:#FFFBEB; border:1px solid #FDE68A; border-left:4px solid #D97706; border-radius:6px; padding:8px 12px; margin-bottom:14px; font-size:11px; color:#92400E; display:flex; align-items:center; gap:8px;">
-                  <span>🔒</span>
-                  <span><strong>Avaliação Bloqueada:</strong> Esta docente atua no <strong>Turno Vespertino (Tarde)</strong>. A avaliação das dimensões estruturantes e parecer pedagógico será habilitada na <strong>Etapa 2 (Tarde)</strong>.</span>
-                </div>
-              ` : ''}
-
-              <!-- Grade das 5 Dimensões -->
-              <div style="margin-bottom:16px;">
-                <div style="font-size:12px; font-weight:800; color:${isBlocked ? '#64748B' : 'var(--primary-dark)'}; text-transform:uppercase; margin-bottom:8px;">
-                  Avaliação nas 5 Dimensões Estruturantes:
-                </div>
-                <div style="display:flex; flex-direction:column; gap:8px;">
+          obs.linkedNotes.forEach((noteText, nIdx) => {
+            const item = document.createElement('div');
+            item.className = 'synth-occurrence-item';
+            item.innerHTML = `
+              <span>${escapeHtmlSynth(noteText)}</span>
+              ${!appState.isReadOnly ? `<button class="btn btn-secondary no-print" style="padding:2px 8px; font-size:10px; color:var(--red);" onclick="removeLinkedNoteFromSynthesis(${nIdx})">✕</button>` : ''}
             `;
-
-            dimLabels.forEach(d => {
-              const currentVal = tDims[d.key];
-              cardHtml += `
-                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; background:${isBlocked ? '#F1F5F9' : '#F8FAFC'}; border:1px solid ${isBlocked ? '#E2E8F0' : '#E2E8F0'}; padding:8px 12px; border-radius:8px;">
-                  <span style="font-size:12px; font-weight:700; color:${isBlocked ? '#64748B' : '#334155'};">${d.title}</span>
-                  <div style="display:flex; gap:6px;">
-                    <button type="button" 
-                            class="dim-pill-btn ${currentVal === 'consistent' ? 'active-cons' : ''}" 
-                            onclick="setTeacherSynthesisDimension('${tName}', '${d.key}', 'consistent')"
-                            ${isDisabled ? 'disabled' : ''}
-                            style="${isDisabled ? 'cursor:not-allowed; opacity:0.55;' : ''}">
-                      Consistente
-                    </button>
-                    <button type="button" 
-                            class="dim-pill-btn ${currentVal === 'partial' ? 'active-parc' : ''}" 
-                            onclick="setTeacherSynthesisDimension('${tName}', '${d.key}', 'partial')"
-                            ${isDisabled ? 'disabled' : ''}
-                            style="${isDisabled ? 'cursor:not-allowed; opacity:0.55;' : ''}">
-                      Parcial
-                    </button>
-                    <button type="button" 
-                            class="dim-pill-btn ${currentVal === 'not_done' ? 'active-notdone' : ''}" 
-                            onclick="setTeacherSynthesisDimension('${tName}', '${d.key}', 'not_done')"
-                            ${isDisabled ? 'disabled' : ''}
-                            style="${isDisabled ? 'cursor:not-allowed; opacity:0.55;' : ''}">
-                      Não Realizado
-                    </button>
-                  </div>
-                </div>
-              `;
-            });
-
-            cardHtml += `
-                </div>
-              </div>
-
-              <!-- Rastreabilidade de Itens Parciais Atribuídos -->
-              <div style="margin-bottom:16px;">
-                <div style="font-size:12px; font-weight:800; color:${isBlocked ? '#94A3B8' : '#B45309'}; text-transform:uppercase; margin-bottom:6px;">
-                  📌 Critérios com Nota Parcial Atribuída a esta Docente (${assignedPartialItems.length}):
-                </div>
-            `;
-
-            if (assignedPartialItems.length === 0) {
-              cardHtml += `
-                <div style="font-size:11px; color:${isBlocked ? '#64748B' : '#15803D'}; background:${isBlocked ? '#F1F5F9' : '#DCFCE7'}; border:1px solid ${isBlocked ? '#E2E8F0' : '#BBF7D0'}; border-radius:6px; padding:8px 12px;">
-                  ${isBlocked ? '🔒 Sem registros de fragilidades pontuais no período matutino.' : '✓ Nenhum apontamento de fragilidade pontual atribuído nos critérios individuais.'}
-                </div>
-              `;
-            } else {
-              cardHtml += `<div style="display:flex; flex-direction:column; gap:6px;">`;
-              assignedPartialItems.forEach(item => {
-                cardHtml += `
-                  <div style="background:#FFFBEB; border:1px solid #FDE68A; border-left:4px solid #D97706; border-radius:6px; padding:8px 12px; font-size:11px;">
-                    <div style="font-weight:700; color:#92400E;">[Item ${item.id}] ${item.text}</div>
-                    <div style="color:#78350F; margin-top:2px;"><strong>Justificativa da Nota:</strong> ${item.justification}</div>
-                  </div>
-                `;
-              });
-              cardHtml += `</div>`;
-            }
-
-            cardHtml += `
-              </div>
-
-              <!-- PILAR 16: RASTREABILIDADE DE APONTAMENTOS INDIVIDUAIS EM PRÁTICAS CONSISTENTES -->
-              <div style="margin-bottom:16px;">
-                <div style="font-size:12px; font-weight:700; color:var(--text-primary); margin-bottom:6px; display:flex; align-items:center; gap:6px;">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--primary)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
-                  <span>Apontamentos individuais em práticas consistentes (${assignedConsistentItems.length}):</span>
-                </div>
-                ${assignedConsistentItems.length === 0 ? `
-                  <div style="font-size:11px; color:var(--text-secondary); background:var(--surface-subtle); border:1px solid var(--border); border-radius:6px; padding:8px 12px;">
-                    Nenhuma anotação individual de regência atribuída a esta docente nos critérios consistentes.
-                  </div>
-                ` : `
-                  <div style="display:flex; flex-direction:column; gap:6px;">
-                    ${assignedConsistentItems.map(item => `
-                      <div style="background:var(--surface); border:1px solid var(--border); border-left:3px solid var(--primary); border-radius:6px; padding:8px 12px; font-size:11px;">
-                        <div style="font-weight:700; color:var(--text-primary); margin-bottom:2px;">Item ${item.id} — ${item.text}</div>
-                        <div style="color:var(--text-secondary); line-height:1.4;">${item.note}</div>
-                      </div>
-                    `).join('')}
-                  </div>
-                `}
-              </div>
-
-              <!-- Parecer Formativo e Combinados Individuais -->
-              <div>
-                <label style="font-size:12px; font-weight:800; color:${isBlocked ? '#64748B' : 'var(--primary-dark)'}; display:block; margin-bottom:4px;">
-                  Parecer Formativo Individual e Combinados de Desenvolvimento:
-                </label>
-                <textarea class="form-textarea" 
-                          id="teacherFeedback-${globalIdx}"
-                          style="min-height:76px; font-size:12px; ${isBlocked ? 'background:#F1F5F9; cursor:not-allowed; color:#64748B; border-color:#CBD5E1;' : ''}"
-                          placeholder="${isBlocked ? '🔒 Avaliação bloqueada: esta docente atua no turno vespertino e será avaliada na Etapa 2 (Tarde)...' : (appState.isReadOnly ? 'Sem parecer individual registrado.' : 'Pontos fortes observados, evidências de práticas consistentes e combinados de aprimoramento individual para o próximo ciclo...')}"
-                          onchange="setTeacherSynthesisFeedback('${typeof escapeHtmlAttrJsArg === 'function' ? escapeHtmlAttrJsArg(tName) : String(tName).replace(/'/g, "\\'")}', this.value)"
-                          ${isDisabled ? 'disabled' : ''}>${tData.feedback || ''}</textarea>
-              </div>
-            `;
-
-            card.innerHTML = cardHtml;
-            return card;
-          }
-
-          if (obs.isIntegral) {
-            // RENDERIZAÇÃO SEGREGADA SEQUENCIAL POR TURNO: MANHÃ (4.1) ➔ TARDE (4.2)
-            const mTeachers = (obs.teachersMorning && obs.teachersMorning.length > 0)
-              ? obs.teachersMorning
-              : (obs.teachers ? obs.teachers.slice(0, 2) : []);
-            const aTeachers = (obs.teachersAfternoon && obs.teachersAfternoon.length > 0)
-              ? obs.teachersAfternoon
-              : (obs.teachers ? obs.teachers.slice(2) : []);
-
-            let globalIdx = 0;
-
-            // --- Subseção 4.1: Turno Matutino ---
-            const morningHeader = document.createElement('div');
-            morningHeader.id = 'synthesisMorningTeachersHeader';
-            morningHeader.style.cssText = 'background:#FAF5FF; border:1px solid #DDD6FE; border-left:5px solid #7C3AED; border-radius:8px; padding:12px 14px; margin-top:14px; margin-bottom:12px;';
-            morningHeader.innerHTML = `
-              <div style="display:flex; justify-content:space-between; align-items:center;">
-                <div>
-                  <div style="font-size:13px; font-weight:800; color:#581C87; display:flex; align-items:center; gap:6px;">
-                    <span>☀️</span> <span>4.1 · Avaliação e Devolutiva dos Docentes da Manhã (Turno Matutino)</span>
-                  </div>
-                  <div style="font-size:11px; color:#6B21A8; margin-top:2px;">
-                    Práticas pedagógicas, rotinas e mediações observadas no período matutino (${mTeachers.length} docentes)
-                  </div>
-                </div>
-                <span style="font-size:10px; background:#EDE9FE; color:#6D28D9; border:1px solid #DDD6FE; padding:2px 8px; border-radius:12px; font-weight:700;">Etapa 1</span>
-              </div>
-            `;
-            synthTeachersCardsContainer.appendChild(morningHeader);
-
-            mTeachers.forEach(tName => {
-              const card = buildTeacherCard(tName, globalIdx, { label: '☀️ Turno Matutino', style: 'background:#F5F3FF; color:#6D28D9; border:1px solid #DDD6FE;' });
-              synthTeachersCardsContainer.appendChild(card);
-              globalIdx++;
-            });
-
-            // --- Subseção 4.2: Turno Vespertino ---
-            const afternoonHeader = document.createElement('div');
-            afternoonHeader.id = 'synthesisAfternoonTeachersHeader';
-            afternoonHeader.style.cssText = 'background:#FFF7ED; border:1px solid #FED7AA; border-left:5px solid #EA580C; border-radius:8px; padding:12px 14px; margin-top:20px; margin-bottom:12px;';
-            afternoonHeader.innerHTML = `
-              <div style="display:flex; justify-content:space-between; align-items:center;">
-                <div>
-                  <div style="font-size:13px; font-weight:800; color:#9A3412; display:flex; align-items:center; gap:6px;">
-                    <span>🌅</span> <span>4.2 · Avaliação e Devolutiva dos Docentes da Tarde (Turno Vespertino)</span>
-                  </div>
-                  <div style="font-size:11px; color:#C2410C; margin-top:2px;">
-                    Práticas pedagógicas, rotinas e mediações observadas no período vespertino (${aTeachers.length} docentes)
-                  </div>
-                </div>
-                <span style="font-size:10px; background:#FFEDD5; color:#EA580C; border:1px solid #FDBA74; padding:2px 8px; border-radius:12px; font-weight:700;">Etapa 2</span>
-              </div>
-            `;
-            synthTeachersCardsContainer.appendChild(afternoonHeader);
-
-            const isMorningStage = (obs.integralStage === 'matutino');
-
-            if (isMorningStage) {
-              const noticeCard = document.createElement('div');
-              noticeCard.id = 'synthesisAfternoonBlockedNotice';
-              noticeCard.style.cssText = 'background:#FFFBEB; border:1px solid #F59E0B; border-left:5px solid #D97706; border-radius:8px; padding:12px 14px; margin-bottom:14px; font-size:12px; color:#B45309; line-height:1.5;';
-              noticeCard.innerHTML = `
-                <div style="font-weight:800; display:flex; align-items:center; gap:6px; margin-bottom:4px;">
-                  <span>🔒</span> <span>Avaliação Bloqueada no Turno Matutino (Etapa 1/2)</span>
-                </div>
-                <div>Os docentes abaixo atuam no <strong>Turno Vespertino (Tarde)</strong> e não podem ser avaliados durante a observação matutina. A avaliação nominal das 5 dimensões e parecer individual será liberada na <strong>Etapa 2 (Tarde)</strong>, quando os 4 regentes estarão disponíveis para fechamento. Salve o turno matutino abaixo para retomar à tarde.</div>
-              `;
-              synthTeachersCardsContainer.appendChild(noticeCard);
-            }
-
-            aTeachers.forEach(tName => {
-              const card = buildTeacherCard(
-                tName, 
-                globalIdx, 
-                { label: '🌅 Turno Vespertino', style: 'background:#FFF7ED; color:#EA580C; border:1px solid #FED7AA;' },
-                isMorningStage // isBlocked: true na etapa matutina, false na etapa vespertina
-              );
-              synthTeachersCardsContainer.appendChild(card);
-              globalIdx++;
-            });
-
-          } else {
-            // Renderização Padrão para Turmas Parciais
-            const teachers = (obs.teachers && obs.teachers.length > 0)
-              ? obs.teachers
-              : (obs.teacherName ? [obs.teacherName] : []);
-
-            teachers.forEach((tName, tIdx) => {
-              const card = buildTeacherCard(tName, tIdx);
-              synthTeachersCardsContainer.appendChild(card);
-            });
-          }
+            notesContainer.appendChild(item);
+          });
         }
       }
 
       // Comments
       const commArea = document.getElementById('synthesisGeneralComments');
-      commArea.value = obs.comments || '';
-      commArea.disabled = appState.isReadOnly;
-      commArea.onchange = (e) => {
-        obs.comments = e.target.value;
-        saveState();
-      };
+      if (commArea) {
+        commArea.value = obs.comments || '';
+        commArea.disabled = appState.isReadOnly;
+        const syncFeedbackPrintVisibility = (val) => {
+          obs.comments = val;
+          if (feedbackBlock && obs.evaluatedType !== 'coordenador') {
+            feedbackBlock.classList.toggle('no-print', !(val && val.trim().length > 0));
+          }
+        };
+        commArea.oninput = (e) => syncFeedbackPrintVisibility(e.target.value);
+        commArea.onchange = (e) => {
+          syncFeedbackPrintVisibility(e.target.value);
+          saveState();
+        };
+      }
 
       // Actions Footer
       const actions = document.getElementById('synthesisActionButtons');
@@ -807,11 +426,11 @@
             </div>
           `;
         } else {
-          let gHtml = `<div style="display:flex; flex-wrap:wrap; gap:12px; margin-top:8px;">`;
+          let gHtml = `<div class="pdf-photo-grid" style="display:flex; flex-wrap:wrap; gap:12px; margin-top:8px;">`;
           allPhotos.forEach(item => {
             const badgeLabel = item.critId === 'geral' ? 'Geral' : `Crit. ${item.critId}`;
             gHtml += `
-              <div style="background:#F8FAFC; border:1px solid #CBD5E1; border-radius:8px; padding:6px; display:flex; flex-direction:column; align-items:center; gap:6px; position:relative;">
+              <div class="pdf-photo-card" style="background:#F8FAFC; border:1px solid #CBD5E1; border-radius:8px; padding:6px; display:flex; flex-direction:column; align-items:center; gap:6px; position:relative;">
                 <div class="photo-thumb-wrapper" style="width:64px; height:64px; cursor:pointer;" onclick="previewImage('${item.uri}')" title="Clique para ampliar evidência">
                   <img src="${item.uri}" alt="${badgeLabel}">
                 </div>
@@ -828,93 +447,166 @@
       }
 
       // ==========================================
-      // Injeção do Resumo Completo das Rubricas para PDF (com Fotos e Comentários)
+      // Renderização das Respostas Agrupadas do Instrumento (Visível na Tela e no PDF)
       // ==========================================
-      const rubricsPrintContainer = document.getElementById('synthesisRubricsPrintSection');
-      if (rubricsPrintContainer && obs) {
-        let rubricsHtml = '<h3 style="font-size:16px; font-weight:800; color:#334155; margin-bottom:15px; text-transform:uppercase;">Resumo das Avaliações (Indicadores)</h3>';
-        
-        getActiveSections(obs).forEach((sec, sIdx) => {
-          const dimTitleClean = (sec.title || '').replace(/^Dimens[aã]o\s*\d*\s*[:\.\-]?\s*/i, '').trim();
-          rubricsHtml += `<div style="margin-bottom: 16px;">`;
-          rubricsHtml += `<h4 style="font-size:14px; font-weight:700; background:#E2E8F0; padding:6px 10px; border-radius:4px; color:#1E293B;">${sIdx + 1}. ${dimTitleClean}</h4>`;
-          
-          sec.subSections.forEach(sub => {
-            const subTitleClean = (sub.title || '').replace(/^Subdimens[aã]o\s*[\d\.]*\s*[:\.\-]?\s*/i, '').trim();
-            rubricsHtml += `<div style="margin-left:8px; margin-top:8px;">`;
-            rubricsHtml += `<h5 style="font-size:13px; font-weight:700; color:#475569; margin-bottom:6px; border-left: 3px solid #94A3B8; padding-left: 6px;">${sub.id} ${subTitleClean}</h5>`;
-            
-            sub.criteria.forEach(c => {
+      const responsesSummaryContainer = document.getElementById('synthesisResponsesSummarySection');
+      if (responsesSummaryContainer && obs) {
+        responsesSummaryContainer.innerHTML = buildInstrumentResponsesSummaryHtml(obs, null);
+      }
+    }
+
+    function escapeHtmlSynth(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function formatScaleStatusBadge(status, isCoordinator = false, critOrId = null) {
+      if (typeof formatCriterionResponseMeta === 'function') {
+        const meta = formatCriterionResponseMeta(status, critOrId, isCoordinator);
+        return `<span class="synth-badge ${meta.badgeClass}">${meta.label}</span>`;
+      }
+      if (status === 'consistent' || status === 'yes') {
+        const label = isCoordinator ? 'Sim / Consistente' : 'Consistente';
+        return `<span class="synth-badge is-consistent">${label}</span>`;
+      }
+      if (status === 'partial') {
+        return `<span class="synth-badge is-partial">Parcial</span>`;
+      }
+      if (status === 'not_done' || status === 'no') {
+        const label = isCoordinator ? 'Não / Não Realizado' : 'Não Realizado';
+        return `<span class="synth-badge is-notdone">${label}</span>`;
+      }
+      if (status === 'na' || status === 'nao_observado') {
+        return `<span class="synth-badge is-na">Não se Aplica</span>`;
+      }
+      return `<span class="synth-badge is-empty">Sem resposta</span>`;
+    }
+
+    function resolveTeacherItemRating(obs, critId, teacherName) {
+      const classVal = obs && obs.responses ? obs.responses[critId] : null;
+      const scaleCfg = typeof getCriterionScaleConfig === 'function' ? getCriterionScaleConfig(critId) : { isBinary: false };
+      if (classVal === 'na' || (!scaleCfg.isBinary && classVal === 'not_done')) {
+        return { status: classVal, comment: '' };
+      }
+      const existing = (obs && obs.teacherResponses && obs.teacherResponses[critId] && obs.teacherResponses[critId][teacherName]) || null;
+      if (existing && existing.status) {
+        return existing;
+      }
+      const allTeachers = obs ? ((obs.teachers && obs.teachers.length > 0) ? obs.teachers : (obs.teacherName ? [obs.teacherName] : [])) : [];
+      if (allTeachers.length === 1 && classVal) {
+        return { status: classVal, comment: (existing && existing.comment) || '' };
+      }
+      // Retrocompatibilidade com registros legados
+      if (classVal === 'partial' && obs.partialAttributions && obs.partialAttributions[critId]) {
+        const attr = obs.partialAttributions[critId];
+        if (Array.isArray(attr.teachers) && attr.teachers.includes(teacherName)) {
+          return { status: 'partial', comment: attr.justification || '' };
+        }
+      }
+      if (classVal === 'consistent' && obs.consistentAttributions && obs.consistentAttributions[critId]) {
+        const cAttr = obs.consistentAttributions[critId];
+        if (Array.isArray(cAttr.teachers) && cAttr.teachers.includes(teacherName)) {
+          return { status: 'consistent', comment: cAttr.note || '' };
+        }
+      }
+      return { status: null, comment: '' };
+    }
+
+    function buildInstrumentResponsesSummaryHtml(obs, filterTeacherName = null) {
+      if (!obs) return '';
+      const isCoord = obs.evaluatedType === 'coordenador';
+      const sections = getActiveSections(obs) || [];
+      const allTeachers = (obs.teachers && obs.teachers.length > 0)
+        ? obs.teachers
+        : (obs.teacherName ? [obs.teacherName] : []);
+      const teachersToShow = filterTeacherName ? [filterTeacherName] : allTeachers;
+
+      let html = `
+        <div class="synth-responses-header">
+          <h3 class="synth-responses-title">Respostas do Instrumento</h3>
+          ${filterTeacherName ? `<span class="synth-responses-scope">Turma e avaliação individual de ${escapeHtmlSynth(filterTeacherName)}</span>` : ''}
+        </div>
+      `;
+
+      sections.forEach((sec, sIdx) => {
+        const dimTitleClean = (sec.title || '').replace(/^Dimens[aã]o\s*\d*\s*[:\.\-]?\s*/i, '').trim();
+        html += `<div class="synth-dim-block">`;
+        html += `<div class="synth-dim-header">Dimensão ${sIdx + 1} · ${escapeHtmlSynth(dimTitleClean)}</div>`;
+
+        (sec.subSections || []).forEach(sub => {
+          const subTitleClean = (sub.title || '').replace(/^Subdimens[aã]o\s*[\d\.]*\s*[:\.\-]?\s*/i, '').trim();
+          html += `<div class="synth-sub-block">`;
+          if (!(isCoord && (sec.subSections || []).length === 1)) {
+            html += `<div class="synth-sub-header">Subdimensão ${escapeHtmlSynth(sub.id)} (${escapeHtmlSynth(subTitleClean)})</div>`;
+          }
+
+          (sub.criteria || []).forEach(c => {
+            const classComment = ((obs.criterionComments && obs.criterionComments[c.id]) || (obs.notes && obs.notes[c.id]) || '').trim();
+            const isMatLevel = c.id === '2.3.5' || c.type === 'material_level';
+            const isMatType = c.id === '2.3.6' || c.type === 'material_type';
+
+            html += `<div class="synth-item-row">`;
+            html += `<div class="synth-item-head"><strong>Item ${escapeHtmlSynth(c.id)}</strong> ${escapeHtmlSynth(c.text)}</div>`;
+            html += `<div class="synth-item-results">`;
+
+            if (isMatLevel) {
+              const lvlNum = obs.synthesisMaterialDimension ? Number(obs.synthesisMaterialDimension) : null;
+              const lvlObj = (typeof SYNTHESIS_LEVELS !== 'undefined' && lvlNum)
+                ? SYNTHESIS_LEVELS.find(l => l.level === lvlNum)
+                : null;
+              const lvlText = lvlObj ? lvlObj.title : (lvlNum ? `Nível ${lvlNum}` : 'Sem resposta');
+              html += `<span class="synth-resp-entry"><strong>TURMA:</strong> <span class="synth-badge ${lvlNum ? 'is-info' : 'is-empty'}">${escapeHtmlSynth(lvlText)}</span>${classComment ? ` <span class="synth-inline-comment">(${escapeHtmlSynth(classComment)})</span>` : ''}</span>`;
+            } else if (isMatType) {
+              const matText = obs.synthesisPredominant || 'Sem resposta';
+              html += `<span class="synth-resp-entry"><strong>TURMA:</strong> <span class="synth-badge ${obs.synthesisPredominant ? 'is-info' : 'is-empty'}">${escapeHtmlSynth(matText)}</span>${classComment ? ` <span class="synth-inline-comment">(${escapeHtmlSynth(classComment)})</span>` : ''}</span>`;
+            } else {
               const r = obs.responses ? obs.responses[c.id] : null;
-              let rLabel = 'Sem resposta';
-              let rColor = '#64748B';
-              let rBg = '#F1F5F9';
+              html += `<span class="synth-resp-entry"><strong>TURMA:</strong> ${formatScaleStatusBadge(r, isCoord, c)}${classComment ? ` <span class="synth-inline-comment">(${escapeHtmlSynth(classComment)})</span>` : ''}</span>`;
 
-              if (r === 'consistent' || r === 'yes') {
-                rLabel = obs.evaluatedType === 'coordenador' ? 'Sim / Consistente' : 'Consistente';
-                rColor = '#166534';
-                rBg = '#DCFCE7';
-              } else if (r === 'partial') {
-                rLabel = 'Parcial';
-                rColor = '#B45309';
-                rBg = '#FEF3C7';
-              } else if (r === 'not_done' || r === 'no') {
-                rLabel = obs.evaluatedType === 'coordenador' ? 'Não / Não Realizado' : 'Não Realizado';
-                rColor = '#991B1B';
-                rBg = '#FEE2E2';
-              } else if (r === 'na' || r === 'nao_observado') {
-                rLabel = 'Não se Aplica (N/A)';
-                rColor = '#475569';
-                rBg = '#F1F5F9';
-              }
-
-              rubricsHtml += `<div class="print-rubric-item" style="margin-bottom:8px; font-size:11px; padding:8px 10px; border:1px solid #CBD5E1; border-radius:4px; background:#F8FAFC; page-break-inside:avoid;">`;
-              rubricsHtml += `<div style="margin-bottom:4px; font-weight:600; color:#334155;">[${c.id}] ${c.text}</div>`;
-              rubricsHtml += `<div>Resposta: <span style="font-weight:700; color:${rColor}; background:${rBg}; padding:2px 8px; border-radius:4px; border:1px solid ${rColor}33; display:inline-block; margin-left:4px;">${rLabel}</span></div>`;
-              
-              const commentText = (obs.criterionComments && obs.criterionComments[c.id]) || (obs.notes && obs.notes[c.id]);
-              if (commentText) {
-                rubricsHtml += `<div style="margin-top:4px; font-style:italic; color:#475569; border-top:1px solid #E2E8F0; padding-top:4px;">Obs: ${commentText}</div>`;
-              }
-
-              // Injeção de Evidências Fotográficas do Critério no Relatório Impresso
-              const critPhotos = (obs.photos && obs.photos[c.id]) ? obs.photos[c.id] : [];
-              if (critPhotos.length > 0) {
-                rubricsHtml += `<div class="photo-evidence-bar" style="margin-top:8px;">`;
-                critPhotos.forEach((photoUri, pIdx) => {
-                  rubricsHtml += `
-                    <div class="photo-thumb-wrapper">
-                      <img src="${photoUri}" alt="Evidência ${c.id} - Foto ${pIdx + 1}" onclick="previewImage('${photoUri}')">
-                    </div>
-                  `;
+              if (!isCoord && obs.evaluatedType === 'turma') {
+                teachersToShow.forEach(tName => {
+                  const tRating = resolveTeacherItemRating(obs, c.id, tName);
+                  const tComment = (tRating && tRating.comment) ? tRating.comment.trim() : '';
+                  html += `<span class="synth-resp-entry"><strong>${escapeHtmlSynth(tName)}:</strong> ${formatScaleStatusBadge(tRating ? tRating.status : null, false, c)}${tComment ? ` <span class="synth-inline-comment">(${escapeHtmlSynth(tComment)})</span>` : ''}</span>`;
                 });
-                rubricsHtml += `</div>`;
               }
+            }
 
-              rubricsHtml += `</div>`;
-            });
-            rubricsHtml += `</div>`;
+            html += `</div>`;
+            html += `</div>`;
           });
-          rubricsHtml += `</div>`;
+
+          html += `</div>`;
         });
 
-        // Injeção de Evidências Gerais da Observação no Relatório Impresso
-        if (obs.photos && obs.photos['geral'] && obs.photos['geral'].length > 0) {
-          rubricsHtml += `<div style="margin-top:16px; margin-bottom:16px; page-break-inside:avoid;">`;
-          rubricsHtml += `<h4 style="font-size:14px; font-weight:700; background:#E2E8F0; padding:6px 10px; border-radius:4px; color:#1E293B;">Evidências Gerais da Observação Pedagógica</h4>`;
-          rubricsHtml += `<div class="photo-evidence-bar" style="margin-top:8px;">`;
-          obs.photos['geral'].forEach((pUri, pIdx) => {
-            rubricsHtml += `
-              <div class="photo-thumb-wrapper">
-                <img src="${pUri}" alt="Evidência Geral - Foto ${pIdx + 1}" onclick="previewImage('${pUri}')">
-              </div>
-            `;
-          });
-          rubricsHtml += `</div></div>`;
-        }
+        html += `</div>`;
+      });
 
-        rubricsPrintContainer.innerHTML = rubricsHtml;
-      }
+      return html;
+    }
+
+    function getTeacherOccurrencesForReport(obs, teacherName) {
+      if (!obs || !Array.isArray(obs.linkedNotes) || obs.linkedNotes.length === 0) return [];
+      const cleanTeacher = String(teacherName || '').trim().toLowerCase();
+      if (!cleanTeacher) return [];
+
+      const matchingObsNotes = (typeof appState !== 'undefined' && Array.isArray(appState.notes))
+        ? appState.notes.filter(n => !n.archived && n.obsId === obs.id && n.isIndividualConduct && (n.teacherName || '').trim().toLowerCase() === cleanTeacher)
+        : [];
+
+      const docentePrefix = `[docente: ${cleanTeacher}]`;
+      const occPrefix = `[ocorrência: ${cleanTeacher}`;
+
+      return obs.linkedNotes.filter(noteText => {
+        const lower = String(noteText || '').trim().toLowerCase();
+        if (!lower) return false;
+        if (lower.startsWith(docentePrefix)) return true;
+        if (lower.startsWith(occPrefix)) return true;
+        return matchingObsNotes.some(n => n.content && lower.includes(String(n.content).trim().toLowerCase()));
+      });
     }
 
     function onSynthesisTimeChange() {
@@ -1290,26 +982,19 @@
       const obs = appState.currentObs;
       if (!obs) return;
 
+      const todayCheckStr = getTodayDateString();
+      if (obs.bimester && typeof isBimesterWindowExpired === 'function' && isBimesterWindowExpired(obs.bimester, todayCheckStr, obs.academicYear)) {
+        const pInfo = typeof getBimesterPeriodsForYear === 'function' ? getBimesterPeriodsForYear(obs.academicYear)[obs.bimester] : null;
+        const endMsg = (pInfo && pInfo.endDate) ? ` em ${formatDateBR(pInfo.endDate)}` : '';
+        showToast(`Prazo encerrado: O período do ${obs.bimester} terminou${endMsg}. Esta observação não pode mais ser finalizada neste bimestre.`);
+        return;
+      }
+
       const pendencies = getObservationPendencies(obs);
       if (pendencies.length > 0) {
         showToast(`Impossível enviar: faltam ${pendencies.length} itens a responder.`);
         goToFirstPending();
         return;
-      }
-
-      if (obs.evaluatedType !== 'coordenador') {
-        if (!obs.synthesisMaterialDimension) {
-          showToast('Selecione o Nível de Predominância de Materiais antes de concluir.');
-          return;
-        }
-        if (!obs.synthesisPredominant) {
-          showToast('Selecione o Tipo de Material Predominante antes de concluir.');
-          return;
-        }
-        if (!obs.synthesisOrg) {
-          showToast('Selecione o Tipo de Organização do Grupo antes de concluir.');
-          return;
-        }
       }
 
       // PILAR 4: Validação mandatória de Turmas em Tempo Integral (Duas Etapas: Manhã e Tarde)
@@ -1391,51 +1076,6 @@
         return;
       }
 
-      // PILAR 5: Validação mandatória dos blocos nominais de docentes regentes na observação de turma
-      if (obs.evaluatedType === 'turma') {
-        const teachers = (obs.teachers && obs.teachers.length > 0)
-          ? obs.teachers
-          : (obs.teacherName ? [obs.teacherName] : []);
-        
-        if (!obs.teacherSynthesis) obs.teacherSynthesis = {};
-
-        const dimKeys = ['estrategias', 'gestao_grupo', 'mediacao_individual', 'respeito_integridade', 'gestao_cuidados'];
-        const dimDisplayNames = {
-          estrategias: 'Estratégias Didáticas',
-          gestao_grupo: 'Gestão do Grupo',
-          mediacao_individual: 'Mediação Individualizada',
-          respeito_integridade: 'Respeito e Proteção',
-          gestao_cuidados: 'Gestão dos Cuidados'
-        };
-
-        for (let i = 0; i < teachers.length; i++) {
-          const tName = teachers[i];
-          const synth = obs.teacherSynthesis[tName] || { dimensions: {}, feedback: '' };
-          const dims = synth.dimensions || {};
-
-          for (let k = 0; k < dimKeys.length; k++) {
-            const dk = dimKeys[k];
-            if (!dims[dk]) {
-              showToast(`Ação bloqueada: Avalie a dimensão "${dimDisplayNames[dk]}" para ${tName}.`);
-              const cardEl = document.getElementById(`teacher-synthesis-card-${i}`);
-              if (cardEl) {
-                cardEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                cardEl.style.boxShadow = '0 0 0 3px #F59E0B';
-                setTimeout(() => cardEl.style.boxShadow = '', 2500);
-              }
-              return;
-            }
-          }
-
-          if (!synth.feedback || synth.feedback.trim().length === 0) {
-            showToast(`Ação bloqueada: Registre o parecer pedagógico formativo individual para ${tName}.`);
-            const fbEl = document.getElementById(`teacherFeedback-${i}`);
-            if (fbEl) fbEl.focus();
-            return;
-          }
-        }
-      }
-
       // Atribuição fidedigna dos dados manuais (SEM sobrescrever com hora do relógio)
       obs.status = 'finalized';
       obs.startDate = finalDate;
@@ -1501,9 +1141,13 @@
         // Observação de coordenação: dispara impressão direta padrão
         clearIndividualTeacherPrintState();
         renderSynthesisScreen(true);
-        setTimeout(() => {
-          window.print();
-        }, 100);
+        if (typeof triggerSmartPdfPrint === 'function') {
+          triggerSmartPdfPrint({ rootEl: document.getElementById('screenSynthesis'), delayMs: 100 });
+        } else {
+          setTimeout(() => {
+            window.print();
+          }, 100);
+        }
       }
     }
 
@@ -1524,7 +1168,7 @@
         const btn = document.createElement('button');
         btn.className = 'btn btn-primary';
         btn.style.cssText = 'width:100%; justify-content:center; padding:10px 14px; font-weight:700; font-size:13px; display:inline-flex; align-items:center; gap:8px;';
-        btn.textContent = `Imprimir Ficha Devolutiva: ${tName}`;
+        btn.textContent = `Imprimir Relatório: ${tName}`;
         btn.onclick = () => {
           closeExportPdfModal();
           printIndividualTeacherDevolutiva(tName);
@@ -1546,12 +1190,16 @@
       if (appState.currentObs) {
         renderSynthesisScreen(true);
       }
-      setTimeout(() => {
-        window.print();
-      }, 150);
+      if (typeof triggerSmartPdfPrint === 'function') {
+        triggerSmartPdfPrint({ rootEl: document.getElementById('screenSynthesis'), delayMs: 150 });
+      } else {
+        setTimeout(() => {
+          window.print();
+        }, 150);
+      }
     }
 
-    // PILAR 5: Renderização e Impressão da Ficha Formativa Individual do Docente
+    // Relatório Individual por Professor(a) para Impressão / PDF
     function printIndividualTeacherDevolutiva(teacherName, autoPrint = true) {
       const obs = appState.currentObs;
       if (!obs) return;
@@ -1559,229 +1207,113 @@
       const printContainer = document.getElementById('teacherIndividualDevolutivaPrintSection');
       if (!printContainer) return;
 
-      const synth = (obs.teacherSynthesis && obs.teacherSynthesis[teacherName]) || { dimensions: {}, feedback: '' };
-      const dims = synth.dimensions || {};
-
-      // Coleta critérios parciais e consistentes com apontamento individual atribuídos (Pilar 16)
-      const assignedPartialItems = [];
-      const assignedConsistentItems = [];
-      const responses = obs.responses || {};
-      const attributions = obs.partialAttributions || {};
-      const consistentAttrs = obs.consistentAttributions || {};
-      const sections = getActiveSections(obs);
-
-      Object.keys(responses).forEach(critId => {
-        if (responses[critId] === 'partial') {
-          const attr = attributions[critId];
-          if (attr && Array.isArray(attr.teachers) && attr.teachers.includes(teacherName)) {
-            let critObj = null;
-            sections.forEach(s => s.subSections.forEach(sub => sub.criteria.forEach(c => {
-              if (c.id === critId) critObj = c;
-            })));
-            assignedPartialItems.push({
-              id: critId,
-              text: critObj ? critObj.text : `Critério ${critId}`,
-              justification: attr.justification || 'Sem justificativa registrada.'
-            });
-          }
-        } else if (responses[critId] === 'consistent') {
-          const cAttr = consistentAttrs[critId];
-          if (cAttr && Array.isArray(cAttr.teachers) && cAttr.teachers.includes(teacherName) && cAttr.note && cAttr.note.trim()) {
-            let critObj = null;
-            sections.forEach(s => s.subSections.forEach(sub => sub.criteria.forEach(c => {
-              if (c.id === critId) critObj = c;
-            })));
-            assignedConsistentItems.push({
-              id: critId,
-              text: critObj ? critObj.text : `Critério ${critId}`,
-              note: cAttr.note.trim()
-            });
-          }
-        }
-      });
-
-      const dimDisplayList = [
-        { key: 'estrategias', title: 'Estratégias Didáticas' },
-        { key: 'gestao_grupo', title: 'Gestão do Grupo e Ambiente' },
-        { key: 'mediacao_individual', title: 'Mediação Individualizada' },
-        { key: 'respeito_integridade', title: 'Respeito, Diversidade e Proteção à Integridade' },
-        { key: 'gestao_cuidados', title: 'Gestão dos Cuidados e Promoção da Autonomia' }
-      ];
-
-      const formatDimRating = (val) => {
-        if (val === 'consistent') return '<strong style="color:#166534; background:#DCFCE7; padding:2px 8px; border-radius:4px;">Consistente</strong>';
-        if (val === 'partial') return '<strong style="color:#B45309; background:#FEF3C7; padding:2px 8px; border-radius:4px;">Parcial</strong>';
-        if (val === 'not_done') return '<strong style="color:#991B1B; background:#FEE2E2; padding:2px 8px; border-radius:4px;">Não Realizado</strong>';
-        return '<span style="color:#64748B;">Não Avaliado</span>';
-      };
-
       const todayStr = new Date().toLocaleDateString('pt-BR');
       const obsDateFormatted = formatObservationDateRange(obs) || formatDateBR(obs.date || getTodayDateString());
+      const teacherOccurrences = getTeacherOccurrencesForReport(obs, teacherName);
+
+      let scheduleRowHtml = '';
+      if (obs.isIntegral) {
+        const mStart = obs.morningObs?.startTime || obs.startTime || '08:00';
+        const mEnd = obs.morningObs?.endTime || '11:30';
+        const aStart = obs.afternoonObs?.startTime || '13:30';
+        const aEnd = obs.afternoonObs?.endTime || '16:30';
+        const totalDur = obs.totalIntegralDurationMinutes || obs.durationMinutes;
+        scheduleRowHtml = `
+          <tr>
+            <td style="padding:4px 8px;" colspan="2">
+              <strong>Horários (Tempo Integral):</strong> Manhã ${mStart}–${mEnd} · Tarde ${aStart}–${aEnd}${totalDur ? ` (${totalDur} min)` : ''}
+            </td>
+          </tr>
+        `;
+      } else {
+        const sTime = obs.startTime || '--';
+        const eTime = obs.endTime || '--';
+        const dur = obs.durationMinutes ? ` (${obs.durationMinutes} min)` : '';
+        scheduleRowHtml = `
+          <tr>
+            <td style="padding:4px 8px;"><strong>Horário:</strong> ${sTime} às ${eTime}${dur}</td>
+            <td style="padding:4px 8px;"><strong>Avaliador(a):</strong> ${escapeHtmlSynth(obs.evaluatedBy || '--')}</td>
+          </tr>
+        `;
+      }
 
       let html = `
-        <div style="font-family:inherit; padding:15px; color:#1E293B;">
+        <div style="font-family:inherit; padding:10px; color:#1E293B;">
           <!-- Cabeçalho Oficial Institucional -->
-          <div style="border-bottom: 2.5px solid #004C99; padding-bottom: 12px; margin-bottom: 16px;">
+          <div class="pdf-devolutiva-header" style="border-bottom: 2px solid #004C99; padding-bottom: 10px; margin-bottom: 12px;">
             <div style="display:flex; justify-content:space-between; align-items:center;">
               <div>
-                <div style="font-size:16pt; font-weight:800; color:#004C99; text-transform:uppercase; letter-spacing:0.5px;">
+                <div style="font-size:14pt; font-weight:800; color:#004C99; text-transform:uppercase; letter-spacing:0.4px;">
                   Prefeitura Municipal de Patos · Paraíba
                 </div>
-                <div style="font-size:11pt; font-weight:700; color:#334155; margin-top:2px;">
+                <div style="font-size:10.5pt; font-weight:700; color:#334155; margin-top:2px;">
                   Secretaria Municipal de Educação · Programa SerTão Criança
                 </div>
-                <div style="font-size:10pt; color:#64748B; font-weight:600;">
-                  Ficha Individual de Devolutiva Pedagógica e Acompanhamento Formativo
+                <div style="font-size:9.5pt; color:#64748B; font-weight:600;">
+                  Relatório Individual de Observação Pedagógica por Professor(a)
                 </div>
               </div>
-              <div style="text-align:right; font-size:9pt; color:#64748B;">
+              <div style="text-align:right; font-size:8.5pt; color:#64748B;">
                 <strong>Emissão Oficial</strong><br>
                 Data: ${todayStr}
               </div>
             </div>
           </div>
 
-          <!-- Dossiê do Docente e da Observação -->
-          <div style="border:1px solid #CBD5E1; border-radius:8px; padding:12px; margin-bottom:16px; background:#F8FAFC;">
-            <table style="width:100%; font-size:10pt; border-collapse:collapse;">
+          <!-- Dados da Observação -->
+          <div class="pdf-devolutiva-meta" style="border:1px solid #CBD5E1; border-radius:6px; padding:10px; margin-bottom:12px; background:#F8FAFC;">
+            <div class="pdf-heading" style="font-size:10pt; font-weight:800; color:#004C99; margin-bottom:6px;">Dados da observação</div>
+            <table style="width:100%; font-size:9.5pt; border-collapse:collapse;">
               <tr>
-                <td style="padding:4px 8px; width:50%;"><strong>Docente Regente:</strong> ${teacherName}</td>
-                <td style="padding:4px 8px; width:50%;"><strong>Unidade Escolar:</strong> ${obs.schoolName || '--'}</td>
+                <td style="padding:4px 8px; width:50%;"><strong>Professor(a):</strong> ${escapeHtmlSynth(teacherName)}</td>
+                <td style="padding:4px 8px; width:50%;"><strong>Unidade Escolar:</strong> ${escapeHtmlSynth(obs.schoolName || '--')}</td>
               </tr>
               <tr>
-                <td style="padding:4px 8px;"><strong>Turma / Turno:</strong> ${obs.className || '--'} (${obs.classShift || 'Parcial'})</td>
-                <td style="padding:4px 8px;"><strong>Bimestre:</strong> ${obs.bimester || '--'}</td>
+                <td style="padding:4px 8px;"><strong>Turma / Turno:</strong> ${escapeHtmlSynth(obs.className || '--')} (${escapeHtmlSynth(obs.classShift || 'Parcial')})</td>
+                <td style="padding:4px 8px;"><strong>Bimestre:</strong> ${escapeHtmlSynth(obs.bimester || '--')}</td>
               </tr>
               <tr>
-                <td style="padding:4px 8px;"><strong>Data da Observação:</strong> ${obsDateFormatted}</td>
-                <td style="padding:4px 8px;"><strong>Avaliador(a):</strong> ${obs.evaluatedBy || '--'}</td>
+                <td style="padding:4px 8px;"><strong>Data da Observação:</strong> ${escapeHtmlSynth(obsDateFormatted)}</td>
+                ${obs.isIntegral ? `<td style="padding:4px 8px;"><strong>Avaliador(a):</strong> ${escapeHtmlSynth(obs.evaluatedBy || '--')}</td>` : '<td style="padding:4px 8px;"></td>'}
               </tr>
+              ${scheduleRowHtml}
             </table>
           </div>
 
-          <!-- Tabela de Avaliação das 5 Dimensões -->
-          <div style="margin-bottom:18px;">
-            <div style="font-size:11pt; font-weight:800; color:#004C99; text-transform:uppercase; margin-bottom:8px; border-bottom:1.5px solid #CBD5E1; padding-bottom:4px;">
-              1. Avaliação Estruturante das 5 Dimensões da Prática Docente
+          <!-- Ocorrências Marcadas para o(a) Professor(a) -->
+          <div class="pdf-block pdf-devolutiva-occurrences" style="margin-bottom:14px;">
+            <div class="pdf-heading" style="font-size:10.5pt; font-weight:800; color:#004C99; margin-bottom:6px; border-bottom:1px solid #CBD5E1; padding-bottom:3px;">
+              Ocorrências e Registros de Campo (${escapeHtmlSynth(teacherName)})
             </div>
-            <table style="width:100%; border-collapse:collapse; font-size:10pt;">
-              <thead>
-                <tr style="background:#F1F5F9;">
-                  <th style="border:1px solid #CBD5E1; padding:8px 10px; text-align:left; width:70%;">Dimensão da Prática Pedagógica</th>
-                  <th style="border:1px solid #CBD5E1; padding:8px 10px; text-align:center; width:30%;">Conceito Alcançado</th>
-                </tr>
-              </thead>
-              <tbody>
-      `;
-
-      dimDisplayList.forEach(d => {
-        html += `
-          <tr>
-            <td style="border:1px solid #CBD5E1; padding:8px 10px; font-weight:600;">${d.title}</td>
-            <td style="border:1px solid #CBD5E1; padding:8px 10px; text-align:center;">${formatDimRating(dims[d.key])}</td>
-          </tr>
-        `;
-      });
-
-      html += `
-              </tbody>
-            </table>
+            ${teacherOccurrences.length === 0 ? `
+              <div style="font-size:9.5pt; color:#64748B; font-style:italic; padding:6px 8px; background:#F8FAFC; border:1px solid #E2E8F0; border-radius:4px;">
+                Nenhuma ocorrência individual registrada para este(a) professor(a) nesta observação.
+              </div>
+            ` : `
+              <div style="display:flex; flex-direction:column; gap:5px;">
+                ${teacherOccurrences.map(noteText => `
+                  <div class="synth-occurrence-item" style="font-size:9.5pt; padding:6px 10px;">
+                    <span>${escapeHtmlSynth(noteText)}</span>
+                  </div>
+                `).join('')}
+              </div>
+            `}
           </div>
 
-          <!-- Relatório de Fragilidades Pontuais e Oportunidades (Itens Parciais Atribuídos) -->
-          <div style="margin-bottom:18px; page-break-inside:avoid;">
-            <div style="font-size:11pt; font-weight:800; color:#B45309; text-transform:uppercase; margin-bottom:8px; border-bottom:1.5px solid #FDE68A; padding-bottom:4px;">
-              2. Evidências de Oportunidades de Aprendizagem (Critérios Parciais Atribuídos)
-            </div>
-      `;
-
-      if (assignedPartialItems.length === 0) {
-        html += `
-          <div style="border:1px solid #BBF7D0; background:#DCFCE7; color:#166534; padding:10px 14px; border-radius:6px; font-size:10pt;">
-            ✓ <strong>Prática Segura:</strong> Nenhum critério individual recebeu pontuação parcial durante este ciclo de acompanhamento na turma.
-          </div>
-        `;
-      } else {
-        html += `
-          <table style="width:100%; border-collapse:collapse; font-size:9.5pt;">
-            <thead>
-              <tr style="background:#FEF3C7; color:#92400E;">
-                <th style="border:1px solid #FDE68A; padding:6px 8px; text-align:left; width:15%;">Item</th>
-                <th style="border:1px solid #FDE68A; padding:6px 8px; text-align:left; width:45%;">Critério da Matriz</th>
-                <th style="border:1px solid #FDE68A; padding:6px 8px; text-align:left; width:40%;">Evidência / Justificativa Anotada</th>
-              </tr>
-            </thead>
-            <tbody>
-        `;
-        assignedPartialItems.forEach(item => {
-          html += `
-            <tr>
-              <td style="border:1px solid #CBD5E1; padding:6px 8px; font-weight:700;">Item ${item.id}</td>
-              <td style="border:1px solid #CBD5E1; padding:6px 8px;">${item.text}</td>
-              <td style="border:1px solid #CBD5E1; padding:6px 8px; font-style:italic;">"${item.justification}"</td>
-            </tr>
-          `;
-        });
-        html += `
-            </tbody>
-          </table>
-        `;
-      }
-
-      if (assignedConsistentItems.length > 0) {
-        html += `
-          <div style="margin-top:16px;">
-            <div style="font-size:10pt; font-weight:700; color:#1E40AF; margin-bottom:6px;">
-              Apontamentos Nominais da Regência Compartilhada em Práticas Consistentes:
-            </div>
-            <table style="width:100%; border-collapse:collapse; font-size:9.5pt;">
-              <thead>
-                <tr style="background:#EFF6FF; color:#1E40AF;">
-                  <th style="border:1px solid #BFDBFE; padding:6px 8px; text-align:left; width:15%;">Item</th>
-                  <th style="border:1px solid #BFDBFE; padding:6px 8px; text-align:left; width:45%;">Critério da Matriz</th>
-                  <th style="border:1px solid #BFDBFE; padding:6px 8px; text-align:left; width:40%;">Observação Pedagógica / Evidência Formativa</th>
-                </tr>
-              </thead>
-              <tbody>
-        `;
-        assignedConsistentItems.forEach(item => {
-          html += `
-            <tr>
-              <td style="border:1px solid #CBD5E1; padding:6px 8px; font-weight:700;">Item ${item.id}</td>
-              <td style="border:1px solid #CBD5E1; padding:6px 8px;">${item.text}</td>
-              <td style="border:1px solid #CBD5E1; padding:6px 8px; font-style:italic;">"${item.note}"</td>
-            </tr>
-          `;
-        });
-        html += `
-              </tbody>
-            </table>
-          </div>
-        `;
-      }
-
-      html += `
+          <!-- Respostas do Instrumento (Turma + Professor Individual) -->
+          <div class="synthesis-responses-section" style="margin-top:10px; border-top:none; padding-top:0;">
+            ${buildInstrumentResponsesSummaryHtml(obs, teacherName)}
           </div>
 
-          <!-- Parecer Formativo e Combinados -->
-          <div style="margin-bottom:24px; page-break-inside:avoid;">
-            <div style="font-size:11pt; font-weight:800; color:#004C99; text-transform:uppercase; margin-bottom:8px; border-bottom:1.5px solid #CBD5E1; padding-bottom:4px;">
-              3. Parecer Pedagógico Formativo Individual e Combinados de Desenvolvimento
-            </div>
-            <div style="border:1px solid #CBD5E1; border-radius:8px; padding:12px; font-size:10pt; line-height:1.5; background:#FFFFFF; min-height:80px;">
-              ${synth.feedback ? synth.feedback.replace(/\n/g, '<br>') : '<em style="color:#64748B;">Nenhum parecer formativo individual registrado.</em>'}
-            </div>
-          </div>
-
-          <!-- Bloco Oficial de Assinaturas e Ciência -->
-          <div class="print-signatures-box" style="margin-top:35px; page-break-inside:avoid;">
+          <!-- Bloco Oficial de Assinaturas -->
+          <div class="print-signatures-box" style="margin-top:28px; page-break-inside:avoid;">
             <div class="print-signature-line">
-              <span style="font-weight:700;">${obs.evaluatedBy || 'Supervisor(a) Pedagógico(a)'}</span><br>
+              <span style="font-weight:700;">${escapeHtmlSynth(obs.evaluatedBy || 'Supervisor(a) Pedagógico(a)')}</span><br>
               Avaliador(a) / Coordenação Pedagógica
             </div>
             <div class="print-signature-line">
-              <span style="font-weight:700;">${teacherName}</span><br>
-              Docente Regente Titular Acompanhada (Ciência)
+              <span style="font-weight:700;">${escapeHtmlSynth(teacherName)}</span><br>
+              Professor(a) Regente Acompanhado(a) (Ciência)
             </div>
           </div>
         </div>
@@ -1789,34 +1321,39 @@
 
       printContainer.innerHTML = html;
 
-      // Se autoPrint for falso (ex: testes automatizados/auditoria), interrompe aqui
-      // garantindo que o DOM seja montado para inspeção sem acionar a impressora física
       if (!autoPrint) {
         return;
       }
 
-      // Dispara impressão isolada via classe no body; remove apenas após encerramento do diálogo (afterprint/retorno)
-      document.body.classList.add('printing-teacher-devolutiva');
+      if (typeof triggerSmartPdfPrint === 'function') {
+        triggerSmartPdfPrint({
+          rootEl: printContainer,
+          bodyClass: 'printing-teacher-devolutiva',
+          delayMs: 180,
+          onAfterPrint: clearIndividualTeacherPrintState
+        });
+      } else {
+        document.body.classList.add('printing-teacher-devolutiva');
 
-      let cleaned = false;
-      const cleanupPrintState = () => {
-        if (cleaned) return;
-        cleaned = true;
-        clearIndividualTeacherPrintState();
-        window.removeEventListener('afterprint', cleanupPrintState);
-        window.removeEventListener('focus', onReturnFocus);
-      };
-      const onReturnFocus = () => {
-        setTimeout(cleanupPrintState, 600);
-      };
+        let cleaned = false;
+        const cleanupPrintState = () => {
+          if (cleaned) return;
+          cleaned = true;
+          clearIndividualTeacherPrintState();
+          window.removeEventListener('afterprint', cleanupPrintState);
+          window.removeEventListener('focus', onReturnFocus);
+        };
+        const onReturnFocus = () => {
+          setTimeout(cleanupPrintState, 600);
+        };
 
-      window.addEventListener('afterprint', cleanupPrintState, { once: true });
+        window.addEventListener('afterprint', cleanupPrintState, { once: true });
 
-      setTimeout(() => {
-        window.print();
-        window.addEventListener('focus', onReturnFocus, { once: true });
-        // Failsafe longo para WebViews móveis que não disparam afterprint nem blur/focus
-        setTimeout(cleanupPrintState, 45000);
-      }, 180);
+        setTimeout(() => {
+          window.print();
+          window.addEventListener('focus', onReturnFocus, { once: true });
+          setTimeout(cleanupPrintState, 45000);
+        }, 180);
+      }
     }
 

@@ -229,6 +229,26 @@
         teachers: [],
         totalStudents: 18,
         inclusiveStudents: 1
+      },
+      {
+        id: 'cls-vz-02',
+        name: 'Infantil I - Turma A',
+        school: 'CEI Vovó Zezé',
+        stage: '4 anos a 4 anos e 11 meses (Pré-escola 1)',
+        shift: 'Tempo Parcial (Matutino)',
+        teachers: ['Aline Costa'],
+        totalStudents: 21,
+        inclusiveStudents: 1
+      },
+      {
+        id: 'cls-vz-03',
+        name: 'Infantil II - Turma B',
+        school: 'CEI Vovó Zezé',
+        stage: '5 anos a 5 anos e 11 meses (Pré-escola 2)',
+        shift: 'Tempo Parcial (Vespertino)',
+        teachers: ['Priscila Medeiros'],
+        totalStudents: 23,
+        inclusiveStudents: 1
       }
     ];
 
@@ -351,7 +371,11 @@
       { id: 'usr-9', name: 'Mariana Santos', roleKey: 'professora', roleTitle: 'Professora', school: 'CEI Professora Maria de Lourdes', supervisor: 'Mariana Ferreira', classAssigned: 'Maternal II - Turma Integral' },
       { id: 'usr-10', name: 'Roberta Dias', roleKey: 'professora', roleTitle: 'Professora', school: 'CEI Professora Maria de Lourdes', supervisor: 'Mariana Ferreira', classAssigned: 'Maternal II - Turma Integral' },
       { id: 'usr-11', name: 'Patricia Souza', roleKey: 'professora', roleTitle: 'Professora', school: 'CEI Professora Maria de Lourdes', supervisor: 'Mariana Ferreira', classAssigned: 'Maternal II - Turma Integral' },
-      { id: 'usr-12', name: 'Camila Vasconcelos', roleKey: 'professora', roleTitle: 'Professora', school: 'CEI Professora Maria de Lourdes', supervisor: 'Mariana Ferreira', classAssigned: 'Maternal II - Turma Integral' }
+      { id: 'usr-12', name: 'Camila Vasconcelos', roleKey: 'professora', roleTitle: 'Professora', school: 'CEI Professora Maria de Lourdes', supervisor: 'Mariana Ferreira', classAssigned: 'Maternal II - Turma Integral' },
+      { id: 'usr-13', name: 'Beatriz Nogueira', roleKey: 'formador', roleTitle: 'Formadora Pedagógica', school: 'Polo Regional 2 (Sul)', supervisor: 'Helena Martins', email: 'beatriz@teste.com' },
+      { id: 'usr-14', name: 'Renata Alencar', roleKey: 'coordenador', roleTitle: 'Coordenadora Pedagógica', school: 'CEI Vovó Zezé', supervisor: 'Beatriz Nogueira' },
+      { id: 'usr-15', name: 'Aline Costa', roleKey: 'professora', roleTitle: 'Professora', school: 'CEI Vovó Zezé', supervisor: 'Renata Alencar', classAssigned: 'Infantil I - Turma A' },
+      { id: 'usr-16', name: 'Priscila Medeiros', roleKey: 'professora', roleTitle: 'Professora', school: 'CEI Vovó Zezé', supervisor: 'Renata Alencar', classAssigned: 'Infantil II - Turma B' }
     ];
 
     // Mapa de Resolução Canônica de Nomes (Hard Users & Padrões)
@@ -359,6 +383,7 @@
       'bruno': 'Bruno Silva',
       'mariana': 'Mariana Ferreira',
       'clarice': 'Clarice Barbosa',
+      'beatriz': 'Beatriz Nogueira',
       'helena': 'Helena Martins',
       'rodrigo': 'Rodrigo Toledo',
       'usr-1': 'Ana Carolina Silva',
@@ -373,6 +398,10 @@
       'usr-10': 'Roberta Dias',
       'usr-11': 'Patricia Souza',
       'usr-12': 'Camila Vasconcelos',
+      'usr-13': 'Beatriz Nogueira',
+      'usr-14': 'Renata Alencar',
+      'usr-15': 'Aline Costa',
+      'usr-16': 'Priscila Medeiros',
       'luciana ramos': 'Luciana Ramos',
       'mariana santos': 'Mariana Santos',
       'roberta dias': 'Roberta Dias',

@@ -75,6 +75,7 @@
       const draftsSection = document.getElementById('homeDraftsSection');
       const homeOpCard = document.getElementById('homeOpManagementCard');
       const quickSchedBtn = document.getElementById('btnQuickScheduleFromHome');
+      const homeCalBtn = document.getElementById('btnOpenHomeCalendarModal');
 
       if (homeStandardView) homeStandardView.style.display = isGestao ? 'none' : 'block';
       if (homeGestaoView) {
@@ -88,6 +89,9 @@
 
       if (quickSchedBtn) {
         quickSchedBtn.style.display = (!isGestao && !isHistoricalAcademicYear() && (user.roleKey === 'coordenador' || (user.roleKey === 'formador' && secondaryOn))) ? 'inline-flex' : 'none';
+      }
+      if (homeCalBtn) {
+        homeCalBtn.style.display = (!isGestao && (user.roleKey === 'coordenador' || (user.roleKey === 'formador' && secondaryOn))) ? 'inline-flex' : 'none';
       }
 
       // Dashboard Executivo do Polo para Formadora
@@ -167,7 +171,12 @@
 
               let statusKind = 'planned';
               let statusLabel = formatDateBR(s.plannedDate) || 'Sem data';
-              if (s.plannedDate === todayIso) {
+              const activeYear = (appState && appState.selectedAcademicYear) || '2026';
+              const isBimExpired = typeof isBimesterWindowExpired === 'function' && isBimesterWindowExpired(s.bimester, todayIso, activeYear);
+              if (isBimExpired) {
+                statusKind = 'overdue';
+                statusLabel = 'Período encerrado';
+              } else if (s.plannedDate === todayIso) {
                 statusKind = 'today';
                 statusLabel = 'Hoje';
               } else if (s.plannedDate && s.plannedDate < todayIso) {
@@ -219,10 +228,12 @@
                     <div class="timeline-card-actions">
                       ${isHistorical
                         ? `<span class="timeline-readonly-pill">Ano Concluído (Consulta)</span>`
-                        : `<button type="button" class="btn btn-primary timeline-start-btn" onclick="openSetupScreenFromSchedule('${s.id}')">Iniciar observação →</button>
-                           <button type="button" class="btn btn-secondary timeline-edit-btn" onclick="openEditScheduleModal('${s.id}')" aria-label="Editar agendamento" title="Editar agendamento">
-                             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
-                           </button>`}
+                        : isBimExpired
+                          ? `<button type="button" class="btn btn-secondary timeline-start-btn" onclick="openEditScheduleModal('${s.id}')">Reagendar período →</button>`
+                          : `<button type="button" class="btn btn-primary timeline-start-btn" onclick="openSetupScreenFromSchedule('${s.id}')">Iniciar observação →</button>
+                             <button type="button" class="btn btn-secondary timeline-edit-btn" onclick="openEditScheduleModal('${s.id}')" aria-label="Editar agendamento" title="Editar agendamento">
+                               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+                             </button>`}
                     </div>
                   </div>
                 `;
@@ -240,7 +251,7 @@
                     ${!isLastVisible ? '<span class="timeline-line"></span>' : ''}
                   </div>
                   <div class="timeline-card is-compact is-${statusKind}">
-                    <button type="button" class="timeline-compact-main" onclick="${isHistorical ? `navigateToTab('schedule')` : `openSetupScreenFromSchedule('${s.id}')`}">
+                    <button type="button" class="timeline-compact-main" onclick="${isHistorical ? `navigateToTab('schedule')` : (isBimExpired ? `openEditScheduleModal('${s.id}')` : `openSetupScreenFromSchedule('${s.id}')`)}">
                       <div class="timeline-compact-title">${escHtmlHome(mainTitle)}</div>
                       <div class="timeline-compact-meta">${compactStatusPrefix}${escHtmlHome(timeText)} · ${escHtmlHome(s.bimester || '')}</div>
                       <div class="timeline-compact-sub">${escHtmlHome(regenciaText)}</div>
@@ -373,6 +384,9 @@
               <div class="draft-pedag-row">
                 <span class="draft-pedag-teachers">${escHtmlHome(pedagText)}</span>
                 <span class="draft-bimester-pill">${escHtmlHome(d.bimester || 'Bimestre')}</span>
+                ${(d.bimester && typeof isBimesterWindowExpired === 'function' && isBimesterWindowExpired(d.bimester, todayIso, d.academicYear))
+                  ? `<span class="draft-expired-pill">Período encerrado</span>`
+                  : ''}
               </div>
 
               <div class="draft-date-row ${isMultiDay ? 'is-multiday' : ''}">
@@ -434,7 +448,7 @@
       if (!Array.isArray(obsList) || obsList.length === 0) return null;
       if (typeof calculateHierarchyStats === 'function') {
         const stats = calculateHierarchyStats(obsList, activeSections);
-        return stats.totalValid > 0 ? Math.round((stats.totalPts / stats.totalValid) * 100) : null;
+        return stats.score !== undefined ? stats.score : (stats.totalValid > 0 ? Math.round((stats.totalPts / stats.totalValid) * 100) : null);
       }
       return null;
     }
@@ -515,6 +529,55 @@
         ? getScopedNotes().filter(n => !n.archived && !n.resolved).length
         : 0;
 
+      let homeSystemicHtml = '';
+      if (typeof calculateHierarchyStats === 'function' && typeof analyzeSystemicHighlights === 'function' && poloFinalized.length > 0) {
+        const poloStats = calculateHierarchyStats(poloFinalized, activeSections);
+        const redeStats = calculateHierarchyStats(redeFinalized, activeSections);
+        const homeSys = analyzeSystemicHighlights(poloStats, redeStats, poloFinalized, activeSections);
+        const topDiffs = (homeSys.difficulties || []).slice(0, 2);
+        const topVirtues = (homeSys.virtues || []).slice(0, 2);
+        if (topDiffs.length > 0 || topVirtues.length > 0) {
+          const renderMiniList = (items, isDiff) => items.map(it => `
+            <div class="formadora-home-sys-item ${isDiff ? 'is-difficulty' : 'is-virtue'}">
+              <div class="formadora-home-sys-name">${escHtml(it.title)}</div>
+              <strong class="formadora-home-sys-score ${isDiff ? 'is-difficulty' : 'is-virtue'}">${it.score}%</strong>
+            </div>
+          `).join('');
+
+          homeSystemicHtml = `
+            <div class="ind-surface-card" id="formadoraHomeSystemicCard" style="margin-bottom:16px;">
+              <div class="ind-card-head" style="margin-bottom:10px;">
+                <div>
+                  <h3 class="ind-card-title">Destaques sistêmicos do polo</h3>
+                  <div class="ind-muted-count">Dimensões e subdimensões com maior fragilidade ou solidez</div>
+                </div>
+                <button type="button" class="ind-inline-link" onclick="navigateToTab('indicators')">Ver análise nos Dados →</button>
+              </div>
+              <div class="ind-systemic-grid">
+                <div class="ind-systemic-col is-difficulty">
+                  <div class="ind-systemic-col-head">
+                    <span class="ind-systemic-col-title">Dificuldades sistêmicas</span>
+                    <span class="ind-systemic-col-count">${(homeSys.difficulties || []).length}</span>
+                  </div>
+                  <div class="ind-systemic-list">
+                    ${topDiffs.length > 0 ? renderMiniList(topDiffs, true) : `<div class="ind-empty-subtle">Sem alertas sistêmicos neste recorte.</div>`}
+                  </div>
+                </div>
+                <div class="ind-systemic-col is-virtue">
+                  <div class="ind-systemic-col-head">
+                    <span class="ind-systemic-col-title">Virtudes sistêmicas</span>
+                    <span class="ind-systemic-col-count">${(homeSys.virtues || []).length}</span>
+                  </div>
+                  <div class="ind-systemic-list">
+                    ${topVirtues.length > 0 ? renderMiniList(topVirtues, false) : `<div class="ind-empty-subtle">Sem virtudes acima do limiar neste recorte.</div>`}
+                  </div>
+                </div>
+              </div>
+            </div>
+          `;
+        }
+      }
+
       container.innerHTML = `
         <div class="formadora-polo-hero">
           <div class="formadora-polo-metrics">
@@ -529,9 +592,12 @@
           </div>
           <div class="formadora-polo-actions">
             <button type="button" class="btn btn-primary" onclick="openFormadoraCompareView('coordinators')">Comparar escolas e coordenações</button>
+            <button type="button" class="btn btn-secondary" onclick="openFormadoraCompareView('formadoras')">Comparar entre formadoras</button>
             <button type="button" class="btn btn-secondary" onclick="openFormadoraNoteForSchool('', '')">+ Encaminhamento formativo</button>
           </div>
         </div>
+
+        ${homeSystemicHtml}
 
         <div class="page-title-row" style="margin-bottom:10px;">
           <h3 style="font-size:15px; font-weight:700; margin:0; color:var(--ink-primary);">Escolas e Coordenações do Polo (${poloUnits.length})</h3>

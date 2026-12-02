@@ -198,6 +198,9 @@
             }
 
             appState = { ...appState, ...data };
+            if (!Array.isArray(appState.supportFeedbackRecords)) {
+              appState.supportFeedbackRecords = [];
+            }
             saveState();
             showToast('Base completa importada com sucesso!');
             setTimeout(() => location.reload(), 600);
@@ -264,8 +267,325 @@
       showToast('Histórico exportado (CSV).');
     }
 
+    // =========================================================================
+    // MOTOR UNIVERSAL DE PAGINAÇÃO INTELIGENTE PARA EXPORTAÇÃO PDF
+    // =========================================================================
+    const PDF_MAX_ATOMIC_HEIGHT_PX = 860;
+    const PDF_ROOT_SPLITTABLE_IDS = [
+      'synthesisPrintableArea',
+      'teacherLongitudinalPrintSection',
+      'teacherIndividualDevolutivaPrintSection',
+      'supportFeedbackPrintSection',
+      'indicatorsBodyContainer',
+      'indicatorsSectionKPIs',
+      'indicatorsSectionDrilldown',
+      'indicatorsSectionLongitudinal',
+      'historyCardsContainer',
+      'historyOccurrencesContainer',
+      'notesListContainer'
+    ];
+    const PDF_BLOCK_SELECTOR = [
+      '.pdf-block',
+      '.card',
+      '.ind-surface-card',
+      '.bottlenecks-priority-block',
+      '.bimester-semaphore-container',
+      '.synth-dim-block',
+      '.synth-sub-block',
+      '.sf-print-section',
+      '.sf-print-interest-card',
+      '.sf-print-entry-card',
+      '.synthesis-unified-card',
+      '#synthesisDidacticSection',
+      '#synthesisPhotosBlock',
+      '#synthesisFeedbackBlock',
+      '.pdf-longitudinal-dim',
+      '.pdf-longitudinal-sub',
+      '.pdf-devolutiva-occurrences',
+      '.drilldown-item'
+    ].join(', ');
+    const PDF_HEADING_SELECTOR = [
+      'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
+      '.pdf-heading',
+      '[data-pdf-heading="true"]',
+      '.ind-card-head',
+      '.synth-responses-header',
+      '.synth-dim-header',
+      '.synth-sub-header',
+      '.sf-print-section-title',
+      '.sf-print-entry-header',
+      '.ue-executive-table-header',
+      '.semaphore-header-row',
+      '.drilldown-header',
+      '.synthesis-unified-header',
+      '.synthesis-schedule-subhead'
+    ].join(', ');
+
+    function resolveActivePrintRoot(explicitRoot) {
+      if (explicitRoot && explicitRoot.nodeType === 1) return explicitRoot;
+      if (typeof document === 'undefined' || !document.body) return null;
+      if (document.body.classList.contains('printing-teacher-longitudinal')) {
+        return document.getElementById('teacherLongitudinalPrintSection') || document.body;
+      }
+      if (document.body.classList.contains('printing-teacher-devolutiva')) {
+        return document.getElementById('teacherIndividualDevolutivaPrintSection') || document.body;
+      }
+      if (document.body.classList.contains('printing-support-feedback')) {
+        return document.getElementById('supportFeedbackPrintSection') || document.body;
+      }
+      const activeScreen = document.querySelector('.app-screen.active');
+      return activeScreen || document.body;
+    }
+
+    function isHeadingLikeElement(el) {
+      if (!el || el.nodeType !== 1) return false;
+      if (el.matches(PDF_HEADING_SELECTOR)) return true;
+      if (el.children.length <= 2 && el.querySelector('h1, h2, h3, h4, h5, h6, .pdf-heading')) {
+        const rect = el.getBoundingClientRect();
+        if (rect && rect.height > 0 && rect.height < 120) return true;
+      }
+      return false;
+    }
+
+    function getVisibleChildren(container) {
+      if (!container) return [];
+      return Array.from(container.children).filter(child => {
+        if (child.nodeType !== 1) return false;
+        if (child.classList.contains('no-print')) return false;
+        const cs = window.getComputedStyle(child);
+        if (cs.display === 'none' || cs.visibility === 'hidden') return false;
+        return child.getBoundingClientRect().height > 0;
+      });
+    }
+
+    function markPdfManagedClass(el, className, removeClassName) {
+      if (!el) return;
+      if (removeClassName) el.classList.remove(removeClassName);
+      if (className) el.classList.add(className);
+      el.setAttribute('data-pdf-managed', 'true');
+    }
+
+    function wrapPdfLeadPair(firstEl, secondEl) {
+      if (!firstEl || !secondEl || !firstEl.parentNode) return false;
+      if (firstEl.parentNode !== secondEl.parentNode) return false;
+      if (firstEl.closest('[data-pdf-temp-wrapper="true"]') || secondEl.closest('[data-pdf-temp-wrapper="true"]')) {
+        return false;
+      }
+      const wrapper = document.createElement('div');
+      wrapper.className = 'pdf-keep-lead';
+      wrapper.setAttribute('data-pdf-temp-wrapper', 'true');
+      firstEl.parentNode.insertBefore(wrapper, firstEl);
+      wrapper.appendChild(firstEl);
+      wrapper.appendChild(secondEl);
+      return true;
+    }
+
+    function cleanupPdfPagination() {
+      if (typeof document === 'undefined') return;
+      const wrappers = Array.from(document.querySelectorAll('[data-pdf-temp-wrapper="true"]'));
+      for (let i = wrappers.length - 1; i >= 0; i--) {
+        const wrapper = wrappers[i];
+        const parent = wrapper.parentNode;
+        if (!parent) continue;
+        while (wrapper.firstChild) {
+          parent.insertBefore(wrapper.firstChild, wrapper);
+        }
+        parent.removeChild(wrapper);
+      }
+
+      document.querySelectorAll('[data-pdf-managed="true"]').forEach(el => {
+        el.classList.remove('pdf-atomic', 'pdf-splittable', 'pdf-heading');
+        el.removeAttribute('data-pdf-managed');
+      });
+
+      window.__pdfPaginationPrepared = false;
+    }
+
+    function preparePdfPagination(explicitRoot) {
+      if (typeof document === 'undefined') return;
+      cleanupPdfPagination();
+
+      const rootEl = resolveActivePrintRoot(explicitRoot);
+      if (!rootEl) return;
+
+      const restoredInlineStyles = [];
+      const temporarilyRevealForMeasure = (el, forceOffscreenWidth) => {
+        if (!el) return;
+        const prev = el.getAttribute('style');
+        restoredInlineStyles.push({ el, prev });
+        if (forceOffscreenWidth) {
+          el.style.display = 'block';
+          el.style.visibility = 'hidden';
+          el.style.position = 'absolute';
+          el.style.left = '-99999px';
+          el.style.top = '0';
+          el.style.width = '180mm';
+        } else {
+          el.style.display = 'block';
+        }
+      };
+
+      try {
+        if (window.getComputedStyle(rootEl).display === 'none') {
+          temporarilyRevealForMeasure(rootEl, true);
+        }
+
+        if (rootEl.id === 'screenIndicators' || (rootEl.closest && rootEl.closest('#screenIndicators'))) {
+          ['indicatorsSectionKPIs', 'indicatorsSectionDrilldown', 'indicatorsSectionLongitudinal'].forEach(secId => {
+            const secEl = document.getElementById(secId);
+            if (secEl && window.getComputedStyle(secEl).display === 'none') {
+              temporarilyRevealForMeasure(secEl, false);
+            }
+          });
+        }
+
+        const rootIdSet = new Set(PDF_ROOT_SPLITTABLE_IDS);
+        PDF_ROOT_SPLITTABLE_IDS.forEach(id => {
+          const el = document.getElementById(id);
+          if (el && (el === rootEl || rootEl.contains(el))) {
+            markPdfManagedClass(el, 'pdf-splittable', 'pdf-atomic');
+          }
+        });
+        rootEl.querySelectorAll('.sf-print-sheet, .synthesis-responses-section').forEach(el => {
+          markPdfManagedClass(el, 'pdf-splittable', 'pdf-atomic');
+        });
+        if (rootEl.matches && rootEl.matches('.sf-print-sheet, .synthesis-responses-section')) {
+          markPdfManagedClass(rootEl, 'pdf-splittable', 'pdf-atomic');
+        }
+
+        rootEl.querySelectorAll(PDF_HEADING_SELECTOR).forEach(hEl => {
+          markPdfManagedClass(hEl, 'pdf-heading', null);
+        });
+
+        const blocks = Array.from(rootEl.querySelectorAll(PDF_BLOCK_SELECTOR)).reverse();
+        blocks.forEach(block => {
+          if (block.id && rootIdSet.has(block.id)) return;
+          if (block.classList.contains('sf-print-sheet') || block.classList.contains('synthesis-responses-section')) return;
+          const rect = block.getBoundingClientRect();
+          if (!rect || rect.height === 0) return;
+
+          if (rect.height <= PDF_MAX_ATOMIC_HEIGHT_PX) {
+            markPdfManagedClass(block, 'pdf-atomic', 'pdf-splittable');
+            return;
+          }
+
+          markPdfManagedClass(block, 'pdf-splittable', 'pdf-atomic');
+
+          const children = getVisibleChildren(block);
+          if (children.length >= 2 && isHeadingLikeElement(children[0])) {
+            markPdfManagedClass(children[0], 'pdf-heading', null);
+            const second = children[1];
+            if (second.tagName !== 'TABLE' && second.tagName !== 'THEAD' && second.tagName !== 'TBODY') {
+              const firstRect = children[0].getBoundingClientRect();
+              const secondRect = second.getBoundingClientRect();
+              if ((firstRect.height + secondRect.height) <= PDF_MAX_ATOMIC_HEIGHT_PX) {
+                wrapPdfLeadPair(children[0], second);
+              } else {
+                const grandChildren = getVisibleChildren(second);
+                if (grandChildren.length > 1) {
+                  markPdfManagedClass(second, 'pdf-splittable', 'pdf-atomic');
+                  const firstGrandRect = grandChildren[0].getBoundingClientRect();
+                  if ((firstRect.height + firstGrandRect.height) <= PDF_MAX_ATOMIC_HEIGHT_PX) {
+                    markPdfManagedClass(children[0], 'pdf-heading', null);
+                  }
+                }
+              }
+            }
+          }
+        });
+
+        // Proteção extra para títulos soltos diretamente sob containers divisíveis (ex: <h3>Matriz...</h3>, .synth-responses-header)
+        const splittableRoots = Array.from(rootEl.querySelectorAll('.pdf-splittable'));
+        if (rootEl.classList && rootEl.classList.contains('pdf-splittable')) {
+          splittableRoots.unshift(rootEl);
+        }
+        splittableRoots.forEach(container => {
+          const children = getVisibleChildren(container);
+          for (let i = 0; i < children.length - 1; i++) {
+            const cur = children[i];
+            const nxt = children[i + 1];
+            if (!isHeadingLikeElement(cur)) continue;
+            if (cur.closest('[data-pdf-temp-wrapper="true"]')) continue;
+            if (nxt.tagName === 'TABLE' || nxt.tagName === 'THEAD' || nxt.tagName === 'TBODY') continue;
+            const curRect = cur.getBoundingClientRect();
+            const nxtRect = nxt.getBoundingClientRect();
+            if (nxtRect.height > 0 && (curRect.height + nxtRect.height) <= PDF_MAX_ATOMIC_HEIGHT_PX) {
+              wrapPdfLeadPair(cur, nxt);
+              i++;
+            }
+          }
+        });
+
+        window.__pdfPaginationPrepared = true;
+      } finally {
+        for (let i = restoredInlineStyles.length - 1; i >= 0; i--) {
+          const item = restoredInlineStyles[i];
+          if (item.prev === null) {
+            item.el.removeAttribute('style');
+          } else {
+            item.el.setAttribute('style', item.prev);
+          }
+        }
+      }
+    }
+
+    function triggerSmartPdfPrint(options = {}) {
+      const {
+        rootEl = null,
+        bodyClass = '',
+        delayMs = 150,
+        onAfterPrint = null
+      } = options || {};
+
+      if (bodyClass && document.body) {
+        document.body.classList.add(bodyClass);
+      }
+
+      preparePdfPagination(rootEl);
+
+      let cleaned = false;
+      const cleanup = () => {
+        if (cleaned) return;
+        cleaned = true;
+        cleanupPdfPagination();
+        if (bodyClass && document.body) {
+          document.body.classList.remove(bodyClass);
+        }
+        if (typeof onAfterPrint === 'function') {
+          onAfterPrint();
+        }
+        window.removeEventListener('afterprint', cleanup);
+        window.removeEventListener('focus', onFocusBack);
+      };
+      const onFocusBack = () => {
+        setTimeout(cleanup, 600);
+      };
+
+      window.addEventListener('afterprint', cleanup, { once: true });
+      setTimeout(() => {
+        window.print();
+        window.addEventListener('focus', onFocusBack, { once: true });
+        setTimeout(cleanup, 45000);
+      }, delayMs);
+    }
+
+    if (typeof window !== 'undefined' && !window.__pdfPaginationListenersBound) {
+      window.__pdfPaginationListenersBound = true;
+      window.addEventListener('beforeprint', () => {
+        if (!window.__pdfPaginationPrepared) {
+          preparePdfPagination();
+        }
+      });
+      window.addEventListener('afterprint', () => {
+        cleanupPdfPagination();
+      });
+    }
+
     function exportHistoryFilteredPDF() {
-      window.print();
+      triggerSmartPdfPrint({
+        rootEl: document.getElementById('screenHistory'),
+        delayMs: 80
+      });
     }
 
     function exportNotesFilteredCSV() {
@@ -298,7 +618,10 @@
     }
 
     function exportNotesFilteredPDF() {
-      window.print();
+      triggerSmartPdfPrint({
+        rootEl: document.getElementById('screenNotes'),
+        delayMs: 80
+      });
     }
 
     // Modal Changelog Controls
@@ -410,11 +733,27 @@
         const banner = document.getElementById('historicalYearWarningBanner');
         const bannerLabel = document.getElementById('historicalYearBannerLabel');
         if (banner) {
-          if (appState.selectedAcademicYear !== latestYear) {
+          if (isHistoricalAcademicYear()) {
             banner.style.display = 'flex';
             if (bannerLabel) bannerLabel.innerText = appState.selectedAcademicYear;
           } else {
             banner.style.display = 'none';
+          }
+        }
+
+        // Hallmark Standard: Atualização do botão Hero #btnNewObsHero quando em ano histórico
+        const heroBtn = document.getElementById('btnNewObsHero');
+        if (heroBtn) {
+          if (isHistoricalAcademicYear()) {
+            heroBtn.setAttribute('title', 'Neste ano letivo não é possível realizar observações. Alterne para o ano vigente.');
+            heroBtn.setAttribute('aria-disabled', 'true');
+            heroBtn.style.opacity = '0.65';
+            heroBtn.style.cursor = 'not-allowed';
+          } else {
+            heroBtn.removeAttribute('title');
+            heroBtn.removeAttribute('aria-disabled');
+            heroBtn.style.opacity = '1';
+            heroBtn.style.cursor = 'pointer';
           }
         }
       } catch (errSel) {
@@ -446,14 +785,7 @@
     }
 
     function returnToCurrentAcademicYear() {
-      const currentRealYear = new Date().getFullYear();
-      const validYears = (appState.academicYears || ['2026'])
-        .map(y => parseInt(y, 10))
-        .filter(y => !isNaN(y) && y <= currentRealYear)
-        .sort((a, b) => b - a);
-
-      const targetYear = (validYears[0] || 2026).toString();
-      onGlobalAcademicYearChange(targetYear);
+      onGlobalAcademicYearChange(getLatestAcademicYear());
     }
 
     // Modal Bimester Periods (SSOT) Controls
@@ -511,6 +843,11 @@
         if (startInput) startInput.value = (p && p.startDate) ? p.startDate : '';
         if (endInput) endInput.value = (p && p.endDate) ? p.endDate : '';
       }
+
+      const releaseSelect = document.getElementById('modalReportReleaseStatus');
+      if (releaseSelect && typeof getReportReleaseStatus === 'function') {
+        releaseSelect.value = getReportReleaseStatus(year, 'ALL');
+      }
     }
 
     function closeBimesterPeriodsModal() {
@@ -554,6 +891,15 @@
           return;
         }
 
+        if (i > 1) {
+          const prevName = bimMap[i - 1];
+          const prevEnd = newPeriods[prevName].endDate;
+          if (startVal <= prevEnd) {
+            alert(`As janelas dos bimestres não podem se sobrepor: o início do ${bName} (${formatDateBR(startVal)}) deve ser posterior ao término do ${prevName} (${formatDateBR(prevEnd)}).`);
+            return;
+          }
+        }
+
         newPeriods[bName] = {
           startDate: startVal,
           endDate: endVal,
@@ -563,13 +909,36 @@
 
       if (!appState.bimesterPeriods) appState.bimesterPeriods = {};
       appState.bimesterPeriods[activeModalBimesterConfigYear] = newPeriods;
+      if (activeModalBimesterConfigYear === (appState.selectedAcademicYear || getLatestAcademicYear())) {
+        ['1º Bimestre', '2º Bimestre', '3º Bimestre', '4º Bimestre'].forEach(bName => {
+          appState.bimesterPeriods[bName] = JSON.parse(JSON.stringify(newPeriods[bName]));
+        });
+      }
+
+      const releaseSelect = document.getElementById('modalReportReleaseStatus');
+      const releaseStatus = (releaseSelect && releaseSelect.value === 'bloqueado') ? 'bloqueado' : 'liberado';
+      if (!appState.reportReleaseByCycle || typeof appState.reportReleaseByCycle !== 'object') {
+        appState.reportReleaseByCycle = {};
+      }
+      appState.reportReleaseByCycle[activeModalBimesterConfigYear] = releaseStatus;
+      if (activeModalBimesterConfigYear === getLatestAcademicYear()) {
+        appState.statusLiberacaoRelatorios = releaseStatus;
+      }
+
       saveState();
       closeBimesterPeriodsModal();
       showToast(`Períodos dos ciclos avaliativos do ano ${activeModalBimesterConfigYear} atualizados com sucesso na SSOT!`);
 
+      if (typeof applyUserRoleUI === 'function') applyUserRoleUI();
+      if (typeof renderHomeScreen === 'function') renderHomeScreen();
+      if (typeof renderScheduleScreen === 'function') renderScheduleScreen();
       const screenInd = document.getElementById('screenIndicators');
       if (screenInd && screenInd.classList.contains('active')) {
         renderIndicatorsScreen();
+      }
+      const screenSetup = document.getElementById('screenSetup');
+      if (screenSetup && screenSetup.classList.contains('active') && typeof updateSetupBimesterValidationUI === 'function') {
+        updateSetupBimesterValidationUI();
       }
     }
 
@@ -580,6 +949,20 @@
       const defaultForYear = DEFAULT_BIMESTER_PERIODS_BY_YEAR[activeModalBimesterConfigYear] || DEFAULT_BIMESTER_PERIODS_BY_YEAR['2026'];
       if (!appState.bimesterPeriods) appState.bimesterPeriods = {};
       appState.bimesterPeriods[activeModalBimesterConfigYear] = JSON.parse(JSON.stringify(defaultForYear));
+      if (activeModalBimesterConfigYear === (appState.selectedAcademicYear || getLatestAcademicYear())) {
+        ['1º Bimestre', '2º Bimestre', '3º Bimestre', '4º Bimestre'].forEach(bName => {
+          appState.bimesterPeriods[bName] = JSON.parse(JSON.stringify(defaultForYear[bName]));
+        });
+      }
+
+      if (!appState.reportReleaseByCycle || typeof appState.reportReleaseByCycle !== 'object') {
+        appState.reportReleaseByCycle = {};
+      }
+      appState.reportReleaseByCycle[activeModalBimesterConfigYear] = 'liberado';
+      if (activeModalBimesterConfigYear === getLatestAcademicYear()) {
+        appState.statusLiberacaoRelatorios = 'liberado';
+      }
+
       saveState();
       loadBimesterPeriodsForModalYear(activeModalBimesterConfigYear);
       showToast(`Padrões municipais para o ano ${activeModalBimesterConfigYear} restaurados com sucesso na SSOT!`);
@@ -730,11 +1113,14 @@
             name: prevC.name,
             school: prevC.school,
             academicYear: yearVal,
-            stage: prevC.stage,
+            stage: normalizeStageName(prevC.stage),
+            multiStages: Array.isArray(prevC.multiStages) ? [...prevC.multiStages] : [],
             shift: prevC.shift,
             teachers: [...(prevC.teachers || [])],
             teachersMorning: [...(prevC.teachersMorning || [])],
-            teachersAfternoon: [...(prevC.teachersAfternoon || [])]
+            teachersAfternoon: [...(prevC.teachersAfternoon || [])],
+            totalStudents: prevC.totalStudents,
+            inclusiveStudents: prevC.inclusiveStudents
           };
           appState.classes.push(clonedClass);
         });
@@ -812,25 +1198,666 @@
 
     // ================= MOBILE MENU FUNCTIONS =================
     function openMobileMenu() {
-      document.getElementById('mobileMenuOverlay').style.display = 'flex';
-      // Ativa visualmente o botão de menu
+      const user = (typeof getCurrentUser === 'function') ? getCurrentUser() : null;
+      const roleKey = user ? user.roleKey : '';
+      const secondaryOn = (typeof areSecondaryModulesActive === 'function') ? areSecondaryModulesActive() : false;
+
+      const btnOp = document.getElementById('mobMenuOpManagementBtn');
+      const btnHist = document.getElementById('mobMenuHistBtn');
+      const btnNotes = document.getElementById('mobMenuNotesBtn');
+      const btnSched = document.getElementById('mobMenuScheduleBtn');
+      const btnRef = document.getElementById('mobMenuRefDocsBtn');
+      const btnRubrics = document.getElementById('mobMenuRubricsBtn');
+      const btnInsumos = document.getElementById('mobMenuInsumosBtn');
+
+      if (btnOp) btnOp.style.display = (roleKey === 'formador' || (typeof isNucleoEI === 'function' && isNucleoEI(user))) ? 'flex' : 'none';
+      if (btnHist) btnHist.style.display = (roleKey === 'formador' && secondaryOn) ? 'flex' : 'none';
+      if (btnNotes) btnNotes.style.display = (roleKey !== 'formador' && roleKey !== 'gestor' && roleKey !== 'suprimentos' && roleKey !== 'pendente') ? 'flex' : 'none';
+      if (btnSched) btnSched.style.display = (roleKey === 'coordenador' || roleKey === 'formador') ? 'flex' : 'none';
+      if (btnRef) btnRef.style.display = (roleKey !== 'gestor' && roleKey !== 'suprimentos' && roleKey !== 'pendente') ? 'flex' : 'none';
+      if (btnRubrics) btnRubrics.style.display = (typeof isNucleoEI === 'function' && isNucleoEI(user)) ? 'flex' : 'none';
+      if (btnInsumos) btnInsumos.style.display = ((roleKey === 'formador' || (typeof isNucleoEI === 'function' && isNucleoEI(user))) && secondaryOn) ? 'flex' : 'none';
+
+      const overlay = document.getElementById('mobileMenuOverlay');
+      if (overlay) overlay.style.display = 'flex';
       document.querySelectorAll('.tabbar-item').forEach(el => el.classList.remove('active'));
-      document.getElementById('mobTabMenu').classList.add('active');
+      const mobTabMenu = document.getElementById('mobTabMenu');
+      if (mobTabMenu) mobTabMenu.classList.add('active');
     }
 
     function closeMobileMenu() {
-      document.getElementById('mobileMenuOverlay').style.display = 'none';
+      const overlay = document.getElementById('mobileMenuOverlay');
+      if (overlay) overlay.style.display = 'none';
     }
 
     function navigateToFromMenu(tabName) {
       closeMobileMenu();
       navigateToTab(tabName);
-      
-      // Quando estamos em uma sub-rota (Histórico/Notas/Matrizes), destacamos o "Mais"
-      document.querySelectorAll('.tabbar-item, .nav-link').forEach(el => el.classList.remove('active'));
-      if(document.getElementById('mobTabMenu')) {
-        document.getElementById('mobTabMenu').classList.add('active');
+    }
+
+    // =========================================================================
+    // PILAR 19: ARQUITETURA DE CARGA EM MASSA VIA PLANILHA GERAL SSOT
+    // =========================================================================
+
+    // Cabeçalho Oficial Canônico da Planilha Geral Unificada (22 Colunas - Suporte Integral a 4 Docentes)
+    const GENERAL_NETWORK_CSV_HEADERS = [
+      "Polo_Regional",
+      "Unidade_Escolar",
+      "Endereco_Unidade",
+      "Formadora_Responsavel",
+      "Email_Formadora",
+      "Coordenadora_Pedagogica",
+      "Email_Coordenadora",
+      "Nome_Turma",
+      "Etapa_Faixa_Etaria",
+      "Faixas_Multietapa",
+      "Jornada_Escolar",
+      "Turno",
+      "Total_Alunos",
+      "Alunos_Diversidade_Funcional",
+      "Docente_1_Nome",
+      "Docente_1_Email",
+      "Docente_2_Nome",
+      "Docente_2_Email",
+      "Docente_3_Nome",
+      "Docente_3_Email",
+      "Docente_4_Nome",
+      "Docente_4_Email"
+    ];
+
+    // Download do Modelo Padronizado da Rede (.CSV compatível com Excel e UTF-8 com BOM)
+    function downloadGeneralNetworkTemplateCSV() {
+      const user = getCurrentUser();
+      if (!isNucleoEI(user)) {
+        showToast('Acesso restrito ao Núcleo de Educação Infantil.');
+        return;
       }
+
+      const sampleRows = [
+        [
+          "Polo Regional 1 (Norte)",
+          "CEI Professora Maria de Lourdes",
+          "Bairro Alto das Flores, Rua das Acácias, 120",
+          "Clarice Barbosa",
+          "clarice.barbosa@patos.pb.gov.br",
+          "Mariana Ferreira",
+          "mariana.ferreira@patos.pb.gov.br",
+          "Infantil I - Turma A",
+          "4 anos a 4 anos e 11 meses (Pré-escola 1)",
+          "",
+          "Tempo Parcial",
+          "Matutino",
+          "22",
+          "1",
+          "Ana Carolina Silva",
+          "ana.silva@patos.pb.gov.br",
+          "",
+          "",
+          "",
+          "",
+          "",
+          ""
+        ],
+        [
+          "Polo Regional 1 (Norte)",
+          "CEI Professora Maria de Lourdes",
+          "Bairro Alto das Flores, Rua das Acácias, 120",
+          "Clarice Barbosa",
+          "clarice.barbosa@patos.pb.gov.br",
+          "Mariana Ferreira",
+          "mariana.ferreira@patos.pb.gov.br",
+          "Berçário II - Turma Única",
+          "1 ano a 1 ano e 11 meses (Creche II)",
+          "",
+          "Tempo Parcial",
+          "Matutino",
+          "18",
+          "0",
+          "Carla Beatriz Mendes",
+          "carla.mendes@patos.pb.gov.br",
+          "",
+          "",
+          "",
+          "",
+          "",
+          ""
+        ],
+        [
+          "Polo Regional 1 (Norte)",
+          "CEI Professora Maria de Lourdes",
+          "Bairro Alto das Flores, Rua das Acácias, 120",
+          "Clarice Barbosa",
+          "clarice.barbosa@patos.pb.gov.br",
+          "Mariana Ferreira",
+          "mariana.ferreira@patos.pb.gov.br",
+          "Maternal II - Turma Integral",
+          "3 anos a 3 anos e 11 meses (Creche IV / Pré-escola Inicial)",
+          "",
+          "Tempo Integral",
+          "Manhã + Tarde",
+          "25",
+          "2",
+          "Mariana Santos",
+          "mariana.santos@patos.pb.gov.br",
+          "Roberta Dias",
+          "roberta.dias@patos.pb.gov.br",
+          "Patricia Souza",
+          "patricia.souza@patos.pb.gov.br",
+          "Camila Vasconcelos",
+          "camila.vasconcelos@patos.pb.gov.br"
+        ],
+        [
+          "Polo Regional 1 (Norte)",
+          "EMEI Pequeno Príncipe",
+          "Vila Esperança, Rua Projetada B",
+          "Clarice Barbosa",
+          "clarice.barbosa@patos.pb.gov.br",
+          "Sônia Regina Alcantara",
+          "sonia.alcantara@patos.pb.gov.br",
+          "Maternal I - Turma A",
+          "2 anos a 2 anos e 11 meses (Creche III)",
+          "",
+          "Tempo Parcial",
+          "Matutino",
+          "20",
+          "1",
+          "Fernanda Lima",
+          "fernanda.lima@patos.pb.gov.br",
+          "",
+          "",
+          "",
+          "",
+          "",
+          ""
+        ],
+        [
+          "Polo Regional 2 (Sul)",
+          "CEI Vovó Zezé",
+          "Jardim do Sertão, Travessa das Flores, 45",
+          "Clarice Barbosa",
+          "clarice.barbosa@patos.pb.gov.br",
+          "Helena Martins",
+          "helena.martins@patos.pb.gov.br",
+          "Turma Multietapa - Campo",
+          "Turma Multietapa (Multiada)",
+          "3 anos a 3 anos e 11 meses | 4 anos a 4 anos e 11 meses",
+          "Tempo Parcial",
+          "Matutino",
+          "16",
+          "2",
+          "Luciana Ramos",
+          "luciana.ramos@patos.pb.gov.br",
+          "",
+          "",
+          "",
+          "",
+          "",
+          ""
+        ]
+      ];
+
+      // Geração de CSV com delimitação por ponto e vírgula e aspas seguras para Excel brasileiro
+      const csvLines = [
+        GENERAL_NETWORK_CSV_HEADERS.join(';'),
+        ...sampleRows.map(row => row.map(cell => `"${String(cell).replace(/"/g, '""')}"`).join(';'))
+      ];
+
+      const csvContent = "\uFEFF" + csvLines.join('\r\n');
+      downloadFile(csvContent, 'modelo_geral_rede_sertao_crianca.csv', 'text/csv;charset=utf-8;');
+      showToast('Planilha modelo geral da rede (SSOT) baixada com sucesso!');
+    }
+
+    // Exportação da Malha Atual Completa em Planilha Geral Tabular (.CSV)
+    function exportGeneralNetworkCSV() {
+      const user = getCurrentUser();
+      if (!isNucleoEI(user)) {
+        showToast('Acesso restrito ao Núcleo de Educação Infantil.');
+        return;
+      }
+
+      const rows = [];
+      const units = appState.units || [];
+      const allClasses = appState.classes || [];
+      const members = appState.teamMembers || [];
+
+      // Itera por todas as unidades para garantir cobertura completa mesmo se houver UE sem turmas cadastradas
+      units.forEach(u => {
+        const uClasses = allClasses.filter(c => c.school === u.name && !((appState.deletedClassIds || []).includes(c.id)));
+        const poloName = u.polo || 'Polo Regional 1 (Norte)';
+        
+        // Formadora do Polo
+        const formadora = members.find(m => m.roleKey === 'formador' && (m.school === poloName || m.school === u.name));
+        const formadoraName = formadora ? formadora.name : '';
+        const formadoraEmail = formadora ? (formadora.email || '') : '';
+
+        // Coordenadora da UE
+        const coord = members.find(m => m.roleKey === 'coordenador' && m.school === u.name);
+        const coordName = coord ? coord.name : '';
+        const coordEmail = coord ? (coord.email || '') : '';
+
+        if (uClasses.length === 0) {
+          // Linha sentinela da UE sem turma ainda (22 colunas)
+          rows.push([
+            poloName,
+            u.name,
+            u.address || '',
+            formadoraName,
+            formadoraEmail,
+            coordName,
+            coordEmail,
+            "", "", "", "Tempo Parcial", "Matutino", "0", "0",
+            "", "", "", "", "", "", "", ""
+          ]);
+        } else {
+          uClasses.forEach(c => {
+            const isIntegral = (c.shift || '').toLowerCase().includes('integral');
+            const jornada = isIntegral ? 'Tempo Integral' : 'Tempo Parcial';
+            const turno = c.shift || (isIntegral ? 'Manhã + Tarde' : 'Matutino');
+            const totAlunos = typeof c.totalStudents === 'number' ? c.totalStudents : 20;
+            const divFuncionalAlunos = typeof c.inclusiveStudents === 'number' ? c.inclusiveStudents : 0;
+
+            let orderedTeachers = Array.isArray(c.teachers) ? [...c.teachers] : [];
+            if (isIntegral) {
+              const morning = Array.isArray(c.teachersMorning) ? c.teachersMorning : [];
+              const afternoon = Array.isArray(c.teachersAfternoon) ? c.teachersAfternoon : [];
+              const combined = [...morning, ...afternoon];
+              if (combined.length > 0) {
+                orderedTeachers = Array.from(new Set([...combined, ...orderedTeachers]));
+              }
+            }
+
+            const getTeacherEmail = (tName) => {
+              if (!tName) return '';
+              const m = members.find(x => x.name === tName && x.school === u.name) || members.find(x => x.name === tName);
+              return m ? (m.email || '') : '';
+            };
+
+            const doc1Name = orderedTeachers[0] || '';
+            const doc2Name = orderedTeachers[1] || '';
+            const doc3Name = orderedTeachers[2] || '';
+            const doc4Name = orderedTeachers[3] || '';
+            const multiStagesStr = Array.isArray(c.multiStages) ? c.multiStages.join(' | ') : '';
+
+            rows.push([
+              poloName,
+              u.name,
+              u.address || '',
+              formadoraName,
+              formadoraEmail,
+              coordName,
+              coordEmail,
+              c.name,
+              c.stage || 'Infantil I',
+              multiStagesStr,
+              jornada,
+              turno,
+              String(totAlunos),
+              String(divFuncionalAlunos),
+              doc1Name,
+              getTeacherEmail(doc1Name),
+              doc2Name,
+              getTeacherEmail(doc2Name),
+              doc3Name,
+              getTeacherEmail(doc3Name),
+              doc4Name,
+              getTeacherEmail(doc4Name)
+            ]);
+          });
+        }
+      });
+
+      const csvLines = [
+        GENERAL_NETWORK_CSV_HEADERS.join(';'),
+        ...rows.map(row => row.map(cell => `"${String(cell || '').replace(/"/g, '""')}"`).join(';'))
+      ];
+
+      const csvContent = "\uFEFF" + csvLines.join('\r\n');
+      downloadFile(csvContent, 'sertao_crianca_rede_unificada_completa.csv', 'text/csv;charset=utf-8;');
+      showToast('Rede municipal completa exportada com sucesso (CSV)!');
+    }
+
+    // Disparador de Seleção do Arquivo de Carga Geral
+    function triggerGeneralNetworkImport() {
+      const user = getCurrentUser();
+      if (!isNucleoEI(user)) {
+        showToast('Acesso restrito ao Núcleo de Educação Infantil.');
+        return;
+      }
+      const inp = document.getElementById('generalNetworkCsvFileInput');
+      if (inp) inp.click();
+    }
+
+    // Processamento e Parser da Planilha Geral Unificada (Carga SSOT)
+    function handleGeneralNetworkCsvUpload(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+
+      const user = getCurrentUser();
+      if (!isNucleoEI(user)) {
+        showToast('Apenas a Coordenação do Núcleo de EI pode efetuar carga da planilha geral.');
+        e.target.value = '';
+        return;
+      }
+
+      if (!confirm(`ATENÇÃO - CARGA EM MASSA DA REDE (SSOT):\n\nA importação do arquivo "${file.name}" consolidará Polos, Unidades Escolares, Coordenadoras, Formadoras, Turmas e Docentes da rede.\n\nRegistros existentes serão enriquecidos e novas entidades serão cadastradas atomicamente. Deseja prosseguir com a carga?`)) {
+        e.target.value = '';
+        return;
+      }
+
+      const reader = new FileReader();
+      reader.onload = function(evt) {
+        try {
+          const text = evt.target.result;
+          const stats = parseAndApplyGeneralNetworkCSV(text);
+          saveState();
+
+          // Sincroniza e re-renderiza todas as telas afetadas
+          if (typeof syncUnitCharacterizationFromClasses === 'function') {
+            syncUnitCharacterizationFromClasses();
+          }
+          if (typeof renderUnitsScreen === 'function') renderUnitsScreen();
+          if (typeof renderClassesScreen === 'function') renderClassesScreen();
+          if (typeof renderTeamScreen === 'function') renderTeamScreen();
+          if (typeof renderIndicatorsScreen === 'function') renderIndicatorsScreen();
+          if (typeof renderHomeScreen === 'function') renderHomeScreen();
+
+          showToast(`Carga concluída com sucesso! ${stats.unitsCount} UEs, ${stats.classesCount} turmas e ${stats.teachersCount} docentes processados.`);
+        } catch (err) {
+          console.error('Falha na importação da Planilha Geral SSOT:', err);
+          alert('Erro ao processar a planilha geral: ' + err.message);
+        }
+      };
+      reader.readAsText(file);
+      e.target.value = '';
+    }
+
+    // Motor de Parser e Resolução Relacional da Planilha Geral
+    function parseAndApplyGeneralNetworkCSV(csvText) {
+      if (!csvText || !csvText.trim()) {
+        throw new Error('O arquivo CSV selecionado está vazio.');
+      }
+
+      const rawLines = csvText.split(/\r?\n/).map(l => l.trim()).filter(l => l.length > 0);
+      if (rawLines.length < 2) {
+        throw new Error('A planilha deve conter o cabeçalho e pelo menos uma linha de dados.');
+      }
+
+      const firstLine = rawLines[0];
+      const delimiter = (firstLine.indexOf(';') !== -1 && firstLine.split(';').length >= firstLine.split(',').length) ? ';' : ',';
+      
+      const headerCols = (typeof parseCsvLineCustom === 'function' ? parseCsvLineCustom(firstLine, delimiter) : firstLine.split(delimiter)).map(h => 
+        h.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '')
+      );
+
+      // Índices dinâmicos por similaridade léxica
+      const findIdx = (candidates) => headerCols.findIndex(h => candidates.some(c => h.includes(c)));
+      
+      const idxPolo = findIdx(['poloregional', 'polo', 'regiao']);
+      const idxUE = findIdx(['unidadeescolar', 'unidade', 'escola', 'ue']);
+      const idxEnd = findIdx(['enderecounidade', 'endereco', 'bairro']);
+      const idxForm = findIdx(['formadoraresponsavel', 'formadora', 'supervisora']);
+      const idxFormEmail = findIdx(['emailformadora']);
+      const idxCoord = findIdx(['coordenadorapedagogica', 'coordenadora', 'coordenador', 'cp']);
+      const idxCoordEmail = findIdx(['emailcoordenadora']);
+      const idxTurma = findIdx(['nometurma', 'turma', 'sala']);
+      const idxEtapa = findIdx(['etapafaixaetaria', 'etapa', 'faixaetaria', 'faixa']);
+      const idxMulti = findIdx(['faixasmultietapa', 'multietapa']);
+      const idxJornada = findIdx(['jornadaescolar', 'jornada']);
+      const idxTurno = findIdx(['turno']);
+      const idxTotAlunos = findIdx(['totalalunos', 'totalmatriculados', 'alunos']);
+      const idxDivFuncionalAlunos = findIdx(['alunosdiversidadefuncional', 'diversidadefuncional', 'alunosaeeinclusao', 'alunosaee', 'aee', 'inclusao', 'necessidadesespeciais']);
+      const idxDoc1Nome = findIdx(['docente1nome', 'docente1', 'professora1', 'professor1', 'docente']);
+      const idxDoc1Email = findIdx(['docente1email']);
+      const idxDoc2Nome = findIdx(['docente2nome', 'docente2', 'professora2', 'professor2']);
+      const idxDoc2Email = findIdx(['docente2email']);
+      const idxDoc3Nome = findIdx(['docente3nome', 'docente3', 'professora3', 'professor3']);
+      const idxDoc3Email = findIdx(['docente3email']);
+      const idxDoc4Nome = findIdx(['docente4nome', 'docente4', 'professora4', 'professor4']);
+      const idxDoc4Email = findIdx(['docente4email']);
+
+      if (idxUE === -1) {
+        throw new Error('Coluna de Unidade Escolar obrigatória não identificada no cabeçalho.');
+      }
+
+      // Inicialização defensiva das coleções de estado
+      if (!Array.isArray(appState.units)) appState.units = [];
+      if (!Array.isArray(appState.classes)) appState.classes = [];
+      if (!Array.isArray(appState.teamMembers)) appState.teamMembers = [];
+      if (!Array.isArray(appState.polos)) appState.polos = [];
+      if (!appState.customUsers) appState.customUsers = {};
+
+      let unitsCount = 0;
+      let classesCount = 0;
+      let teachersCount = 0;
+      const seenUnits = new Set();
+      const seenClasses = new Set();
+
+      for (let i = 1; i < rawLines.length; i++) {
+        const parts = typeof parseCsvLineCustom === 'function' ? parseCsvLineCustom(rawLines[i], delimiter) : rawLines[i].split(delimiter);
+        if (parts.length === 0 || !parts[idxUE]) continue;
+
+        const ueName = (parts[idxUE] || '').trim();
+        if (!ueName) continue;
+
+        const poloName = (idxPolo !== -1 && parts[idxPolo]) ? parts[idxPolo].trim() : 'Polo Regional 1 (Norte)';
+        const address = (idxEnd !== -1 && parts[idxEnd]) ? parts[idxEnd].trim() : '';
+        const formadoraName = (idxForm !== -1 && parts[idxForm]) ? parts[idxForm].trim() : '';
+        const formadoraEmail = (idxFormEmail !== -1 && parts[idxFormEmail]) ? parts[idxFormEmail].trim() : '';
+        const coordName = (idxCoord !== -1 && parts[idxCoord]) ? parts[idxCoord].trim() : '';
+        const coordEmail = (idxCoordEmail !== -1 && parts[idxCoordEmail]) ? parts[idxCoordEmail].trim() : '';
+
+        // 1. Polo Regional
+        let poloObj = appState.polos.find(p => p.name.toLowerCase() === poloName.toLowerCase());
+        if (!poloObj && poloName) {
+          poloObj = {
+            id: 'polo-auto-' + Date.now() + '-' + i,
+            name: poloName,
+            region: poloName
+          };
+          appState.polos.push(poloObj);
+        }
+
+        // 2. Unidade Escolar (UE)
+        let ueObj = appState.units.find(u => u.name.toLowerCase() === ueName.toLowerCase());
+        if (!ueObj) {
+          ueObj = {
+            id: typeof generateCanonicalId === 'function' ? generateCanonicalId('ue') : ('ue-auto-' + Date.now() + '-' + i),
+            name: ueName,
+            polo: poloName,
+            poloId: poloObj ? poloObj.id : null,
+            address: address || 'Endereço não informado',
+            totalStudents: 0,
+            inclusiveStudents: 0,
+            totalClasses: 0
+          };
+          appState.units.push(ueObj);
+          unitsCount++;
+        } else {
+          if (poloName) {
+            ueObj.polo = poloName;
+            if (poloObj && poloObj.id) ueObj.poloId = poloObj.id;
+          }
+          if (address) ueObj.address = address;
+        }
+        seenUnits.add(ueName);
+
+        // 3. Formadora Pedagógica
+        if (formadoraName) {
+          let formMember = appState.teamMembers.find(m => m.name.toLowerCase() === formadoraName.toLowerCase() && m.roleKey === 'formador');
+          if (!formMember) {
+            formMember = {
+              id: 'usr-form-' + Date.now() + '-' + i,
+              name: formadoraName,
+              roleKey: 'formador',
+              roleTitle: 'Formadora Pedagógica',
+              school: poloName,
+              supervisor: 'Helena Martins',
+              email: formadoraEmail || `${formadoraName.toLowerCase().replace(/\s+/g, '.')}@patos.pb.gov.br`
+            };
+            appState.teamMembers.push(formMember);
+          } else {
+            if (formadoraEmail) formMember.email = formadoraEmail;
+            formMember.school = poloName;
+          }
+          if (typeof syncUserToAuthDb === 'function') syncUserToAuthDb(formMember);
+        }
+
+        // 4. Coordenadora Pedagógica
+        if (coordName) {
+          let coordMember = appState.teamMembers.find(m => m.name.toLowerCase() === coordName.toLowerCase() && m.roleKey === 'coordenador');
+          if (!coordMember) {
+            coordMember = {
+              id: 'usr-coord-' + Date.now() + '-' + i,
+              name: coordName,
+              roleKey: 'coordenador',
+              roleTitle: 'Coordenadora Pedagógica',
+              school: ueName,
+              supervisor: formadoraName || 'Clarice Barbosa',
+              email: coordEmail || `${coordName.toLowerCase().replace(/\s+/g, '.')}@patos.pb.gov.br`
+            };
+            appState.teamMembers.push(coordMember);
+          } else {
+            coordMember.school = ueName;
+            if (formadoraName) coordMember.supervisor = formadoraName;
+            if (coordEmail) coordMember.email = coordEmail;
+          }
+          if (typeof syncUserToAuthDb === 'function') syncUserToAuthDb(coordMember);
+        }
+
+        // 5. Turma e Docentes Regentes
+        const className = (idxTurma !== -1 && parts[idxTurma]) ? parts[idxTurma].trim() : '';
+        if (className) {
+          const rawStage = (idxEtapa !== -1 && parts[idxEtapa]) ? parts[idxEtapa].trim() : 'Infantil I';
+          const normalizedStage = typeof normalizeStageName === 'function' ? normalizeStageName(rawStage) : rawStage;
+          
+          const rawMulti = (idxMulti !== -1 && parts[idxMulti]) ? parts[idxMulti].trim() : '';
+          const multiStages = rawMulti ? rawMulti.split(/[|,;]/).map(s => s.trim()).filter(Boolean) : [];
+
+          const rawJornada = (idxJornada !== -1 && parts[idxJornada]) ? parts[idxJornada].trim() : '';
+          const rawTurno = (idxTurno !== -1 && parts[idxTurno]) ? parts[idxTurno].trim() : '';
+          const lowerJornada = rawJornada.toLowerCase();
+          const lowerTurno = rawTurno.toLowerCase();
+          const isIntegral = lowerJornada.includes('integral') ||
+            lowerTurno.includes('integral') ||
+            (lowerTurno.includes('manh') && lowerTurno.includes('tarde'));
+          
+          let shift = 'Tempo Parcial (Matutino)';
+          if (isIntegral) {
+            shift = 'Tempo Integral (Manhã + Tarde)';
+          } else if (lowerTurno.includes('vesp') || lowerTurno.includes('tarde')) {
+            shift = 'Tempo Parcial (Vespertino)';
+          }
+
+          const totAlunos = parseInt(idxTotAlunos !== -1 ? parts[idxTotAlunos] : '20', 10) || 20;
+          const divFuncionalAlunos = parseInt(idxDivFuncionalAlunos !== -1 ? parts[idxDivFuncionalAlunos] : '0', 10) || 0;
+
+          const docSlots = [
+            {
+              name: (idxDoc1Nome !== -1 && parts[idxDoc1Nome]) ? parts[idxDoc1Nome].trim() : '',
+              email: (idxDoc1Email !== -1 && parts[idxDoc1Email]) ? parts[idxDoc1Email].trim() : ''
+            },
+            {
+              name: (idxDoc2Nome !== -1 && parts[idxDoc2Nome]) ? parts[idxDoc2Nome].trim() : '',
+              email: (idxDoc2Email !== -1 && parts[idxDoc2Email]) ? parts[idxDoc2Email].trim() : ''
+            },
+            {
+              name: (idxDoc3Nome !== -1 && parts[idxDoc3Nome]) ? parts[idxDoc3Nome].trim() : '',
+              email: (idxDoc3Email !== -1 && parts[idxDoc3Email]) ? parts[idxDoc3Email].trim() : ''
+            },
+            {
+              name: (idxDoc4Nome !== -1 && parts[idxDoc4Nome]) ? parts[idxDoc4Nome].trim() : '',
+              email: (idxDoc4Email !== -1 && parts[idxDoc4Email]) ? parts[idxDoc4Email].trim() : ''
+            }
+          ];
+
+          const teachers = Array.from(new Set(docSlots.map(d => d.name).filter(Boolean)));
+
+          docSlots.forEach((slot, slotIdx) => {
+            if (!slot.name) return;
+            let tMember = appState.teamMembers.find(
+              m => m.name.toLowerCase() === slot.name.toLowerCase() && m.roleKey === 'professora' && m.school === ueName
+            );
+            if (!tMember) {
+              tMember = {
+                id: 'usr-prof-' + Date.now() + '-' + i + '-' + (slotIdx + 1),
+                name: slot.name,
+                roleKey: 'professora',
+                roleTitle: 'Professora',
+                school: ueName,
+                supervisor: coordName || 'Mariana Ferreira',
+                classAssigned: className,
+                email: slot.email || `${slot.name.toLowerCase().replace(/\s+/g, '.')}@patos.pb.gov.br`
+              };
+              appState.teamMembers.push(tMember);
+              teachersCount++;
+            } else {
+              tMember.classAssigned = className;
+              if (slot.email) tMember.email = slot.email;
+            }
+          });
+
+          const doc1Name = docSlots[0].name;
+          const doc2Name = docSlots[1].name;
+          const doc3Name = docSlots[2].name;
+          const doc4Name = docSlots[3].name;
+          let resolvedMorning = [];
+          let resolvedAfternoon = [];
+          if (isIntegral) {
+            if (doc3Name || doc4Name) {
+              resolvedMorning = [doc1Name, doc2Name].filter(Boolean);
+              resolvedAfternoon = [doc3Name, doc4Name].filter(Boolean);
+            } else {
+              resolvedMorning = doc1Name ? [doc1Name] : [];
+              resolvedAfternoon = doc2Name ? [doc2Name] : (doc1Name ? [doc1Name] : []);
+            }
+          } else {
+            resolvedMorning = teachers;
+            resolvedAfternoon = [];
+          }
+
+          // Localiza ou Cria a Turma
+          let clsObj = appState.classes.find(c => c.school.toLowerCase() === ueName.toLowerCase() && c.name.toLowerCase() === className.toLowerCase());
+          if (!clsObj) {
+            clsObj = {
+              id: 'cls-auto-' + Date.now() + '-' + i,
+              name: className,
+              school: ueName,
+              stage: normalizedStage,
+              multiStages: multiStages,
+              shift: shift,
+              totalStudents: totAlunos,
+              inclusiveStudents: divFuncionalAlunos,
+              teachers: teachers,
+              teachersMorning: resolvedMorning,
+              teachersAfternoon: resolvedAfternoon
+            };
+            appState.classes.push(clsObj);
+            classesCount++;
+          } else {
+            clsObj.stage = normalizedStage;
+            if (multiStages.length > 0) clsObj.multiStages = multiStages;
+            clsObj.shift = shift;
+            clsObj.totalStudents = totAlunos;
+            clsObj.inclusiveStudents = divFuncionalAlunos;
+            clsObj.teachers = teachers;
+            if (isIntegral) {
+              clsObj.teachersMorning = resolvedMorning;
+              clsObj.teachersAfternoon = resolvedAfternoon;
+            }
+          }
+          seenClasses.add(`${ueName}|${className}`);
+        }
+      }
+
+      if (typeof ensureRelationalIdsIntegrity === 'function') {
+        ensureRelationalIdsIntegrity();
+      }
+
+      return {
+        unitsCount: seenUnits.size,
+        classesCount: seenClasses.size,
+        teachersCount
+      };
     }
 
     // =========================================================================

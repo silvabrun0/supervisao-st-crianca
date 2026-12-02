@@ -12,12 +12,12 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
   <!-- CSS Modular Desacoplado -->
-  <link rel="stylesheet" href="css/01_variables.css?v=2.01">
-  <link rel="stylesheet" href="css/02_layout.css?v=2.01">
-  <link rel="stylesheet" href="css/03_components.css?v=2.01">
-  <link rel="stylesheet" href="css/04_screens.css?v=2.01">
-  <link rel="stylesheet" href="css/05_modals.css?v=2.01">
-  <link rel="stylesheet" href="css/06_print.css?v=2.01">
+  <link rel="stylesheet" href="css/01_variables.css?v=2.03">
+  <link rel="stylesheet" href="css/02_layout.css?v=2.03">
+  <link rel="stylesheet" href="css/03_components.css?v=2.07">
+  <link rel="stylesheet" href="css/04_screens.css?v=2.26">
+  <link rel="stylesheet" href="css/05_modals.css?v=2.03">
+  <link rel="stylesheet" href="css/06_print.css?v=2.16">
 </head>
 <body>
 
@@ -48,6 +48,10 @@
         <button class="nav-link" id="deskTabHist" onclick="navigateToTab('history')">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
           Histórico
+        </button>
+        <button class="nav-link" id="deskTabSupportFeedback" onclick="navigateToTab('supportFeedback')" style="display:none;">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><line x1="9" y1="10" x2="15" y2="10"/><line x1="9" y1="14" x2="13" y2="14"/></svg>
+          <span>Feedback e Apoio</span>
         </button>
         <button class="nav-link" id="deskTabOpManagement" onclick="navigateToTab('opManagement')" style="display:none;">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18M3 7l9-4 9 4v14M9 21V9h6v12"/></svg>
@@ -181,7 +185,13 @@
             <span>Próximas observações</span>
             <span id="homeScheduledCountPill" class="home-count-pill">0</span>
           </h3>
-          <button type="button" class="btn btn-primary home-section-btn" id="btnQuickScheduleFromHome" onclick="openAddScheduleModal()">+ Agendar</button>
+          <div class="home-section-actions">
+            <button type="button" class="btn btn-secondary home-section-btn home-calendar-trigger-btn" id="btnOpenHomeCalendarModal" onclick="openHomeCalendarModal()" title="Ver observações no calendário mensal" aria-label="Abrir calendário de observações">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+              <span>Calendário</span>
+            </button>
+            <button type="button" class="btn btn-primary home-section-btn" id="btnQuickScheduleFromHome" onclick="openAddScheduleModal()">+ Agendar</button>
+          </div>
         </div>
         <div id="homeScheduledCardsList" class="home-timeline-container"></div>
       </div>
@@ -385,7 +395,7 @@
                   <th>Turma / Etapa</th>
                   <th>Unidade Escolar</th>
                   <th>Alunos (Total)</th>
-                  <th>Necessidades Especiais (AEE)</th>
+                  <th>Diversidade Funcional</th>
                   <th>Jornada Escolar</th>
                   <th>Turno(s)</th>
                   <th>Docentes Regentes Titulares</th>
@@ -801,17 +811,29 @@
             </select>
           </div>
 
-          <!-- Bimestre automático (oculto visualmente, selecionado automaticamente pelo ciclo longitudinal) -->
+          <!-- Bimestre automático destacado (definido pela janela de datas oficial da Secretaria) -->
+          <div id="setupBimesterHighlightCard" class="setup-bimester-highlight-card">
+            <div class="setup-bimester-badge-row">
+              <span class="setup-bimester-eyebrow">Bimestre vigente (automático)</span>
+              <span id="setupBimesterPeriodBadge" class="setup-bimester-period-pill"></span>
+            </div>
+            <div id="setupBimesterTitleBig" class="setup-bimester-title-big">4º Bimestre</div>
+            <div id="setupBimesterAutoNote" class="setup-bimester-auto-note">
+              Atribuído automaticamente pelo calendário oficial da Secretaria · 1 observação por turma neste bimestre.
+            </div>
+          </div>
+
           <div class="form-group" id="groupSetupBimester" style="display:none;">
             <label class="form-label">Bimestre do Ciclo Longitudinal</label>
             <select id="setupBimester" class="form-select" onchange="updateSetupBimesterValidationUI()">
+              <option value="">Fora de janela bimestral</option>
               <option value="1º Bimestre" selected>1º Bimestre (Diagnóstico Inicial)</option>
               <option value="2º Bimestre">2º Bimestre</option>
               <option value="3º Bimestre">3º Bimestre</option>
               <option value="4º Bimestre">4º Bimestre (Consolidação Anual)</option>
             </select>
           </div>
-          <div id="setupBimesterValidationHint" style="font-size:12px; margin-bottom:12px; font-weight:600; display:none;"></div>
+          <div id="setupBimesterValidationHint" style="font-size:12px; margin-bottom:14px; display:none;"></div>
 
           <!-- Registro Temporal automático (oculto visualmente, capturado no início da observação) -->
           <div id="groupSetupDateTime" style="display:none;">
@@ -908,7 +930,7 @@
           </button>
           <div class="subscreen-header-titles">
             <div class="page-title">Síntese final</div>
-            <div class="page-subtitle">Materiais, horários e devolutiva</div>
+            <div class="page-subtitle">Resumo da observação e devolutiva</div>
           </div>
         </div>
 
@@ -1040,66 +1062,38 @@
             </div>
           </div>
 
-          <!-- Bloco Condicional para Didática -->
+          <!-- Lista de Ocorrências e Registros de Campo -->
           <div id="synthesisDidacticSection">
-            <h3 style="font-size:15px; font-weight:700; color:var(--primary-dark); margin-bottom:12px;">
-              1. Nível de Predominância de Materiais
-            </h3>
-            <div id="synthesisLevelsGrid"></div>
-
-            <h3 style="font-size:15px; font-weight:700; color:var(--primary-dark); margin-top:20px; margin-bottom:10px;">
-              2. Tipo de Material Predominante
-            </h3>
-            <div id="synthesisMaterialsList"></div>
-
-            <h3 style="font-size:15px; font-weight:700; color:var(--primary-dark); margin-top:20px; margin-bottom:10px;">
-              3. Tipo de Organização do Grupo
-            </h3>
-            <div id="synthesisOrgList"></div>
-
-            <!-- Section for qualitative reminders inserted into the final report -->
-            <div style="margin-top:20px; margin-bottom:14px;">
+            <div style="margin-top:16px; margin-bottom:14px;">
               <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
                 <h3 style="font-size:15px; font-weight:700; color:var(--primary-dark);">
-                  4. Ocorrências e Registros de Campo Vinculados
+                  Ocorrências e Registros de Campo
                 </h3>
               </div>
               <div id="synthesisLinkedNotesContainer" style="margin-top:8px;"></div>
             </div>
           </div>
 
-          <!-- Bloco de Evidências Fotográficas da Observação (Visível na Tela) -->
-          <div style="margin-top:20px; margin-bottom:14px;" id="synthesisPhotosBlock" class="no-print">
+          <!-- Bloco de Evidências Fotográficas da Observação (Visível na Tela e no PDF) -->
+          <div style="margin-top:18px; margin-bottom:14px;" id="synthesisPhotosBlock">
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
               <h3 style="font-size:15px; font-weight:700; color:var(--primary-dark);" id="synthesisPhotosTitle">
                 Evidências fotográficas
               </h3>
-              <div id="synthesisPhotosActionBox"></div>
+              <div id="synthesisPhotosActionBox" class="no-print"></div>
             </div>
             <div id="synthesisPhotosGalleryContainer" style="margin-top:8px;"></div>
           </div>
 
-          <!-- Bloco Injetado Exclusivo para Impressão Completa das Rubricas (Invisível na Tela, Visível no PDF) -->
-          <div id="synthesisRubricsPrintSection" class="print-only-block" style="margin-top:20px; border-top: 2px dashed #CBD5E1; padding-top: 20px;">
-            <!-- O JS populado em renderSynthesisScreen virá aqui -->
-          </div>
+          <!-- Respostas do Instrumento Agrupadas e Justificadas (Visível na Tela e no PDF) -->
+          <div id="synthesisResponsesSummarySection" class="synthesis-responses-section"></div>
 
-          <!-- PILAR 5: SEÇÃO DE FECHAMENTO NOMINAL POR PROFESSOR(A) REGENTE -->
-          <div id="synthesisTeachersSection" style="margin-top:24px; margin-bottom:20px; page-break-inside:avoid;">
-            <div style="font-size:15px; font-weight:800; color:var(--primary-dark); margin-bottom:4px; display:flex; align-items:center; gap:8px;">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-              <span id="synthesisTeachersSectionTitle">5. Avaliação Nominal e Devolutiva por Professor(a) Regente</span>
-            </div>
-            <div style="font-size:12px; color:var(--text-secondary); margin-bottom:14px;">
-              Fechamento pedagógico individualizado da regência de cada docente titular da turma.
-            </div>
-            <div id="synthesisTeacherCardsContainer"></div>
+          <div id="synthesisFeedbackBlock">
+            <h3 id="synthesisFeedbackTitle" style="font-size:15px; font-weight:700; color:var(--primary-dark); margin-top:18px; margin-bottom:10px;">
+              Parecer Pedagógico Geral (Opcional)
+            </h3>
+            <textarea id="synthesisGeneralComments" class="form-textarea" style="height:100px;" placeholder="Observações gerais opcionais sobre a observação..."></textarea>
           </div>
-
-          <h3 id="synthesisFeedbackTitle" style="font-size:15px; font-weight:700; color:var(--primary-dark); margin-top:20px; margin-bottom:10px;">
-            6. Parecer Pedagógico e Devolutiva Formativa
-          </h3>
-          <textarea id="synthesisGeneralComments" class="form-textarea" style="height:120px;" placeholder="Pontos fortes observados, combinados formativos e orientações pedagógicas para a próxima observação..."></textarea>
 
           <!-- Printable Official Signatures Box -->
           <div class="print-signatures-box">
@@ -1120,120 +1114,145 @@
 
     <!-- ================= SCREEN 6: DIAGNÓSTICO & PAINEL ================= -->
     <section id="screenIndicators" class="app-screen">
-      <div class="ind-header-clean">
-        <div>
-          <div class="page-title">Dados</div>
-          <div id="indicatorsHeaderScopeSub" class="ind-header-sub"></div>
-        </div>
-        <button type="button" class="btn btn-secondary ind-header-pdf-btn no-print" onclick="exportCurrentIndicatorsView()" title="Exportar Relatório em PDF" aria-label="Exportar PDF">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
-          <span>PDF</span>
-        </button>
-      </div>
-
       <!-- Pílula Compacta de Contexto & Gatilho de Filtros (Mobile-First) -->
       <div id="indicatorsContextBar" class="ind-context-bar no-print">
         <div id="indicatorsContextSummary" class="ind-context-summary">2026</div>
-        <button type="button" id="btnOpenIndFiltersSheet" class="btn btn-secondary ind-context-filter-btn" onclick="openMobileIndicatorsFiltersModal()">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
-          <span>Filtrar</span>
-        </button>
-      </div>
-
-      <!-- Barra de Filtros Integrada (Visível no Desktop >= 900px) -->
-      <div id="indicatorsFilterToolbar" class="indicators-filter-toolbar">
-        <div class="indicators-filters-grid">
-          
-          <!-- Seletor 1: Público-Alvo -->
-          <div id="indicatorsTargetTypeWrapper" class="indicators-filter-field">
-            <label class="indicators-filter-label">Público-alvo</label>
-            <select id="indicatorsTargetTypeFilter" class="form-select form-control" onchange="onIndicatorsTargetTypeChange()" style="font-weight:700; color:var(--primary-dark);">
-              <option value="professora">Professores(as)</option>
-              <option value="coordenador">Coordenadores(as)</option>
-            </select>
-            <span id="indicatorsTargetTypeBadge" style="display:none; height:42px; padding:0 14px; background:#EFF6FF; color:#1D4ED8; border:1px solid #BFDBFE; border-radius:8px; font-weight:700; font-size:13px; align-items:center; gap:6px;">
-              <svg class="btn-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
-                <circle cx="9" cy="7" r="4"></circle>
-                <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
-                <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
-              </svg>
-              <span>Indicadores Docentes</span>
-            </span>
-          </div>
-
-          <!-- Seletor 2: Unidade Escolar / Polo Regional -->
-          <div id="indicatorsUnitWrapper" class="indicators-filter-field">
-            <label id="indicatorsUnitLabel" class="indicators-filter-label">Unidade escolar</label>
-            <select id="indicatorsUnitFilter" class="form-select form-control" onchange="onIndicatorsUnitChange()" style="font-weight:600; color:var(--text-primary);">
-              <option value="ALL">Todas as Unidades do Escopo</option>
-            </select>
-          </div>
-
-          <!-- Seletor 2B: Referencial Comparativo (Pilar de Comparação Parametrizada) -->
-          <div id="indicatorsBenchmarkWrapper" class="indicators-filter-field">
-            <label id="indicatorsBenchmarkLabel" class="indicators-filter-label">Referencial comparativo</label>
-            <select id="indicatorsBenchmarkFilter" class="form-select form-control" onchange="onIndicatorsBenchmarkChange()" style="font-weight:700; color:var(--primary-dark);" title="Defina o referencial comparativo para o cálculo dos índices e deltas">
-              <option value="rede">Rede Municipal (Patos/PB)</option>
-              <option value="polo">Polo Regional</option>
-            </select>
-          </div>
-
-          <!-- Seletor 3: Turma -->
-          <div id="indicatorsMemberWrapper" class="indicators-filter-field">
-            <div style="display:flex; justify-content:space-between; align-items:center;">
-              <label id="indicatorsMemberLabel" class="indicators-filter-label">Turma</label>
-              <a href="javascript:void(0)" id="btnIndicatorsClearMember" onclick="clearTeacherLongitudinalFilter()" style="font-size:11px; font-weight:700; color:var(--primary); text-decoration:none; display:none;">Ver todas</a>
-            </div>
-            <select id="indicatorsMemberFilter" class="form-select form-control" onchange="renderIndicatorsScreen()" style="font-weight:600; color:var(--primary);" title="Selecione uma turma para filtrar">
-              <option value="ALL">Todas as turmas</option>
-            </select>
-          </div>
-
-          <!-- Seletor 4: Bimestre de Referência (Sincronizado com #indicatorsBimesterPills) -->
-          <div id="indicatorsBimesterWrapper" class="indicators-filter-field" style="display:none;">
-            <label class="indicators-filter-label">Bimestre</label>
-            <select id="indicatorsBimesterFilter" class="form-select form-control" onchange="renderIndicatorsScreen()" style="font-weight:700; color:var(--text-primary);" title="Filtre as observações por bimestre escolar">
-              <option value="ALL">Ano Completo (Todos)</option>
-              <option value="1º Bimestre">1º Bimestre</option>
-              <option value="2º Bimestre">2º Bimestre</option>
-              <option value="3º Bimestre">3º Bimestre</option>
-              <option value="4º Bimestre">4º Bimestre</option>
-            </select>
-          </div>
-
-          <!-- Ação: Exportar PDF -->
-          <div class="indicators-filter-field">
-            <label class="indicators-filter-label">Relatório</label>
-            <button class="btn btn-secondary indicators-filter-btn" id="btnExportIndicatorsView" onclick="exportCurrentIndicatorsView()" title="Exportar Relatório em PDF" style="width:100%; height:42px; font-size:13px; font-weight:700; justify-content:center; display:inline-flex; align-items:center; gap:8px;">
-              <svg class="btn-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
-                <polyline points="14 2 14 8 20 8"></polyline>
-                <line x1="16" y1="13" x2="8" y2="13"></line>
-                <line x1="16" y1="17" x2="8" y2="17"></line>
-                <polyline points="10 9 9 9 8 9"></polyline>
-              </svg>
-              <span>Exportar PDF</span>
-            </button>
-          </div>
+        <div class="ind-context-actions">
+          <button type="button" id="btnOpenIndFiltersSheet" class="btn btn-secondary ind-context-filter-btn" onclick="openMobileIndicatorsFiltersModal()">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
+            <span>Filtrar</span>
+          </button>
+          <button type="button" class="btn btn-secondary ind-header-pdf-btn no-print" onclick="exportCurrentIndicatorsView()" title="Exportar Relatório em PDF" aria-label="Exportar PDF">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+          </button>
         </div>
       </div>
 
-      <!-- Acesso Direto de Bimestres (Mobile & Desktop) -->
-      <div id="indicatorsBimesterPills" class="ind-bimester-pills no-print" role="group" aria-label="Filtro rápido de bimestre">
-        <button type="button" class="ind-bim-pill active" data-bimester="ALL" onclick="selectIndicatorsBimesterPill('ALL')">Ano todo</button>
-        <button type="button" class="ind-bim-pill" data-bimester="1º Bimestre" onclick="selectIndicatorsBimesterPill('1º Bimestre')">1º Bim</button>
-        <button type="button" class="ind-bim-pill" data-bimester="2º Bimestre" onclick="selectIndicatorsBimesterPill('2º Bimestre')">2º Bim</button>
-        <button type="button" class="ind-bim-pill" data-bimester="3º Bimestre" onclick="selectIndicatorsBimesterPill('3º Bimestre')">3º Bim</button>
-        <button type="button" class="ind-bim-pill" data-bimester="4º Bimestre" onclick="selectIndicatorsBimesterPill('4º Bimestre')">4º Bim</button>
+      <!-- Barra Unificada de Filtros, Período e PDF -->
+      <div id="indicatorsControlsStrip" class="ind-controls-strip no-print">
+        <div id="indicatorsFilterToolbar" class="indicators-filter-toolbar">
+          <div class="indicators-filters-grid">
+            
+            <!-- Seletor 1: Público-Alvo -->
+            <div id="indicatorsTargetTypeWrapper" class="indicators-filter-field">
+              <label class="indicators-filter-label">Público-alvo</label>
+              <select id="indicatorsTargetTypeFilter" class="form-select form-control" onchange="onIndicatorsTargetTypeChange()" style="font-weight:700; color:var(--primary-dark);">
+                <option value="professora">Professores(as)</option>
+                <option value="coordenador">Coordenadores(as)</option>
+              </select>
+              <span id="indicatorsTargetTypeBadge" style="display:none; height:38px; padding:0 12px; background:#EFF6FF; color:#1D4ED8; border:1px solid #BFDBFE; border-radius:8px; font-weight:700; font-size:13px; align-items:center; gap:6px;">
+                <svg class="btn-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+                  <circle cx="9" cy="7" r="4"></circle>
+                  <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
+                  <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+                </svg>
+                <span>Indicadores Docentes</span>
+              </span>
+            </div>
+
+            <!-- Seletor 2: Unidade Escolar / Polo Regional -->
+            <div id="indicatorsUnitWrapper" class="indicators-filter-field">
+              <label id="indicatorsUnitLabel" class="indicators-filter-label">Unidade escolar</label>
+              <select id="indicatorsUnitFilter" class="form-select form-control" onchange="onIndicatorsUnitChange()" style="font-weight:600; color:var(--text-primary);">
+                <option value="ALL">Todas as Unidades do Escopo</option>
+              </select>
+            </div>
+
+            <!-- Seletor 2B: Referencial Comparativo (Pilar de Comparação Parametrizada) -->
+            <div id="indicatorsBenchmarkWrapper" class="indicators-filter-field">
+              <label id="indicatorsBenchmarkLabel" class="indicators-filter-label">Referencial comparativo</label>
+              <select id="indicatorsBenchmarkFilter" class="form-select form-control" onchange="onIndicatorsBenchmarkChange()" style="font-weight:700; color:var(--primary-dark);" title="Defina o referencial comparativo para o cálculo dos índices e deltas">
+                <option value="rede">Rede Municipal (Patos/PB)</option>
+                <option value="polo">Polo Regional</option>
+              </select>
+            </div>
+
+            <!-- Seletor 3: Turma -->
+            <div id="indicatorsMemberWrapper" class="indicators-filter-field">
+              <div style="display:flex; justify-content:space-between; align-items:center;">
+                <label id="indicatorsMemberLabel" class="indicators-filter-label">Turma</label>
+                <a href="javascript:void(0)" id="btnIndicatorsClearMember" onclick="clearTeacherLongitudinalFilter()" style="font-size:11px; font-weight:700; color:var(--primary); text-decoration:none; display:none;">Ver todas</a>
+              </div>
+              <select id="indicatorsMemberFilter" class="form-select form-control" onchange="onIndicatorsMemberFilterChange()" style="font-weight:600; color:var(--primary);" title="Selecione uma turma para filtrar">
+                <option value="ALL">Todas as turmas</option>
+              </select>
+            </div>
+
+            <!-- Seletor 3B: Professor(a) (mutuamente exclusivo com Turma) -->
+            <div id="indicatorsTeacherWrapper" class="indicators-filter-field">
+              <div style="display:flex; justify-content:space-between; align-items:center;">
+                <label id="indicatorsTeacherLabel" class="indicators-filter-label">Professor(a)</label>
+                <a href="javascript:void(0)" id="btnIndicatorsClearTeacher" onclick="clearIndicatorsTeacherFilter()" style="font-size:11px; font-weight:700; color:var(--primary); text-decoration:none; display:none;">Ver todos</a>
+              </div>
+              <select id="indicatorsTeacherFilter" class="form-select form-control" onchange="onIndicatorsTeacherFilterChange()" style="font-weight:600; color:var(--primary);" title="Selecione um(a) professor(a) para filtrar (exclui o filtro de turma)">
+                <option value="ALL">Todos os professores</option>
+              </select>
+            </div>
+
+            <!-- Seletor 4: Período (Bimestre ou Ano todo) -->
+            <div id="indicatorsBimesterWrapper" class="indicators-filter-field">
+              <label class="indicators-filter-label">Período</label>
+              <select id="indicatorsBimesterFilter" class="form-select form-control" onchange="renderIndicatorsScreen()" style="font-weight:700; color:var(--text-primary);" title="Filtre as observações por período escolar">
+                <option value="ALL">Ano todo</option>
+                <option value="1º Bimestre">1º Bimestre</option>
+                <option value="2º Bimestre">2º Bimestre</option>
+                <option value="3º Bimestre">3º Bimestre</option>
+                <option value="4º Bimestre">4º Bimestre</option>
+              </select>
+            </div>
+
+            <!-- Toggle Global: Comparar com a rede / referencial -->
+            <div id="indicatorsNetworkRefWrap" class="ind-net-ref-wrap" style="display:none;">
+              <button type="button" id="btnIndicatorsNetworkRefToggle" class="ind-net-toggle-btn is-on" onclick="toggleIndicatorsNetworkRef()" aria-pressed="true">
+                <span class="ind-net-toggle-dot"></span>
+                <span id="indicatorsNetworkRefLabel">Comparar com a rede</span>
+              </button>
+            </div>
+
+            <!-- Ação Sucinta: Exportar PDF -->
+            <div class="ind-pdf-action-wrap">
+              <button type="button" class="btn btn-secondary ind-compact-pdf-btn" id="btnExportIndicatorsView" onclick="exportCurrentIndicatorsView()" title="Exportar Relatório em PDF" aria-label="Exportar PDF">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                  <polyline points="14 2 14 8 20 8"></polyline>
+                  <line x1="16" y1="13" x2="8" y2="13"></line>
+                  <line x1="16" y1="17" x2="8" y2="17"></line>
+                </svg>
+                <span>PDF</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Compatibilidade legada oculta para sincronização de pílulas -->
+        <div id="indicatorsBimesterPills" class="ind-bimester-pills legacy-hidden-switcher no-print" role="group" aria-label="Filtro rápido de bimestre">
+          <button type="button" class="ind-bim-pill active" data-bimester="ALL" onclick="selectIndicatorsBimesterPill('ALL')">Ano todo</button>
+          <button type="button" class="ind-bim-pill" data-bimester="1º Bimestre" onclick="selectIndicatorsBimesterPill('1º Bimestre')">1º Bim</button>
+          <button type="button" class="ind-bim-pill" data-bimester="2º Bimestre" onclick="selectIndicatorsBimesterPill('2º Bimestre')">2º Bim</button>
+          <button type="button" class="ind-bim-pill" data-bimester="3º Bimestre" onclick="selectIndicatorsBimesterPill('3º Bimestre')">3º Bim</button>
+          <button type="button" class="ind-bim-pill" data-bimester="4º Bimestre" onclick="selectIndicatorsBimesterPill('4º Bimestre')">4º Bim</button>
+        </div>
       </div>
 
       <!-- Seletor Unificado de 4 Lentes (Resumo | Dimensões | Comparar | Cobertura) -->
       <div id="indicatorsLensNav" class="indicators-lens-nav no-print" role="tablist" aria-label="Lentes analíticas">
-        <button type="button" class="ind-lens-btn active" id="lensBtnSummary" onclick="setIndicatorsLens('summary')">Resumo</button>
-        <button type="button" class="ind-lens-btn" id="lensBtnEvolution" onclick="setIndicatorsLens('evolution')">Dimensões</button>
-        <button type="button" class="ind-lens-btn" id="lensBtnCompare" onclick="setIndicatorsLens('compare')">Comparar</button>
-        <button type="button" class="ind-lens-btn" id="lensBtnCoverage" onclick="setIndicatorsLens('coverage')">Cobertura</button>
+        <button type="button" class="ind-lens-btn active" id="lensBtnSummary" onclick="setIndicatorsLens('summary')">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
+          <span>Resumo</span>
+        </button>
+        <button type="button" class="ind-lens-btn" id="lensBtnEvolution" onclick="setIndicatorsLens('evolution')">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+          <span>Dimensões</span>
+        </button>
+        <button type="button" class="ind-lens-btn" id="lensBtnCompare" onclick="setIndicatorsLens('compare')">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+          <span>Comparar</span>
+        </button>
+        <button type="button" class="ind-lens-btn" id="lensBtnCoverage" onclick="setIndicatorsLens('coverage')">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+          <span>Cobertura</span>
+        </button>
       </div>
 
       <!-- PILAR 20: Seletor de Modo de Análise (Mantido para compatibilidade legada, oculto em favor das 4 lentes) -->
@@ -1248,28 +1267,24 @@
         </button>
       </div>
 
-      <!-- PILAR 20: Barra Seletora de Turma 1 vs. Turma 2 -->
+      <!-- PILAR 20: Barra Seletora de Turma 1 (e Bimestre) vs. Turma 2 (e Bimestre) -->
       <div id="indicatorsClassCompareBar" class="indicators-class-compare-bar no-print" style="display:none;">
         <div class="class-compare-controls-grid">
-          <div class="class-compare-field">
+          <div class="class-compare-field class-compare-side-card is-a">
             <label for="indicatorsCompareClassA" class="class-compare-label">
               <span class="class-compare-dot-a"></span>
-              <span>Turma 1</span>
+              <span id="compareSideALabelText">Turma 1</span>
             </label>
             <select id="indicatorsCompareClassA" class="form-select form-control" onchange="onIndicatorsCompareClassChange()"></select>
+            <select id="indicatorsCompareClassBimA" class="form-select form-control class-compare-bim-select" aria-label="Bimestre do Lado 1" onchange="onIndicatorsCompareClassChange()"></select>
           </div>
-          <div style="display:flex; align-items:flex-end; justify-content:center;">
-            <button type="button" id="btnSwapCompareClasses" class="btn btn-secondary class-compare-swap-btn" onclick="swapIndicatorsCompareClasses()" title="Inverter turmas comparadas">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
-              <span>Inverter</span>
-            </button>
-          </div>
-          <div class="class-compare-field">
+          <div class="class-compare-field class-compare-side-card is-b">
             <label for="indicatorsCompareClassB" class="class-compare-label">
               <span class="class-compare-dot-b"></span>
-              <span>Turma 2</span>
+              <span id="compareSideBLabelText">Turma 2</span>
             </label>
             <select id="indicatorsCompareClassB" class="form-select form-control" onchange="onIndicatorsCompareClassChange()"></select>
+            <select id="indicatorsCompareClassBimB" class="form-select form-control class-compare-bim-select" aria-label="Bimestre do Lado 2" onchange="onIndicatorsCompareClassChange()"></select>
           </div>
         </div>
       </div>
@@ -1727,6 +1742,11 @@
       <div id="insumosRootContainer"></div>
     </section>
 
+    <!-- ================= SCREEN 13: FEEDBACK E PLANO DE APOIO PEDAGÓGICO ================= -->
+    <section id="screenSupportFeedback" class="app-screen">
+      <div id="supportFeedbackRootContainer"></div>
+    </section>
+
   </main>
 
   <!-- Mobile Bottom Tab Navigation -->
@@ -1980,6 +2000,38 @@
         <button class="btn btn-secondary" style="padding:6px 10px;" onclick="closeChangelogModal()">✕</button>
       </div>
 
+      <!-- VERSÃO 1.84 - DESTAQUES SISTÊMICOS E COMPARAÇÃO ENTRE FORMADORAS -->
+      <div style="margin-bottom:20px; border-left:3px solid var(--primary); padding-left:14px;">
+        <div style="display:flex; align-items:center; gap:8px;">
+          <span style="font-size:14px; font-weight:800; color:var(--primary-dark);">Versão 1.84 · v8.2.50</span>
+          <span style="font-size:11px; background:#EFF6FF; color:var(--primary); padding:2px 8px; border-radius:12px; font-weight:700;">27/11/2026</span>
+        </div>
+        <div style="font-size:12px; color:var(--text-secondary); margin-top:4px;">
+          Destaques Sistêmicos (Dimensões e Subdimensões) e Comparação Direta entre Formadoras:
+        </div>
+        <ul style="font-size:12px; color:var(--text-primary); margin-top:8px; line-height:1.6; padding-left:16px;">
+          <li><strong>Problemas e Virtudes Sistêmicas:</strong> Identificação automática das dimensões e subdimensões com maior fragilidade ou solidez no recorte, com badges na visão por dimensão e navegação direta ao detalhe.</li>
+          <li><strong>Consulta Aberta entre Polos para Formadoras:</strong> Formadoras agora podem consultar dados da Rede Municipal, outros Polos/Formadoras e escolas fora do seu polo em modo analítico de leitura.</li>
+          <li><strong>Comparativo entre Formadoras / Polos:</strong> Nova sub-lente <em>Entre formadoras</em> na aba Comparar e opção de confronto direto no referencial comparativo, destacando desafios comuns, virtudes compartilhadas e oportunidades de troca entre pares.</li>
+        </ul>
+      </div>
+
+      <!-- VERSÃO 1.83 - ABA DE FEEDBACK E PLANO DE APOIO PEDAGÓGICO (COORDENAÇÃO PEDAGÓGICA) -->
+      <div style="margin-bottom:20px; border-left:3px solid var(--primary); padding-left:14px;">
+        <div style="display:flex; align-items:center; gap:8px;">
+          <span style="font-size:14px; font-weight:800; color:var(--primary-dark);">Versão 1.83 · v8.2.49</span>
+          <span style="font-size:11px; background:#EFF6FF; color:var(--primary); padding:2px 8px; border-radius:12px; font-weight:700;">27/11/2026</span>
+        </div>
+        <div style="font-size:12px; color:var(--text-secondary); margin-top:4px;">
+          Aba dedicada de Feedback e Plano de Apoio Pedagógico para a Coordenação Pedagógica (Desktop):
+        </div>
+        <ul style="font-size:12px; color:var(--text-primary); margin-top:8px; line-height:1.6; padding-left:16px;">
+          <li><strong>Chave Alternadora Feedback / Plano de Apoio:</strong> Alternância direta entre formulação de Feedback individual (1 professora) e Plano de Apoio (1 ou mais professoras da unidade escolar).</li>
+          <li><strong>Retrato Completo da Última Observação (Esquerda):</strong> Exibição de 100% dos critérios da matriz docente com categorização individual (incluindo polaridade binária em 4.1/4.2) e visão multi-docente com mini-badges nominais no Plano de Apoio.</li>
+          <li><strong>Dupla Seleção &amp; Impressão Exclusiva do Lado Direito:</strong> Bloco superior direito para Itens de Interesse e bloco inferior direito para Feedbacks ou Intervenções vinculados aos itens selecionados, com histórico salvo e exportação em PDF exclusiva do lado direito.</li>
+        </ul>
+      </div>
+
       <!-- VERSÃO 1.82 - REESTRUTURAÇÃO MOBILE-FIRST, HUB COMPARATIVO E ISOLAMENTO DE MÓDULOS SECUNDÁRIOS -->
       <div style="margin-bottom:20px; border-left:3px solid var(--primary); padding-left:14px;">
         <div style="display:flex; align-items:center; gap:8px;">
@@ -2092,11 +2144,11 @@
           Pilar 19 · Arquitetura de Carga em Massa via Planilha Geral SSOT e Edições Pontuais Descentralizadas:
         </div>
         <ul style="font-size:12px; color:var(--text-primary); margin-top:8px; line-height:1.6; padding-left:16px;">
-          <li>📊 <strong>Planilha Modelo Geral da Rede SSOT (18 Colunas):</strong> Padronização unificada da malha relacional (Polos, Unidades Escolares, Endereços, Formadoras, Coordenadoras, Turmas, Faixas Etárias MEC, Jornadas, Turnos, Alunos, AEE e Docentes Regentes Titulares) em .CSV com BOM UTF-8 e delimitador resiliente.</li>
+          <li>📊 <strong>Planilha Modelo Geral da Rede SSOT (18 Colunas):</strong> Padronização unificada da malha relacional (Polos, Unidades Escolares, Endereços, Formadoras, Coordenadoras, Turmas, Faixas Etárias MEC, Jornadas, Turnos, Alunos, Diversidade Funcional e Docentes Regentes Titulares) em .CSV com BOM UTF-8 e delimitador resiliente.</li>
           <li>🏛️ <strong>Parser Inteligente com Resolução Relacional:</strong> Carga atômica com autocura sem duplicidade de entidades, normalização de faixas (Pilar 18), sincronização de acessos em <code>customUsers</code> e suporte à dupla regência (Pilar 16) e dobras (Pilar 17).</li>
           <li>📤 <strong>Exportação Geral da Rede em CSV:</strong> Geração instantânea da planilha geral consolidada de toda a malha escolar ativa no sistema pelo Núcleo de Educação Infantil.</li>
           <li>🛡️ <strong>Governança RBAC Estrita & Descentralização:</strong> Botões de importação em massa restritos com exclusividade ao Núcleo de EI; Coordenadoras da UE mantêm autonomia direta e simplificada na interface visual (<code>+ Nova Turma</code>, <code>Editar Turma</code>, <code>+ Novo Professor</code>).</li>
-          <li>⚡ <strong>Agregação em Tempo Real da Caracterização da Escola:</strong> Total de alunos, turmas e público AEE recalculados e sincronizados dinamicamente a partir das salas ativas.</li>
+          <li>⚡ <strong>Agregação em Tempo Real da Caracterização da Escola:</strong> Total de alunos, turmas e público de Diversidade Funcional recalculados e sincronizados dinamicamente a partir das salas ativas.</li>
         </ul>
       </div>
 
@@ -2466,10 +2518,10 @@
           <span style="font-size:11px; background:#EFF6FF; color:var(--primary); padding:2px 8px; border-radius:12px; font-weight:700;">28/10/2026</span>
         </div>
         <div style="font-size:12px; font-weight:700; color:var(--text-primary); margin-bottom:6px;">
-          Caracterização Quantitativa por Turma com Suporte a Necessidades Especiais (AEE) e Visão Agregada Multinível:
+          Caracterização Quantitativa por Turma com Suporte a Diversidade Funcional e Visão Agregada Multinível:
         </div>
         <ul style="font-size:12px; color:var(--text-secondary); margin:0; padding-left:18px; line-height:1.5;">
-          <li>🏫 <strong>Caracterização Canônica Centrada na Turma:</strong> Cada turma passa a registrar seu contingente total de alunos e a quantidade de crianças com necessidades especiais (AEE), com validação de consistência estrita (<code>inclusiveStudents &le; totalStudents</code>).</li>
+          <li>🏫 <strong>Caracterização Canônica Centrada na Turma:</strong> Cada turma passa a registrar seu contingente total de alunos e a quantidade de crianças com Diversidade Funcional, com validação de consistência estrita (<code>inclusiveStudents &le; totalStudents</code>).</li>
           <li>🔄 <strong>Agregação Dinâmica e Reativa (SSOT):</strong> Os totais das Unidades Escolares, Polos Regionais e Rede Municipal são calculados reativamente como somatório exato das turmas cadastradas.</li>
           <li>📊 <strong>Visualização Multinível por Papel da Tríade:</strong> A Coordenadora alterna entre Consolidado da Escola e Especificar por Turma; a Formadora entre Consolidado do Polo, por UE e Especificar por Turma; e o Núcleo de EI dispõe do Agregado Geral da Rede, por Polo, por UE e por Turma.</li>
           <li>🛡️ <strong>Asserções Estritas de Auditoria:</strong> Validação de 100% das turmas e integridade aritmética no Módulo 9 (<code>catalogo_dados</code>) com blindagem sintática pré-voo JSC.</li>
@@ -5381,7 +5433,7 @@
         </div>
 
         <!-- Turma -->
-        <div class="form-group" style="margin-bottom:0;">
+        <div id="mobileIndMemberGroup" class="form-group" style="margin-bottom:0;">
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:5px;">
             <label id="mobileIndMemberLabel" class="form-label" style="margin:0; font-size:12px; font-weight:700; color:var(--text-secondary);">Turma</label>
             <a href="javascript:void(0)" id="btnMobileIndClearMember" onclick="clearMobileIndicatorsMemberFilter()" style="font-size:11px; font-weight:700; color:var(--primary); text-decoration:none; display:none;">✕ Ver Todas</a>
@@ -5390,16 +5442,36 @@
           </select>
         </div>
 
-        <!-- Bimestre de Referência (Sincronizado com pílulas da tela; oculto no modal) -->
-        <div id="mobileIndBimesterGroup" class="form-group" style="margin-bottom:0; display:none;">
-          <label class="form-label" style="font-size:12px; font-weight:700; color:var(--text-secondary);">Bimestre de Referência</label>
+        <!-- Professor(a) (mutuamente exclusivo com Turma) -->
+        <div id="mobileIndTeacherGroup" class="form-group" style="margin-bottom:0;">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:5px;">
+            <label id="mobileIndTeacherLabel" class="form-label" style="margin:0; font-size:12px; font-weight:700; color:var(--text-secondary);">Professor(a)</label>
+            <a href="javascript:void(0)" id="btnMobileIndClearTeacher" onclick="clearMobileIndicatorsTeacherFilter()" style="font-size:11px; font-weight:700; color:var(--primary); text-decoration:none; display:none;">✕ Ver Todos</a>
+          </div>
+          <select id="mobileIndTeacherFilter" class="form-select form-control" onchange="syncMobileToDesktopFilters('teacher')" style="width:100%; height:44px; font-weight:600; color:var(--primary); font-size:13px;">
+            <option value="ALL">Todos os professores</option>
+          </select>
+        </div>
+
+        <!-- Período (Bimestre ou Ano todo) -->
+        <div id="mobileIndBimesterGroup" class="form-group" style="margin-bottom:0;">
+          <label class="form-label" style="font-size:12px; font-weight:700; color:var(--text-secondary);">Período</label>
           <select id="mobileIndBimesterFilter" class="form-select form-control" onchange="syncMobileToDesktopFilters('bimester')" style="width:100%; height:44px; font-weight:700; color:var(--text-primary); font-size:13px;">
-            <option value="ALL">Ano Letivo Completo (Todos os Bimestres)</option>
+            <option value="ALL">Ano todo</option>
             <option value="1º Bimestre">1º Bimestre</option>
             <option value="2º Bimestre">2º Bimestre</option>
             <option value="3º Bimestre">3º Bimestre</option>
             <option value="4º Bimestre">4º Bimestre</option>
           </select>
+        </div>
+
+        <!-- Referência comparativa (Comparar com a rede) -->
+        <div id="mobileIndNetworkRefGroup" class="form-group" style="margin-bottom:0;">
+          <label class="form-label" style="font-size:12px; font-weight:700; color:var(--text-secondary);">Referência comparativa</label>
+          <button type="button" id="btnMobileIndNetworkRefToggle" class="ind-net-toggle-btn ind-mobile-net-toggle-btn is-on" onclick="toggleMobileIndicatorsNetworkRef()" aria-pressed="true">
+            <span class="ind-net-toggle-dot"></span>
+            <span id="mobileIndNetworkRefLabel">Comparar com a rede</span>
+          </button>
         </div>
       </div>
 
@@ -5538,30 +5610,30 @@
         Selecione o formato desejado para a geração do relatório oficial. É possível emitir o relatório consolidado de toda a turma ou fichas individuais de devolutiva formativa para cada docente regente.
       </p>
 
-      <!-- Opção 1: Relatório Completo da Turma -->
+      <!-- Opção 1: Relatório da Turma -->
       <div style="background:#F8FAFC; border:1px solid #CBD5E1; border-radius:10px; padding:14px; margin-bottom:14px;">
         <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px;">
           <div>
             <div style="font-size:14px; font-weight:800; color:var(--text-primary); margin-bottom:3px;">
-              📄 Relatório Geral Integrado da Turma
+              Relatório da Turma
             </div>
             <div style="font-size:11px; color:var(--text-secondary); line-height:1.4;">
-              Documento completo com a matriz integral de rubricas, ocorrências, fotos, parecer coletivo e blocos nominais de todos os docentes regentes.
+              Emite exatamente toda a Síntese: dados da observação, ocorrências, evidências fotográficas e todas as respostas da turma e dos professores.
             </div>
           </div>
           <button class="btn btn-secondary" onclick="printIntegratedClassReport()" style="white-space:nowrap; font-weight:700;">
-            🖨️ Imprimir Turma
+            Imprimir Turma
           </button>
         </div>
       </div>
 
-      <!-- Opção 2: Fichas Formativas Individuais por Docente -->
+      <!-- Opção 2: Relatório por Professor(a) -->
       <div style="background:#EFF6FF; border:1px solid #BFDBFE; border-radius:10px; padding:14px; margin-bottom:14px;">
         <div style="font-size:14px; font-weight:800; color:#1E40AF; margin-bottom:3px;">
-          👤 Ficha Formativa Individual do(a) Docente (Devolutiva Segregada)
+          Relatório por Professor(a)
         </div>
         <div style="font-size:11px; color:#3B82F6; margin-bottom:12px; line-height:1.4;">
-          Instrumento exclusivo com as notas das 5 dimensões do professor, itens parciais detalhados, parecer individual e campo formal de assinatura.
+          Emite os dados da observação, ocorrências marcadas para o(a) docente e todos os itens mostrando apenas o geral da turma e a avaliação deste(a) professor(a).
         </div>
         <div id="modalExportPdfTeachersList" style="display:flex; flex-direction:column; gap:8px;">
           <!-- Botões dos docentes injetados via openExportPdfModal() -->
@@ -5576,6 +5648,55 @@
 
   <!-- Container Oculto em Tela para Impressão da Ficha Individual de Devolutiva Pedagógica (Pilar 5) -->
   <div id="teacherIndividualDevolutivaPrintSection" class="print-only-block" style="display:none;"></div>
+
+  <!-- Container Oculto em Tela para Impressão Exclusiva do Lado Direito (Feedback / Plano de Apoio) -->
+  <div id="supportFeedbackPrintSection" class="print-only-block" style="display:none;"></div>
+
+  <!-- ================= MODAL: HISTÓRICO DE FEEDBACK E PLANO DE APOIO ================= -->
+  <div id="modalSupportFeedbackHistory" class="modal-backdrop" onclick="closeSupportFeedbackHistoryModal()">
+    <div class="modal-panel sf-history-modal-panel" onclick="event.stopPropagation()">
+      <div class="sf-history-modal-header">
+        <div>
+          <div class="sf-history-modal-title">Histórico de Feedbacks e Planos de Apoio</div>
+          <div class="sf-history-modal-subtitle">Reabra para editar, exclua ou imprima registros anteriores da unidade escolar.</div>
+        </div>
+        <button type="button" class="btn btn-secondary" style="padding:6px 10px;" onclick="closeSupportFeedbackHistoryModal()" aria-label="Fechar">✕</button>
+      </div>
+
+      <div class="sf-history-toolbar">
+        <div class="sf-history-filters">
+          <button type="button" class="sf-hist-filter-btn is-active" data-mode="ALL" onclick="setSupportFeedbackHistoryFilter('ALL')">Todos</button>
+          <button type="button" class="sf-hist-filter-btn" data-mode="feedback" onclick="setSupportFeedbackHistoryFilter('feedback')">Feedbacks</button>
+          <button type="button" class="sf-hist-filter-btn" data-mode="plano_apoio" onclick="setSupportFeedbackHistoryFilter('plano_apoio')">Planos de Apoio</button>
+        </div>
+        <input type="text" id="sfHistorySearchInput" class="form-input sf-history-search" placeholder="Buscar por professora ou texto..." oninput="onSupportFeedbackHistorySearchInput(this.value)">
+      </div>
+
+      <div id="sfHistoryListContainer" class="sf-history-list"></div>
+
+      <div style="display:flex; justify-content:flex-end; margin-top:16px;">
+        <button type="button" class="btn btn-secondary" onclick="closeSupportFeedbackHistoryModal()">Fechar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= MODAL: TROCA DE PROFESSORA (FEEDBACK / APOIO) ================= -->
+  <div id="modalSupportFeedbackSwitchConfirm" class="modal-backdrop" onclick="closeSupportFeedbackSwitchModal()">
+    <div class="modal-panel sf-switch-modal-panel" onclick="event.stopPropagation()">
+      <div class="sf-history-modal-header" style="margin-bottom:10px;">
+        <div>
+          <div id="sfSwitchModalTitle" class="sf-history-modal-title">Salvar antes de trocar de professora?</div>
+        </div>
+        <button type="button" class="btn btn-secondary" style="padding:6px 10px;" onclick="closeSupportFeedbackSwitchModal()" aria-label="Fechar">✕</button>
+      </div>
+      <p id="sfSwitchModalDesc" class="sf-switch-modal-desc"></p>
+      <div class="sf-switch-modal-actions">
+        <button type="button" class="btn btn-secondary" onclick="closeSupportFeedbackSwitchModal()">Cancelar</button>
+        <button type="button" class="btn btn-secondary sf-btn-danger" onclick="confirmSupportFeedbackSwitchWithoutSaving()">Descartar e iniciar novo</button>
+        <button type="button" id="btnSfSwitchSaveAndNew" class="btn btn-primary" onclick="confirmSupportFeedbackSwitchAndSave()">Salvar e iniciar novo</button>
+      </div>
+    </div>
+  </div>
 
   <!-- ================= MODAL: VISUALIZADOR DE EVIDÊNCIA FOTOGRÁFICA ================= -->
   <div id="modalImagePreview" class="modal-backdrop image-preview-backdrop" onclick="closeImagePreviewModal()">
@@ -5636,6 +5757,8 @@
         <button type="button" class="btn btn-secondary schedule-modal-close" onclick="closeAddScheduleModal()" aria-label="Fechar">✕</button>
       </div>
 
+      <div id="scheduleRescheduleBanner" class="schedule-reschedule-banner" style="display:none;"></div>
+
       <div class="form-group" id="groupScheduleSchool" style="display:none;">
         <label class="form-label">Unidade Escolar</label>
         <select id="scheduleSchool" class="form-select" onchange="onScheduleSchoolChange(); checkScheduleDuplicationUI();">
@@ -5661,25 +5784,27 @@
         </div>
       </div>
 
-      <div class="form-group">
-        <label class="form-label">Bimestre</label>
-        <select id="scheduleBimester" class="form-select" onchange="checkScheduleDuplicationUI();">
-          <option value="1º Bimestre" selected>1º Bimestre</option>
-          <option value="2º Bimestre">2º Bimestre</option>
-          <option value="3º Bimestre">3º Bimestre</option>
-          <option value="4º Bimestre">4º Bimestre</option>
-        </select>
-      </div>
-
       <div class="schedule-datetime-grid">
         <div class="form-group">
           <label class="form-label">Data prevista</label>
-          <input type="date" id="scheduleDate" class="form-input" onchange="checkScheduleDuplicationUI();" oninput="checkScheduleDuplicationUI();">
+          <input type="date" id="scheduleDate" class="form-input" onchange="onScheduleDateChange();" oninput="onScheduleDateChange();">
         </div>
         <div class="form-group">
           <label class="form-label">Horário planejado</label>
           <input type="time" id="scheduleTime" class="form-input" value="08:00" onchange="checkScheduleDuplicationUI();" oninput="checkScheduleDuplicationUI();">
         </div>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">Bimestre (automático pela data)</label>
+        <div id="scheduleAutoBimesterDisplay" class="schedule-auto-bimester-box"></div>
+        <select id="scheduleBimester" class="form-select" disabled style="display:none;">
+          <option value="">Fora da janela bimestral</option>
+          <option value="1º Bimestre" selected>1º Bimestre</option>
+          <option value="2º Bimestre">2º Bimestre</option>
+          <option value="3º Bimestre">3º Bimestre</option>
+          <option value="4º Bimestre">4º Bimestre</option>
+        </select>
       </div>
 
       <!-- BANNER DE AVISO CONTEXTUAL E BLOQUEIO DE DUPLICIDADE (HALLMARK STANDARD) -->
@@ -5694,6 +5819,41 @@
         <button type="button" class="btn btn-secondary schedule-btn-cancel" onclick="closeAddScheduleModal()">Cancelar</button>
         <button type="button" id="btnSaveScheduleModal" class="btn btn-primary schedule-btn-save" onclick="saveNewSchedule()">Salvar</button>
       </div>
+    </div>
+  </div>
+
+  <!-- ================= MODAL: CALENDÁRIO MENSAL DE OBSERVAÇÕES (HOME) ================= -->
+  <div id="modalHomeCalendar" class="modal-backdrop" onclick="closeHomeCalendarModal()">
+    <div class="modal-panel home-cal-modal-panel" onclick="event.stopPropagation()">
+      <div class="schedule-modal-header">
+        <div class="schedule-modal-title">Calendário de observações</div>
+        <button type="button" class="btn btn-secondary schedule-modal-close" onclick="closeHomeCalendarModal()" aria-label="Fechar">✕</button>
+      </div>
+
+      <div class="home-cal-nav">
+        <button type="button" class="btn btn-secondary home-cal-arrow-btn" onclick="changeHomeCalendarMonth(-1)" aria-label="Mês anterior" title="Mês anterior">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+        </button>
+        <div class="home-cal-month-center">
+          <span id="homeCalendarMonthLabel" class="home-cal-month-label">Novembro 2026</span>
+          <button type="button" class="home-cal-today-btn" onclick="goToHomeCalendarToday()">Hoje</button>
+        </div>
+        <button type="button" class="btn btn-secondary home-cal-arrow-btn" onclick="changeHomeCalendarMonth(1)" aria-label="Próximo mês" title="Próximo mês">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+        </button>
+      </div>
+
+      <div class="home-cal-legend">
+        <span class="home-cal-legend-item"><span class="home-cal-legend-dot is-obs"></span> Dia com observação</span>
+        <span class="home-cal-legend-item"><span class="home-cal-legend-dot is-today"></span> Hoje</span>
+      </div>
+
+      <div class="home-cal-weekdays">
+        <span>Dom</span><span>Seg</span><span>Ter</span><span>Qua</span><span>Qui</span><span>Sex</span><span>Sáb</span>
+      </div>
+      <div id="homeCalendarGrid" class="home-cal-grid"></div>
+
+      <div id="homeCalendarDayDetails" class="home-cal-details"></div>
     </div>
   </div>
 
@@ -5838,7 +5998,7 @@
           <input type="number" id="editUnitStudents" class="form-input" min="0" placeholder="Calculado das turmas" readonly style="background:#F1F5F9; cursor:not-allowed;">
         </div>
         <div>
-          <label class="form-label">Crianças Inclusão (AEE) <span style="font-size:10px; color:var(--text-secondary);">(Soma das turmas)</span></label>
+          <label class="form-label">Diversidade Funcional <span style="font-size:10px; color:var(--text-secondary);">(Soma das turmas)</span></label>
           <input type="number" id="editUnitInclusive" class="form-input" min="0" placeholder="Calculado das turmas" readonly style="background:#F1F5F9; cursor:not-allowed;">
         </div>
       </div>
@@ -5885,8 +6045,8 @@
           <div style="font-size:15px; font-weight:800; color:#1E40AF; margin-top:2px;" id="viewUnitModalTeachersCount">0</div>
         </div>
         <div style="background:#F8FAFC; border:1px solid var(--border); border-radius:8px; padding:10px;">
-          <div style="font-size:10px; font-weight:700; color:var(--text-secondary); text-transform:uppercase;">Alunos / Inclusão</div>
-          <div style="font-size:13px; font-weight:700; color:#059669; margin-top:3px;" id="viewUnitModalStudents">120 (5 AEE)</div>
+          <div style="font-size:10px; font-weight:700; color:var(--text-secondary); text-transform:uppercase;">Alunos / Diversidade Funcional</div>
+          <div style="font-size:13px; font-weight:700; color:#059669; margin-top:3px;" id="viewUnitModalStudents">120 (5 Diversidade Funcional)</div>
         </div>
       </div>
 
@@ -5896,7 +6056,7 @@
           <thead>
             <tr>
               <th>Turma & Etapa</th>
-              <th>Alunos (Total / AEE)</th>
+              <th>Alunos (Total / Diversidade Funcional)</th>
               <th>Jornada Escolar</th>
               <th>Turno</th>
               <th>Professores Regentes Atribuídos</th>
@@ -6001,14 +6161,14 @@
         </select>
       </div>
 
-      <!-- Bloco de Caracterização da Turma: Alunos e AEE -->
+      <!-- Bloco de Caracterização da Turma: Alunos e Diversidade Funcional -->
       <div class="form-group" style="display:grid; grid-template-columns:1fr 1fr; gap:12px;">
         <div>
           <label class="form-label" for="classEditorTotalStudents">Total de Alunos Matriculados</label>
           <input type="number" id="classEditorTotalStudents" class="form-input" min="1" max="100" placeholder="Ex: 30" value="25" required>
         </div>
         <div>
-          <label class="form-label" for="classEditorInclusiveStudents">Alunos com Necessidades Especiais (AEE)</label>
+          <label class="form-label" for="classEditorInclusiveStudents">Alunos com Diversidade Funcional</label>
           <input type="number" id="classEditorInclusiveStudents" class="form-input" min="0" max="100" placeholder="Ex: 1" value="0">
         </div>
       </div>
@@ -6056,12 +6216,13 @@
 
       <div class="form-group">
         <label class="form-label">Nome Completo</label>
-        <input type="text" id="newTeacherName" class="form-input" placeholder="Ex: Patrícia Alves">
+        <input type="text" id="newTeacherName" class="form-input" placeholder="Ex: Patrícia Alves" oninput="checkSimilarTeachersUI()">
+        <div id="newTeacherDuplicateWarning" class="teacher-duplicate-warning" style="display:none;"></div>
       </div>
 
       <div class="form-group" id="groupNewTeacherSchool">
         <label class="form-label">Unidade Escolar</label>
-        <select id="newTeacherSchool" class="form-select" onchange="onNewTeacherSchoolChange()">
+        <select id="newTeacherSchool" class="form-select" onchange="onNewTeacherSchoolChange(); checkSimilarTeachersUI();">
           <!-- Populated dynamically -->
         </select>
       </div>
@@ -6583,28 +6744,29 @@
 
   <!-- ================= CARREGAMENTO TOPOLÓGICO DE SCRIPTS JS ================= -->
   <!-- 1. Configurações & Catálogos Canônicos -->
-  <script src="js/config/rubrics.js?v=2.01"></script>
-  <script src="js/config/catalog.js?v=2.01"></script>
-  <script src="js/config/seed.js?v=2.01"></script>
+  <script src="js/config/rubrics.js?v=2.15"></script>
+  <script src="js/config/catalog.js?v=2.15"></script>
+  <script src="js/config/seed.js?v=2.15"></script>
 
   <!-- 2. Núcleo, Estado Global & Navegação -->
-  <script src="js/core/state.js?v=2.01"></script>
-  <script src="js/core/rbac.js?v=2.01"></script>
-  <script src="js/core/navigation.js?v=2.01"></script>
+  <script src="js/core/state.js?v=2.15"></script>
+  <script src="js/core/rbac.js?v=2.03"></script>
+  <script src="js/core/navigation.js?v=2.03"></script>
 
   <!-- 3. Funcionalidades & Telas (Features) -->
-  <script src="js/features/observation.js?v=2.01"></script>
-  <script src="js/features/synthesis.js?v=2.01"></script>
-  <script src="js/features/schedule.js?v=2.01"></script>
-  <script src="js/features/history_notes.js?v=2.01"></script>
-  <script src="js/features/management.js?v=2.01"></script>
-  <script src="js/features/indicators.js?v=2.01"></script>
-  <script src="js/features/insumos.js?v=2.01"></script>
+  <script src="js/features/observation.js?v=2.03"></script>
+  <script src="js/features/synthesis.js?v=2.16"></script>
+  <script src="js/features/schedule.js?v=2.03"></script>
+  <script src="js/features/history_notes.js?v=2.15"></script>
+  <script src="js/features/management.js?v=2.03"></script>
+  <script src="js/features/indicators.js?v=2.27"></script>
+  <script src="js/features/insumos.js?v=2.03"></script>
+  <script src="js/features/support_feedback.js?v=2.16"></script>
 
   <!-- 4. Serviços de Backup, Exportação & Relatórios -->
-  <script src="js/services/export_backup.js?v=2.01"></script>
+  <script src="js/services/export_backup.js?v=2.16"></script>
 
   <!-- 5. Motor Automatizado de Auditoria Modular (12 Módulos Canônicos) -->
-  <script src="js/audit/audit_engine.js?v=2.01"></script>
+  <script src="js/audit/audit_engine.js?v=2.15"></script>
 </body>
 </html>

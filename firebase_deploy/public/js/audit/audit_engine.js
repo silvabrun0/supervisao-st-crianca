@@ -545,7 +545,25 @@
                 if (tabInsumosMariana && tabInsumosMariana.style.display !== 'none') {
                   throw new Error('Pilar 21: Aba #deskTabInsumos deve ficar oculta para Coordenadora Pedagógica');
                 }
-                logger.log('Pilar 21: RBAC dos perfis Gestor Escolar e Setor de Suprimentos validado via interruptor desktop', true);
+                const tabSfMariana = document.getElementById('deskTabSupportFeedback');
+                if (!tabSfMariana || tabSfMariana.style.display === 'none') {
+                  throw new Error('v1.83: Aba #deskTabSupportFeedback deve estar visível para Coordenadora Pedagógica');
+                }
+                selectUserAccount('helena');
+                const tabSfHelena = document.getElementById('deskTabSupportFeedback');
+                if (tabSfHelena && tabSfHelena.style.display !== 'none') {
+                  throw new Error('v1.83: Aba #deskTabSupportFeedback deve ficar oculta para Núcleo de EI');
+                }
+                navigateToTab('supportFeedback');
+                if (document.getElementById('screenSupportFeedback')?.classList.contains('active')) {
+                  throw new Error('v1.83: Núcleo de EI não deve conseguir abrir #screenSupportFeedback');
+                }
+                selectUserAccount('clarice');
+                const tabSfClarice = document.getElementById('deskTabSupportFeedback');
+                if (tabSfClarice && tabSfClarice.style.display !== 'none') {
+                  throw new Error('v1.83: Aba #deskTabSupportFeedback deve ficar oculta para Formadora nesta fase');
+                }
+                logger.log('Pilar 21 + v1.83: RBAC de Insumos e aba Feedback e Apoio validado entre perfis', true);
                 if (typeof toggleDesktopSecondaryModules === 'function') {
                   toggleDesktopSecondaryModules(false);
                 }
@@ -3694,17 +3712,55 @@
                   }
                   logger.log('Pilar 20: Benchmark Turma contra Turma, troca de pares e assimetria validados', true, `${deltaBeforeSwap} ➔ ${deltaAfterSwap}`);
 
-                  // 2. Comparativo Agregado entre Coordenadoras do Polo (Formadora) e Lentes
+                  // 2. Comparativo Agregado entre Coordenadoras do Polo (Formadora), Destaques Sistêmicos e Entre Formadoras (v1.84)
                   appState.currentUserKey = 'clarice';
+                  setIndicatorsLens('summary');
+                  const clariceUnitSel = document.getElementById('indicatorsUnitFilter');
+                  if (clariceUnitSel) {
+                    const hasRedeOpt = Array.from(clariceUnitSel.options).some(o => o.value === 'REDE');
+                    const hasPolo2Opt = Array.from(clariceUnitSel.options).some(o => o.value === 'POLO:Polo Regional 2 (Sul)');
+                    if (!hasRedeOpt || !hasPolo2Opt) {
+                      throw new Error('v1.84: Formadora deve poder consultar Rede e outros Polos em #indicatorsUnitFilter');
+                    }
+                  }
+                  const sysCard = document.getElementById('indicatorsSystemicHighlightsCard');
+                  if (!sysCard) {
+                    throw new Error('v1.84: Card #indicatorsSystemicHighlightsCard ausente na Lente Resumo');
+                  }
+                  const clariceBenchSel = document.getElementById('indicatorsBenchmarkFilter');
+                  if (clariceBenchSel) {
+                    const hasPeerBench = Array.from(clariceBenchSel.options).some(o => o.value === 'POLO:Polo Regional 2 (Sul)');
+                    if (!hasPeerBench) {
+                      throw new Error('v1.84: #indicatorsBenchmarkFilter deve permitir confronto direto com Polo Regional 2 (Sul)');
+                    }
+                    clariceBenchSel.value = 'POLO:Polo Regional 2 (Sul)';
+                    onIndicatorsBenchmarkChange();
+                    const peerInfoBar = document.querySelector('.benchmark-info-bar');
+                    if (!peerInfoBar || !peerInfoBar.innerText.includes('Comparativo entre Formadoras / Polos')) {
+                      throw new Error('v1.84: Banner de comparativo direto entre Formadoras/Polos não renderizou');
+                    }
+                    appState.indicatorsBenchmark = 'rede';
+                    renderIndicatorsScreen();
+                  }
+
                   setIndicatorsLens('compare', 'coordinators');
                   const coordCmpEl = document.getElementById('coordinatorCompareContainer');
                   if (!coordCmpEl || !coordCmpEl.innerHTML.includes('coord-compare-card')) {
                     throw new Error('v1.82: Comparativo entre coordenadoras/escolas do polo não renderizou para Formadora');
                   }
+
+                  setIndicatorsLens('compare', 'formadoras');
+                  const formCmpEl = document.getElementById('formadorasCompareContainer');
+                  const formDimsEl = document.getElementById('formadorasCompareDimensionsPanel');
+                  const formPeersEl = document.getElementById('formadorasPeerInsightsPanel');
+                  if (!formCmpEl || !formDimsEl || !formPeersEl) {
+                    throw new Error('v1.84: Sub-lente Entre formadoras não renderizou placar, dimensões e troca entre pares');
+                  }
+
                   setIndicatorsLens('evolution');
                   setIndicatorsLens('coverage');
                   setIndicatorsLens('summary');
-                  logger.log('v1.82: Hub unificado de 4 lentes e comparativo agregado de coordenadoras validados', true);
+                  logger.log('v1.82/v1.84: Hub de 4 lentes, destaques sistêmicos e comparativo direto entre formadoras validados', true);
                 } finally {
                   appState.observations = (appState.observations || []).filter(o => o.id !== 'obs-p20-audit-turma-b');
                   setIndicatorsLens('summary');
@@ -4431,8 +4487,8 @@
                 throw new Error(`v1.82: Coordenadora deve possuir exatamente 4 abas na barra mobile (obtido: ${visibleMobTabsCoord})`);
               }
               const visibleDeskTabsCoord = Array.from(document.querySelectorAll('.desktop-nav .nav-link')).filter(b => b.style.display !== 'none').map(b => b.textContent.trim());
-              if (visibleDeskTabsCoord.length !== 4 || visibleDeskTabsCoord.join('|') !== 'Início|Dados|Histórico|Escola') {
-                throw new Error(`Coordenadora deve possuir exatamente 4 abas no desktop (Início|Dados|Histórico|Escola), obtido: ${visibleDeskTabsCoord.join('|')}`);
+              if (visibleDeskTabsCoord.length !== 5 || visibleDeskTabsCoord.join('|') !== 'Início|Dados|Histórico|Feedback e Apoio|Escola') {
+                throw new Error(`Coordenadora deve possuir exatamente 5 abas no desktop (Início|Dados|Histórico|Feedback e Apoio|Escola), obtido: ${visibleDeskTabsCoord.join('|')}`);
               }
               const homeOpCardCoord = document.getElementById('homeOpManagementCard');
               if (homeOpCardCoord && homeOpCardCoord.style.display !== 'none') {
@@ -4449,13 +4505,54 @@
               }
               setHistorySubTab('observations');
 
-              logger.log('Erradicação completa de emojis, barra mobile e desktop adaptativas de 4 abas e conformidade Hallmark (v1.82)', true);
+              // v1.83: E2E hermético da aba Feedback e Plano de Apoio Pedagógico
+              const prevSfRecordsLen = Array.isArray(appState.supportFeedbackRecords) ? appState.supportFeedbackRecords.length : 0;
+              navigateToTab('supportFeedback');
+              if (!document.getElementById('screenSupportFeedback')?.classList.contains('active')) {
+                throw new Error('v1.83: Falha ao ativar #screenSupportFeedback para Coordenadora');
+              }
+              const coordTeachersSf = getScopedAvaliandos('professora');
+              if (coordTeachersSf.length > 0) {
+                const firstTId = coordTeachersSf[0].id || coordTeachersSf[0].name;
+                selectSingleSupportFeedbackTeacher(firstTId);
+                const portraitCount = document.querySelectorAll('#sfPortraitListContainer .sf-portrait-item').length;
+                if (portraitCount < 25) {
+                  throw new Error(`v1.83: Retrato esquerdo deve exibir todos os itens da matriz docente (encontrados: ${portraitCount})`);
+                }
+                setSupportFeedbackMode('plano_apoio');
+                if (coordTeachersSf.length >= 2) {
+                  const secondTId = coordTeachersSf[1].id || coordTeachersSf[1].name;
+                  toggleSupportFeedbackTeacher(secondTId);
+                }
+                toggleSupportFeedbackInterestItem('1.1.2');
+                toggleSupportFeedbackInterestItem('2.1.4');
+                const activeEntries = (typeof supportFeedbackDraft !== 'undefined' && Array.isArray(supportFeedbackDraft.entries)) ? supportFeedbackDraft.entries : [];
+                if (activeEntries.length === 0) addSupportFeedbackEntry();
+                const firstEntryId = supportFeedbackDraft.entries[0].id;
+                toggleSupportFeedbackEntryCrit(firstEntryId, '1.1.2');
+                toggleSupportFeedbackEntryCrit(firstEntryId, '2.1.4');
+                updateSupportFeedbackEntryText(firstEntryId, 'Realizar mediação com perguntas abertas e cantos diversificados.');
+                const savedSf = saveSupportFeedbackRecord();
+                if (!savedSf || appState.supportFeedbackRecords.length !== prevSfRecordsLen + 1) {
+                  throw new Error('v1.83: Falha ao persistir registro de Plano de Apoio');
+                }
+                const printHtmlSf = buildSupportFeedbackPrintHtml(savedSf);
+                if (!printHtmlSf.includes('1.1.2') || !printHtmlSf.includes('Realizar mediação com perguntas abertas') || printHtmlSf.toLowerCase().includes('assinatura')) {
+                  throw new Error('v1.83: HTML de impressão inválido ou contendo bloco de assinatura indevido');
+                }
+                // Limpeza hermética do registro de teste
+                appState.supportFeedbackRecords = appState.supportFeedbackRecords.filter(r => r && r.id !== savedSf.id);
+                if (typeof startNewSupportFeedbackDraft === 'function') resetSupportFeedbackDraft('feedback', false);
+                saveState();
+              }
+
+              logger.log('Erradicação completa de emojis, barra mobile e desktop adaptativas e conformidade Hallmark (v1.83)', true);
 
               // Validação do card da versão atual no modal de changelog
-              if (!modalChg.innerHTML.includes('Versão 1.82')) {
-                throw new Error('#modalChangelog não contém o card descritivo da Versão 1.82');
+              if (!modalChg.innerHTML.includes('Versão 1.84')) {
+                throw new Error('#modalChangelog não contém o card descritivo da Versão 1.84');
               }
-              logger.log('Asserção de Integridade do Registro da Versão 1.82 (v8.2.48)', true);
+              logger.log('Asserção de Integridade do Registro da Versão 1.84 (v8.2.50)', true);
             } catch (e) {
               logger.log('Erro de execução no módulo navegacao_layout', false, e.message);
             }
