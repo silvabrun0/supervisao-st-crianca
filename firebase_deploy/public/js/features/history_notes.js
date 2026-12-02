@@ -1,5 +1,6 @@
     // --- 8. HOME & HISTORY SCREENS ---
     let homeScheduledVisibleLimit = 3;
+    let homeScheduledModalVisibleLimit = 5;
     let homeDraftsVisibleLimit = 3;
 
     function showMoreHomeScheduled() {
@@ -53,9 +54,277 @@
         showToast('Ação bloqueada: Neste ano letivo não é possível agendar observações. Alterne para o ano vigente.');
         return;
       }
+      if (window.innerWidth <= 859) {
+        openHomeSchedulesModal();
+        return;
+      }
       if (typeof openAddScheduleModal === 'function') {
         openAddScheduleModal();
       }
+    }
+
+    function openHomeSchedulesModal() {
+      if (typeof isHistoricalAcademicYear === 'function' && isHistoricalAcademicYear()) {
+        showToast('Ação bloqueada: Neste ano letivo não é possível agendar observações. Alterne para o ano vigente.');
+        return;
+      }
+      homeScheduledModalVisibleLimit = 5;
+      const modal = document.getElementById('modalHomeSchedules');
+      if (!modal) {
+        if (typeof openAddScheduleModal === 'function') openAddScheduleModal();
+        return;
+      }
+      renderHomeSchedulesModal();
+      modal.classList.add('active');
+    }
+
+    function closeHomeSchedulesModal() {
+      const modal = document.getElementById('modalHomeSchedules');
+      if (modal) modal.classList.remove('active');
+    }
+
+    function addScheduleFromHomeSchedulesModal() {
+      closeHomeSchedulesModal();
+      if (typeof openAddScheduleModal === 'function') {
+        openAddScheduleModal();
+      }
+    }
+
+    function openCalendarFromHomeSchedulesModal() {
+      closeHomeSchedulesModal();
+      if (typeof openHomeCalendarModal === 'function') {
+        openHomeCalendarModal();
+      }
+    }
+
+    function showMoreHomeSchedulesModal() {
+      homeScheduledModalVisibleLimit += 5;
+      renderHomeSchedulesModal();
+    }
+
+    function resetHomeSchedulesModalLimit() {
+      homeScheduledModalVisibleLimit = 5;
+      renderHomeSchedulesModal();
+    }
+
+    document.addEventListener('keydown', function(evt) {
+      if (evt.key === 'Escape' || evt.key === 'Esc') {
+        const modal = document.getElementById('modalHomeSchedules');
+        if (modal && modal.classList.contains('active')) {
+          closeHomeSchedulesModal();
+        }
+      }
+    });
+
+    function renderScheduledTimelineList(containerEl, pendingSchedules, options = {}) {
+      if (!containerEl) return;
+      const user = getCurrentUser();
+      const escHtmlHome = s => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      const parseIsoDate = (iso) => {
+        if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return null;
+        const p = iso.split('-').map(Number);
+        return new Date(p[0], p[1] - 1, p[2]);
+      };
+      const todayIso = getTodayDateString();
+      const todayDt = parseIsoDate(todayIso);
+      const SHORT_MONTHS = ['JAN', 'FEV', 'MAR', 'ABR', 'MAI', 'JUN', 'JUL', 'AGO', 'SET', 'OUT', 'NOV', 'DEZ'];
+      const visibleLimit = typeof options.visibleLimit === 'number' ? options.visibleLimit : 3;
+      const onShowMore = typeof options.onShowMore === 'function' ? options.onShowMore : showMoreHomeScheduled;
+      const onResetLimit = typeof options.onResetLimit === 'function' ? options.onResetLimit : resetHomeScheduledLimit;
+      const onBeforeAction = typeof options.onBeforeAction === 'function' ? options.onBeforeAction : null;
+      const emptyVariant = options.emptyVariant || 'card';
+
+      if (!Array.isArray(pendingSchedules) || pendingSchedules.length === 0) {
+        if (emptyVariant === 'modal') {
+          containerEl.innerHTML = `<div class="home-schedules-empty-box">Nenhuma observação agendada pendente.</div>`;
+        } else {
+          const historicalTag = isHistoricalAcademicYear()
+            ? `<span class="badge-status-neutral" style="font-size:11px; padding:4px 8px; border-radius:var(--radius-sm); color:var(--text-secondary); background:var(--background-secondary);">Ano Concluído (Consulta)</span>`
+            : '';
+          containerEl.innerHTML = `
+            <div class="card" style="padding:14px 16px; margin-bottom:0; color:var(--text-secondary); font-size:13px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; border-left:4px solid var(--border);">
+              <span>Nenhuma observação agendada pendente.</span>
+              ${historicalTag}
+            </div>
+          `;
+        }
+        return;
+      }
+
+      const sorted = [...pendingSchedules].sort((a, b) => {
+        const dtA = (a.plannedDate || '9999-99-99') + ' ' + (a.plannedTime || '00:00');
+        const dtB = (b.plannedDate || '9999-99-99') + ' ' + (b.plannedTime || '00:00');
+        return dtA.localeCompare(dtB);
+      });
+      containerEl.innerHTML = '';
+
+      const visibleSlice = sorted.slice(0, visibleLimit);
+      const isHistorical = isHistoricalAcademicYear();
+
+      visibleSlice.forEach((s, idx) => {
+        const dt = parseIsoDate(s.plannedDate);
+        const dayNum = dt ? String(dt.getDate()).padStart(2, '0') : '--';
+        const monthAbbr = dt ? SHORT_MONTHS[dt.getMonth()] : '---';
+        const diffDays = (dt && todayDt) ? Math.round((dt - todayDt) / (1000 * 60 * 60 * 24)) : null;
+
+        let statusKind = 'planned';
+        let statusLabel = formatDateBR(s.plannedDate) || 'Sem data';
+        const activeYear = (appState && appState.selectedAcademicYear) || '2026';
+        const isBimExpired = typeof isBimesterWindowExpired === 'function' && isBimesterWindowExpired(s.bimester, todayIso, activeYear);
+        if (isBimExpired) {
+          statusKind = 'overdue';
+          statusLabel = 'Período encerrado';
+        } else if (s.plannedDate === todayIso) {
+          statusKind = 'today';
+          statusLabel = 'Hoje';
+        } else if (s.plannedDate && s.plannedDate < todayIso) {
+          statusKind = 'overdue';
+          statusLabel = `Em atraso (${formatDateBR(s.plannedDate)})`;
+        } else if (diffDays === 1) {
+          statusKind = 'soon';
+          statusLabel = 'Amanhã';
+        } else if (diffDays !== null && diffDays > 1 && diffDays <= 7) {
+          statusKind = 'soon';
+          statusLabel = `Em ${diffDays} dias`;
+        }
+
+        const isClassSched = s.targetType === 'turma' || user.roleKey === 'coordenador';
+        const mainTitle = isClassSched ? (s.className || s.targetName) : s.targetName;
+
+        let teachersArr = Array.isArray(s.teachers) && s.teachers.length > 0 ? s.teachers : [];
+        if (isClassSched && teachersArr.length === 0 && typeof getClassesForSchool === 'function') {
+          const clsObj = getClassesForSchool(s.schoolName).find(c => c.name === (s.className || s.targetName));
+          if (clsObj && Array.isArray(clsObj.teachers)) teachersArr = clsObj.teachers;
+        }
+        const regenciaText = isClassSched
+          ? (teachersArr.length > 0 ? `Regência: ${teachersArr.join(', ')}` : 'Sem regente vinculada')
+          : (s.schoolName || 'Coordenação Pedagógica');
+
+        const timeText = s.plannedTime || '08:00';
+        const isLastVisible = idx === visibleSlice.length - 1;
+
+        const row = document.createElement('div');
+        row.className = `timeline-row ${idx === 0 ? 'is-next' : 'is-queued'} ${isLastVisible ? 'is-last' : ''}`;
+
+        if (idx === 0) {
+          row.innerHTML = `
+            <div class="timeline-rail">
+              <div class="timeline-date-chip is-${statusKind}">
+                <span class="timeline-date-day">${dayNum}</span>
+                <span class="timeline-date-mon">${monthAbbr}</span>
+              </div>
+              <span class="timeline-node is-${statusKind}"></span>
+              ${!isLastVisible ? '<span class="timeline-line"></span>' : ''}
+            </div>
+            <div class="timeline-card is-next is-${statusKind}">
+              <div class="timeline-card-top">
+                <span class="timeline-status-pill is-${statusKind}">${escHtmlHome(statusLabel)} · ${escHtmlHome(timeText)}</span>
+                <span class="timeline-bimester-pill">${escHtmlHome(s.bimester || '')}</span>
+              </div>
+              <div class="timeline-card-title">${escHtmlHome(mainTitle)}</div>
+              <div class="timeline-card-sub">${escHtmlHome(regenciaText)}${user.roleKey !== 'coordenador' && s.schoolName && isClassSched ? ' · ' + escHtmlHome(s.schoolName) : ''}</div>
+              <div class="timeline-card-actions">
+                ${isHistorical
+                  ? `<span class="timeline-readonly-pill">Ano Concluído (Consulta)</span>`
+                  : isBimExpired
+                    ? `<button type="button" class="btn btn-secondary timeline-start-btn" data-sched-action="edit" data-sched-id="${escHtmlHome(s.id)}">Reagendar período →</button>`
+                    : `<button type="button" class="btn btn-primary timeline-start-btn" data-sched-action="start" data-sched-id="${escHtmlHome(s.id)}">Iniciar observação →</button>
+                       <button type="button" class="btn btn-secondary timeline-edit-btn" data-sched-action="edit" data-sched-id="${escHtmlHome(s.id)}" aria-label="Editar agendamento" title="Editar agendamento">
+                         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+                       </button>`}
+              </div>
+            </div>
+          `;
+        } else {
+          const compactStatusPrefix = (statusKind === 'overdue' || statusKind === 'today' || statusKind === 'soon')
+            ? `<span class="timeline-compact-status is-${statusKind}">${escHtmlHome(statusLabel)}</span> · `
+            : '';
+          row.innerHTML = `
+            <div class="timeline-rail">
+              <div class="timeline-date-chip is-compact is-${statusKind}">
+                <span class="timeline-date-day">${dayNum}</span>
+                <span class="timeline-date-mon">${monthAbbr}</span>
+              </div>
+              <span class="timeline-node is-${statusKind}"></span>
+              ${!isLastVisible ? '<span class="timeline-line"></span>' : ''}
+            </div>
+            <div class="timeline-card is-compact is-${statusKind}">
+              <button type="button" class="timeline-compact-main" data-sched-action="${isHistorical ? 'schedule' : (isBimExpired ? 'edit' : 'start')}" data-sched-id="${escHtmlHome(s.id)}">
+                <div class="timeline-compact-title">${escHtmlHome(mainTitle)}</div>
+                <div class="timeline-compact-meta">${compactStatusPrefix}${escHtmlHome(timeText)} · ${escHtmlHome(s.bimester || '')}</div>
+                <div class="timeline-compact-sub">${escHtmlHome(regenciaText)}</div>
+              </button>
+              ${!isHistorical ? `
+                <button type="button" class="timeline-compact-edit" data-sched-action="edit" data-sched-id="${escHtmlHome(s.id)}" aria-label="Editar agendamento" title="Editar agendamento">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+                </button>
+              ` : ''}
+            </div>
+          `;
+        }
+
+        row.querySelectorAll('[data-sched-action]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const action = btn.getAttribute('data-sched-action');
+            const schedId = btn.getAttribute('data-sched-id');
+            if (onBeforeAction) onBeforeAction();
+            if (action === 'start') openSetupScreenFromSchedule(schedId);
+            else if (action === 'edit') openEditScheduleModal(schedId);
+            else if (action === 'schedule') navigateToTab('schedule');
+          });
+        });
+
+        containerEl.appendChild(row);
+      });
+
+      const baseDefault = typeof options.defaultLimit === 'number' ? options.defaultLimit : 3;
+      if (sorted.length > visibleSlice.length) {
+        const remaining = sorted.length - visibleSlice.length;
+        const moreBtn = document.createElement('button');
+        moreBtn.type = 'button';
+        moreBtn.className = 'btn btn-secondary timeline-see-all-btn';
+        moreBtn.onclick = () => onShowMore();
+        moreBtn.innerText = `Mostrar mais (${remaining} restante${remaining > 1 ? 's' : ''})`;
+        containerEl.appendChild(moreBtn);
+      } else if (visibleLimit > baseDefault && sorted.length > baseDefault) {
+        const lessBtn = document.createElement('button');
+        lessBtn.type = 'button';
+        lessBtn.className = 'btn btn-secondary timeline-see-all-btn';
+        lessBtn.onclick = () => onResetLimit();
+        lessBtn.innerText = 'Mostrar menos';
+        containerEl.appendChild(lessBtn);
+      }
+    }
+
+    function renderHomeSchedulesModal() {
+      const listEl = document.getElementById('homeSchedulesModalList');
+      const countPill = document.getElementById('homeSchedulesModalCountPill');
+      const subtitleEl = document.getElementById('homeSchedulesModalSubtitle');
+      const addBtnEl = document.getElementById('btnAddScheduleFromModal');
+      if (!listEl) return;
+
+      const pendingSchedules = typeof getActionablePendingSchedules === 'function' ? getActionablePendingSchedules() : [];
+      if (countPill) {
+        countPill.innerText = String(pendingSchedules.length);
+        countPill.style.display = pendingSchedules.length > 0 ? 'inline-flex' : 'none';
+      }
+      if (subtitleEl) {
+        subtitleEl.innerText = pendingSchedules.length > 0
+          ? 'Toque em um agendamento para iniciar ou editar, ou marque uma nova data.'
+          : 'Nenhum agendamento previsto no momento. Você pode marcar uma nova observação.';
+      }
+      if (addBtnEl) {
+        addBtnEl.style.display = (typeof isHistoricalAcademicYear === 'function' && isHistoricalAcademicYear()) ? 'none' : 'inline-flex';
+      }
+
+      renderScheduledTimelineList(listEl, pendingSchedules, {
+        visibleLimit: homeScheduledModalVisibleLimit,
+        defaultLimit: 5,
+        onShowMore: showMoreHomeSchedulesModal,
+        onResetLimit: resetHomeSchedulesModalLimit,
+        onBeforeAction: closeHomeSchedulesModal,
+        emptyVariant: 'modal'
+      });
     }
 
     function renderHomeScreen() {
@@ -148,7 +417,24 @@
       const todayDt = parseIsoDate(todayIso);
       const SHORT_MONTHS = ['JAN', 'FEV', 'MAR', 'ABR', 'MAI', 'JUN', 'JUL', 'AGO', 'SET', 'OUT', 'NOV', 'DEZ'];
 
-      // Renderização dinâmica de observações agendadas pendentes na Tela Inicial (Linha do Tempo Vertical)
+      // Sincronização do indicador numérico no botão "Agendar observação" do primeiro quadro (Visão Coordenadora Mobile)
+      const pendingSchedulesAll = typeof getActionablePendingSchedules === 'function' ? getActionablePendingSchedules() : [];
+      const coordSchedCountPill = document.getElementById('btnCoordScheduleCountPill');
+      const coordSchedSubtextMobile = document.getElementById('btnCoordScheduleSubtextMobile');
+      if (coordSchedCountPill) {
+        coordSchedCountPill.innerText = String(pendingSchedulesAll.length);
+        coordSchedCountPill.style.display = (isCoord && pendingSchedulesAll.length > 0) ? 'inline-flex' : 'none';
+      }
+      if (coordSchedSubtextMobile) {
+        coordSchedSubtextMobile.innerText = pendingSchedulesAll.length > 0
+          ? `${pendingSchedulesAll.length} ${pendingSchedulesAll.length === 1 ? 'prevista' : 'previstas'} · Ver agenda ou marcar nova`
+          : 'Ver agenda ou marcar nova';
+      }
+      if (document.getElementById('modalHomeSchedules')?.classList.contains('active')) {
+        renderHomeSchedulesModal();
+      }
+
+      // Renderização dinâmica de observações agendadas pendentes na Tela Inicial (Linha do Tempo Vertical - Desktop)
       const scheduledSection = document.getElementById('homeScheduledSection');
       const scheduledCardsList = document.getElementById('homeScheduledCardsList');
       const scheduledCountPill = document.getElementById('homeScheduledCountPill');
@@ -156,7 +442,7 @@
         if (isGestao || user.roleKey === 'pendente' || user.roleKey === 'professora' || (user.roleKey === 'formador' && !secondaryOn)) {
           scheduledSection.style.display = 'none';
         } else {
-          const pendingSchedules = getActionablePendingSchedules();
+          const pendingSchedules = pendingSchedulesAll;
           if (isCoord && pendingSchedules.length === 0) {
             scheduledSection.style.display = 'none';
             scheduledCardsList.innerHTML = '';
@@ -164,156 +450,19 @@
               scheduledCountPill.innerText = '0';
               scheduledCountPill.style.display = 'none';
             }
-            // Mantém fluxo limpo sem exibir quadro vazio para o coordenador
           } else {
             scheduledSection.style.display = 'block';
-          if (scheduledCountPill) {
-            scheduledCountPill.innerText = String(pendingSchedules.length);
-            scheduledCountPill.style.display = pendingSchedules.length > 0 ? 'inline-flex' : 'none';
-          }
-
-          if (pendingSchedules.length === 0) {
-            const historicalTag = isHistoricalAcademicYear()
-              ? `<span class="badge-status-neutral" style="font-size:11px; padding:4px 8px; border-radius:var(--radius-sm); color:var(--text-secondary); background:var(--background-secondary);">Ano Concluído (Consulta)</span>`
-              : '';
-            scheduledCardsList.innerHTML = `
-              <div class="card" style="padding:14px 16px; margin-bottom:0; color:var(--text-secondary); font-size:13px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; border-left:4px solid var(--border);">
-                <span>Nenhuma observação agendada pendente.</span>
-                ${historicalTag}
-              </div>
-            `;
-          } else {
-            pendingSchedules.sort((a, b) => {
-              const dtA = (a.plannedDate || '9999-99-99') + ' ' + (a.plannedTime || '00:00');
-              const dtB = (b.plannedDate || '9999-99-99') + ' ' + (b.plannedTime || '00:00');
-              return dtA.localeCompare(dtB);
-            });
-            scheduledCardsList.innerHTML = '';
-
-            const visibleSlice = pendingSchedules.slice(0, homeScheduledVisibleLimit);
-            const isHistorical = isHistoricalAcademicYear();
-
-            visibleSlice.forEach((s, idx) => {
-              const dt = parseIsoDate(s.plannedDate);
-              const dayNum = dt ? String(dt.getDate()).padStart(2, '0') : '--';
-              const monthAbbr = dt ? SHORT_MONTHS[dt.getMonth()] : '---';
-              const diffDays = (dt && todayDt) ? Math.round((dt - todayDt) / (1000 * 60 * 60 * 24)) : null;
-
-              let statusKind = 'planned';
-              let statusLabel = formatDateBR(s.plannedDate) || 'Sem data';
-              const activeYear = (appState && appState.selectedAcademicYear) || '2026';
-              const isBimExpired = typeof isBimesterWindowExpired === 'function' && isBimesterWindowExpired(s.bimester, todayIso, activeYear);
-              if (isBimExpired) {
-                statusKind = 'overdue';
-                statusLabel = 'Período encerrado';
-              } else if (s.plannedDate === todayIso) {
-                statusKind = 'today';
-                statusLabel = 'Hoje';
-              } else if (s.plannedDate && s.plannedDate < todayIso) {
-                statusKind = 'overdue';
-                statusLabel = `Em atraso (${formatDateBR(s.plannedDate)})`;
-              } else if (diffDays === 1) {
-                statusKind = 'soon';
-                statusLabel = 'Amanhã';
-              } else if (diffDays !== null && diffDays > 1 && diffDays <= 7) {
-                statusKind = 'soon';
-                statusLabel = `Em ${diffDays} dias`;
-              }
-
-              const isClassSched = s.targetType === 'turma' || user.roleKey === 'coordenador';
-              const mainTitle = isClassSched ? (s.className || s.targetName) : s.targetName;
-
-              let teachersArr = Array.isArray(s.teachers) && s.teachers.length > 0 ? s.teachers : [];
-              if (isClassSched && teachersArr.length === 0 && typeof getClassesForSchool === 'function') {
-                const clsObj = getClassesForSchool(s.schoolName).find(c => c.name === (s.className || s.targetName));
-                if (clsObj && Array.isArray(clsObj.teachers)) teachersArr = clsObj.teachers;
-              }
-              const regenciaText = isClassSched
-                ? (teachersArr.length > 0 ? `Regência: ${teachersArr.join(', ')}` : 'Sem regente vinculada')
-                : (s.schoolName || 'Coordenação Pedagógica');
-
-              const timeText = s.plannedTime || '08:00';
-              const isLastVisible = idx === visibleSlice.length - 1;
-
-              const row = document.createElement('div');
-              row.className = `timeline-row ${idx === 0 ? 'is-next' : 'is-queued'} ${isLastVisible ? 'is-last' : ''}`;
-
-              if (idx === 0) {
-                row.innerHTML = `
-                  <div class="timeline-rail">
-                    <div class="timeline-date-chip is-${statusKind}">
-                      <span class="timeline-date-day">${dayNum}</span>
-                      <span class="timeline-date-mon">${monthAbbr}</span>
-                    </div>
-                    <span class="timeline-node is-${statusKind}"></span>
-                    ${!isLastVisible ? '<span class="timeline-line"></span>' : ''}
-                  </div>
-                  <div class="timeline-card is-next is-${statusKind}">
-                    <div class="timeline-card-top">
-                      <span class="timeline-status-pill is-${statusKind}">${escHtmlHome(statusLabel)} · ${escHtmlHome(timeText)}</span>
-                      <span class="timeline-bimester-pill">${escHtmlHome(s.bimester || '')}</span>
-                    </div>
-                    <div class="timeline-card-title">${escHtmlHome(mainTitle)}</div>
-                    <div class="timeline-card-sub">${escHtmlHome(regenciaText)}${user.roleKey !== 'coordenador' && s.schoolName && isClassSched ? ' · ' + escHtmlHome(s.schoolName) : ''}</div>
-                    <div class="timeline-card-actions">
-                      ${isHistorical
-                        ? `<span class="timeline-readonly-pill">Ano Concluído (Consulta)</span>`
-                        : isBimExpired
-                          ? `<button type="button" class="btn btn-secondary timeline-start-btn" onclick="openEditScheduleModal('${s.id}')">Reagendar período →</button>`
-                          : `<button type="button" class="btn btn-primary timeline-start-btn" onclick="openSetupScreenFromSchedule('${s.id}')">Iniciar observação →</button>
-                             <button type="button" class="btn btn-secondary timeline-edit-btn" onclick="openEditScheduleModal('${s.id}')" aria-label="Editar agendamento" title="Editar agendamento">
-                               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
-                             </button>`}
-                    </div>
-                  </div>
-                `;
-              } else {
-                const compactStatusPrefix = (statusKind === 'overdue' || statusKind === 'today' || statusKind === 'soon')
-                  ? `<span class="timeline-compact-status is-${statusKind}">${escHtmlHome(statusLabel)}</span> · `
-                  : '';
-                row.innerHTML = `
-                  <div class="timeline-rail">
-                    <div class="timeline-date-chip is-compact is-${statusKind}">
-                      <span class="timeline-date-day">${dayNum}</span>
-                      <span class="timeline-date-mon">${monthAbbr}</span>
-                    </div>
-                    <span class="timeline-node is-${statusKind}"></span>
-                    ${!isLastVisible ? '<span class="timeline-line"></span>' : ''}
-                  </div>
-                  <div class="timeline-card is-compact is-${statusKind}">
-                    <button type="button" class="timeline-compact-main" onclick="${isHistorical ? `navigateToTab('schedule')` : (isBimExpired ? `openEditScheduleModal('${s.id}')` : `openSetupScreenFromSchedule('${s.id}')`)}">
-                      <div class="timeline-compact-title">${escHtmlHome(mainTitle)}</div>
-                      <div class="timeline-compact-meta">${compactStatusPrefix}${escHtmlHome(timeText)} · ${escHtmlHome(s.bimester || '')}</div>
-                      <div class="timeline-compact-sub">${escHtmlHome(regenciaText)}</div>
-                    </button>
-                    ${!isHistorical ? `
-                      <button type="button" class="timeline-compact-edit" onclick="openEditScheduleModal('${s.id}')" aria-label="Editar agendamento" title="Editar agendamento">
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
-                      </button>
-                    ` : ''}
-                  </div>
-                `;
-              }
-              scheduledCardsList.appendChild(row);
-            });
-
-            if (pendingSchedules.length > visibleSlice.length) {
-              const remaining = pendingSchedules.length - visibleSlice.length;
-              const moreBtn = document.createElement('button');
-              moreBtn.type = 'button';
-              moreBtn.className = 'btn btn-secondary timeline-see-all-btn';
-              moreBtn.onclick = () => showMoreHomeScheduled();
-              moreBtn.innerText = `Mostrar mais (${remaining} restante${remaining > 1 ? 's' : ''})`;
-              scheduledCardsList.appendChild(moreBtn);
-            } else if (homeScheduledVisibleLimit > 3 && pendingSchedules.length > 3) {
-              const lessBtn = document.createElement('button');
-              lessBtn.type = 'button';
-              lessBtn.className = 'btn btn-secondary timeline-see-all-btn';
-              lessBtn.onclick = () => resetHomeScheduledLimit();
-              lessBtn.innerText = 'Mostrar menos';
-              scheduledCardsList.appendChild(lessBtn);
+            if (scheduledCountPill) {
+              scheduledCountPill.innerText = String(pendingSchedules.length);
+              scheduledCountPill.style.display = pendingSchedules.length > 0 ? 'inline-flex' : 'none';
             }
-          }
+            renderScheduledTimelineList(scheduledCardsList, pendingSchedules, {
+              visibleLimit: homeScheduledVisibleLimit,
+              defaultLimit: 3,
+              onShowMore: showMoreHomeScheduled,
+              onResetLimit: resetHomeScheduledLimit,
+              emptyVariant: 'card'
+            });
           }
         }
       }

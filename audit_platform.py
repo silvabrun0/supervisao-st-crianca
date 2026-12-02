@@ -130,7 +130,8 @@ def check_javascript_syntax(html_path):
     base_dir = os.path.dirname(os.path.abspath(html_path))
 
     for src in script_srcs:
-        src_path = os.path.normpath(os.path.join(base_dir, src))
+        src_clean = src.split('?')[0].split('#')[0]
+        src_path = os.path.normpath(os.path.join(base_dir, src_clean))
         if not os.path.exists(src_path):
             print(f"❌ ERRO: Arquivo referenciado no index.html não encontrado: {src}")
             return False

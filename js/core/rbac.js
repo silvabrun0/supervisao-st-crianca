@@ -507,6 +507,12 @@
       if (coordSchedBtn) coordSchedBtn.style.display = 'none';
       const coordHintEl = document.getElementById('homeCoordWelcomeHint');
       if (coordHintEl) coordHintEl.style.display = 'none';
+      const coordSchedCountPill = document.getElementById('btnCoordScheduleCountPill');
+      if (coordSchedCountPill) {
+        coordSchedCountPill.innerText = '0';
+        coordSchedCountPill.style.display = 'none';
+      }
+      if (typeof closeHomeSchedulesModal === 'function') closeHomeSchedulesModal();
       const scheduleNavTab = document.getElementById('deskTabSchedule');
       if (scheduleNavTab) scheduleNavTab.style.display = 'none';
       const homeScheduleBanner = document.getElementById('homeScheduleBanner');
@@ -795,6 +801,12 @@
       if (coordHomeHub) coordHomeHub.style.display = 'none';
       if (coordSchedBtn) coordSchedBtn.style.display = 'none';
       if (coordHintEl) coordHintEl.style.display = 'none';
+      const coordSchedCountPill = document.getElementById('btnCoordScheduleCountPill');
+      if (coordSchedCountPill) {
+        coordSchedCountPill.innerText = '0';
+        coordSchedCountPill.style.display = 'none';
+      }
+      if (typeof closeHomeSchedulesModal === 'function') closeHomeSchedulesModal();
       if (roleFilterGroup) roleFilterGroup.style.display = 'none';
       if (indicatorsTargetFilter) indicatorsTargetFilter.style.display = 'inline-block';
       if (indicatorsTargetBadge) indicatorsTargetBadge.style.display = 'none';
@@ -938,6 +950,12 @@
       if (coordHomeHub) coordHomeHub.style.display = 'none';
       if (coordSchedBtn) coordSchedBtn.style.display = 'none';
       if (coordHintEl) coordHintEl.style.display = 'none';
+      const coordSchedCountPill = document.getElementById('btnCoordScheduleCountPill');
+      if (coordSchedCountPill) {
+        coordSchedCountPill.innerText = '0';
+        coordSchedCountPill.style.display = 'none';
+      }
+      if (typeof closeHomeSchedulesModal === 'function') closeHomeSchedulesModal();
         if (scheduleNavTab) scheduleNavTab.style.display = 'none';
         if (homeScheduleBanner) homeScheduleBanner.style.display = 'none';
         if (homeDraftsHeader) homeDraftsHeader.style.display = 'none';
@@ -986,6 +1004,12 @@
       if (coordHomeHub) coordHomeHub.style.display = 'none';
       if (coordSchedBtn) coordSchedBtn.style.display = 'none';
       if (coordHintEl) coordHintEl.style.display = 'none';
+      const coordSchedCountPill = document.getElementById('btnCoordScheduleCountPill');
+      if (coordSchedCountPill) {
+        coordSchedCountPill.innerText = '0';
+        coordSchedCountPill.style.display = 'none';
+      }
+      if (typeof closeHomeSchedulesModal === 'function') closeHomeSchedulesModal();
         
         if (scheduleNavTab) scheduleNavTab.style.display = 'none';
         if (homeScheduleBanner) homeScheduleBanner.style.display = 'none';
