@@ -4653,7 +4653,8 @@
               m.roleKey === 'coordenador' && ((uObj && uObj.id && m.escolaId === uObj.id) || m.school === uName)
             );
             const coordName = uCoord ? uCoord.name : 'Coordenação não atribuída';
-            const deltaRef = (showNetworkRef && benchOverallPercent !== null && uScore !== null) ? (uScore - benchOverallPercent) : null;
+            const benchScorePreview = (benchmarkHierarchy && benchmarkHierarchy.score !== undefined) ? benchmarkHierarchy.score : null;
+            const deltaRef = (showNetworkRef && benchScorePreview !== null && uScore !== null) ? (uScore - benchScorePreview) : null;
             const deltaHtml = deltaRef !== null
               ? `<span class="ue-delta-pill ${deltaRef >= 0 ? 'is-positive' : 'is-negative'}">${deltaRef > 0 ? '+' : ''}${deltaRef}%</span>`
               : '';
