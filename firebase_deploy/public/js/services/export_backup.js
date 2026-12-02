@@ -756,6 +756,21 @@
             heroBtn.style.cursor = 'pointer';
           }
         }
+
+        const coordSchedBtn = document.getElementById('btnCoordScheduleObs');
+        if (coordSchedBtn) {
+          if (isHistoricalAcademicYear()) {
+            coordSchedBtn.setAttribute('title', 'Neste ano letivo não é possível agendar observações. Alterne para o ano vigente.');
+            coordSchedBtn.setAttribute('aria-disabled', 'true');
+            coordSchedBtn.style.opacity = '0.65';
+            coordSchedBtn.style.cursor = 'not-allowed';
+          } else {
+            coordSchedBtn.removeAttribute('title');
+            coordSchedBtn.removeAttribute('aria-disabled');
+            coordSchedBtn.style.opacity = '1';
+            coordSchedBtn.style.cursor = 'pointer';
+          }
+        }
       } catch (errSel) {
         console.warn('Falha defensiva ao renderizar renderGlobalAcademicYearSelector:', errSel);
       }

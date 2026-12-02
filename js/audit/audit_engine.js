@@ -4245,6 +4245,13 @@
                 closeAddScheduleModal();
                 throw new Error('openAddScheduleModal() abriu indevidamente o modal de agendamento no ano histórico 2025');
               }
+              if (typeof handleCoordHomeScheduleClick === 'function') {
+                handleCoordHomeScheduleClick();
+                if (modalSchedule && modalSchedule.classList.contains('active')) {
+                  closeAddScheduleModal();
+                  throw new Error('handleCoordHomeScheduleClick() abriu indevidamente o modal de agendamento no ano histórico 2025');
+                }
+              }
 
               // 5. Restaura ano vigente via função returnToCurrentAcademicYear
               returnToCurrentAcademicYear();
@@ -4497,6 +4504,74 @@
               if (document.getElementById('histFilterMaterial') || document.getElementById('histFilterArchiveStatus')) {
                 throw new Error('Filtros Uso de Materiais e Status de Arquivamento devem estar removidos do Histórico');
               }
+
+              // v1.85: Validação da Tela de Início Guiada da Coordenação
+              navigateToTab('home');
+              const coordHomeViewEl = document.getElementById('homeStandardView');
+              const coordHubEl = document.getElementById('coordinatorHomeHub');
+              const coordSchedBtnEl = document.getElementById('btnCoordScheduleObs');
+              if (!coordHomeViewEl || !coordHomeViewEl.classList.contains('is-coordinator-home')) {
+                throw new Error('v1.85: #homeStandardView deve possuir a classe is-coordinator-home para Coordenadora');
+              }
+              if (!coordHubEl || coordHubEl.style.display === 'none') {
+                throw new Error('v1.85: #coordinatorHomeHub deve estar visível para Coordenadora');
+              }
+              const coordHubCards = coordHubEl.querySelectorAll('.coord-hub-card');
+              if (coordHubCards.length !== 4) {
+                throw new Error(`v1.85: #coordinatorHomeHub deve conter exatamente 4 cartões (obtido: ${coordHubCards.length})`);
+              }
+              if (!heroBtnEl || heroBtnEl.style.display === 'none' || !coordSchedBtnEl || coordSchedBtnEl.style.display === 'none') {
+                throw new Error('v1.85: #btnNewObsHero e #btnCoordScheduleObs devem estar visíveis na Home da Coordenadora');
+              }
+              const welcomeStripEl = document.getElementById('homeWelcomeStrip');
+              if ((welcomeStripEl && bannedHomeEmojis.test(welcomeStripEl.innerText)) || bannedHomeEmojis.test(coordHubEl.innerText)) {
+                throw new Error('v1.85: Emojis proibidos detectados na Home Guiada da Coordenação');
+              }
+              const coordDrafts = (getScopedObservations() || []).filter(o => o.status === 'draft' && o.evaluatedBy === getCurrentUser().name);
+              const coordDraftsSec = document.getElementById('homeDraftsSection');
+              if (coordDrafts.length === 0 && coordDraftsSec && coordDraftsSec.style.display !== 'none') {
+                throw new Error('v1.85: #homeDraftsSection deve ficar oculto quando não há rascunhos na visão Coordenadora');
+              }
+              const coordPendingScheds = typeof getActionablePendingSchedules === 'function' ? getActionablePendingSchedules() : [];
+              const coordSchedSec = document.getElementById('homeScheduledSection');
+              if (coordPendingScheds.length === 0 && coordSchedSec && coordSchedSec.style.display !== 'none') {
+                throw new Error('v1.85: #homeScheduledSection deve ficar oculto quando não há agendamentos pendentes na visão Coordenadora');
+              }
+              const hubRoutes = [
+                { btnId: 'coordHubBtnIndicators', screenId: 'screenIndicators' },
+                { btnId: 'coordHubBtnHistory', screenId: 'screenHistory' },
+                { btnId: 'coordHubBtnSupportFeedback', screenId: 'screenSupportFeedback' }
+              ];
+              for (const hr of hubRoutes) {
+                const btn = document.getElementById(hr.btnId);
+                if (!btn) throw new Error(`v1.85: Botão #${hr.btnId} não encontrado`);
+                btn.click();
+                const scr = document.getElementById(hr.screenId);
+                if (!scr || !scr.classList.contains('active')) {
+                  throw new Error(`v1.85: Clique em #${hr.btnId} não ativou #${hr.screenId}`);
+                }
+              }
+              const schoolHubBtn = document.getElementById('coordHubBtnSchool');
+              if (!schoolHubBtn) throw new Error('v1.85: Botão #coordHubBtnSchool não encontrado');
+              schoolHubBtn.click();
+              const gestaoViewCheck = document.getElementById('homeGestaoView');
+              if (!gestaoViewCheck || gestaoViewCheck.style.display !== 'block') {
+                throw new Error('v1.85: Clique em #coordHubBtnSchool não exibiu #homeGestaoView');
+              }
+              navigateToTab('home');
+
+              // Isolamento em outros perfis (Formadora e Núcleo de EI)
+              selectUserAccount('clarice');
+              if (coordHubEl.style.display !== 'none' || coordSchedBtnEl.style.display !== 'none' || coordHomeViewEl.classList.contains('is-coordinator-home')) {
+                throw new Error('v1.85: Elementos exclusivos da Home do Coordenador vazaram para Formadora');
+              }
+              selectUserAccount('helena');
+              if (coordHubEl.style.display !== 'none' || coordSchedBtnEl.style.display !== 'none' || coordHomeViewEl.classList.contains('is-coordinator-home')) {
+                throw new Error('v1.85: Elementos exclusivos da Home do Coordenador vazaram para Núcleo de EI');
+              }
+              selectUserAccount('mariana');
+              navigateToTab('home');
+
               navigateToTab('history');
               setHistorySubTab('occurrences');
               const occContainerCheck = document.getElementById('historyOccurrencesContainer');
@@ -4549,10 +4624,10 @@
               logger.log('Erradicação completa de emojis, barra mobile e desktop adaptativas e conformidade Hallmark (v1.83)', true);
 
               // Validação do card da versão atual no modal de changelog
-              if (!modalChg.innerHTML.includes('Versão 1.84')) {
-                throw new Error('#modalChangelog não contém o card descritivo da Versão 1.84');
+              if (!modalChg.innerHTML.includes('Versão 1.85')) {
+                throw new Error('#modalChangelog não contém o card descritivo da Versão 1.85');
               }
-              logger.log('Asserção de Integridade do Registro da Versão 1.84 (v8.2.50)', true);
+              logger.log('Asserção de Integridade do Registro da Versão 1.85 (v8.2.51)', true);
             } catch (e) {
               logger.log('Erro de execução no módulo navegacao_layout', false, e.message);
             }

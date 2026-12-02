@@ -48,6 +48,16 @@
       if (tabName === 'team') renderTeamScreen();
     }
 
+    function handleCoordHomeScheduleClick() {
+      if (typeof isHistoricalAcademicYear === 'function' && isHistoricalAcademicYear()) {
+        showToast('Ação bloqueada: Neste ano letivo não é possível agendar observações. Alterne para o ano vigente.');
+        return;
+      }
+      if (typeof openAddScheduleModal === 'function') {
+        openAddScheduleModal();
+      }
+    }
+
     function renderHomeScreen() {
       checkAndAutoArchive(true);
       const scopedObs = getScopedObservations();
@@ -69,6 +79,10 @@
       if (notesCount) notesCount.innerText = `${activeNotes.length} Ocorrências Ativas`;
 
       const isGestao = isNucleoEI(user);
+      const isCoord = user.roleKey === 'coordenador';
+      const coordHomeHub = document.getElementById('coordinatorHomeHub');
+      const coordSchedBtn = document.getElementById('btnCoordScheduleObs');
+      const coordHintEl = document.getElementById('homeCoordWelcomeHint');
       const homeStandardView = document.getElementById('homeStandardView');
       const homeGestaoView = document.getElementById('homeGestaoView');
       const formadoraDashEl = document.getElementById('formadoraHomeDashboard');
@@ -77,7 +91,13 @@
       const quickSchedBtn = document.getElementById('btnQuickScheduleFromHome');
       const homeCalBtn = document.getElementById('btnOpenHomeCalendarModal');
 
-      if (homeStandardView) homeStandardView.style.display = isGestao ? 'none' : 'block';
+      if (homeStandardView) {
+        homeStandardView.style.display = isGestao ? 'none' : 'block';
+        homeStandardView.classList.toggle('is-coordinator-home', isCoord);
+      }
+      if (coordHomeHub) coordHomeHub.style.display = isCoord ? 'block' : 'none';
+      if (coordSchedBtn) coordSchedBtn.style.display = isCoord ? 'inline-flex' : 'none';
+      if (coordHintEl) coordHintEl.style.display = isCoord ? 'block' : 'none';
       if (homeGestaoView) {
         homeGestaoView.style.display = isGestao ? 'block' : 'none';
         if (isGestao && (!appState.currentPedagSubTab || appState.currentPedagSubTab === 'rubrics')) {
@@ -106,8 +126,9 @@
       }
 
       // Visibilidade de Rascunhos e Card de Gestão Operacional
+      // Na visão do coordenador, rascunhos só ocupam tela quando houver rascunho ativo (zero caixas vazias)
       if (draftsSection) {
-        if (isGestao || (user.roleKey === 'formador' && !secondaryOn) || user.roleKey === 'pendente' || user.roleKey === 'professora') {
+        if (isGestao || (user.roleKey === 'formador' && !secondaryOn) || user.roleKey === 'pendente' || user.roleKey === 'professora' || (isCoord && drafts.length === 0)) {
           draftsSection.style.display = 'none';
         } else {
           draftsSection.style.display = 'block';
@@ -135,8 +156,17 @@
         if (isGestao || user.roleKey === 'pendente' || user.roleKey === 'professora' || (user.roleKey === 'formador' && !secondaryOn)) {
           scheduledSection.style.display = 'none';
         } else {
-          scheduledSection.style.display = 'block';
           const pendingSchedules = getActionablePendingSchedules();
+          if (isCoord && pendingSchedules.length === 0) {
+            scheduledSection.style.display = 'none';
+            scheduledCardsList.innerHTML = '';
+            if (scheduledCountPill) {
+              scheduledCountPill.innerText = '0';
+              scheduledCountPill.style.display = 'none';
+            }
+            // Mantém fluxo limpo sem exibir quadro vazio para o coordenador
+          } else {
+            scheduledSection.style.display = 'block';
           if (scheduledCountPill) {
             scheduledCountPill.innerText = String(pendingSchedules.length);
             scheduledCountPill.style.display = pendingSchedules.length > 0 ? 'inline-flex' : 'none';
@@ -283,6 +313,7 @@
               lessBtn.innerText = 'Mostrar menos';
               scheduledCardsList.appendChild(lessBtn);
             }
+          }
           }
         }
       }
@@ -440,6 +471,21 @@
           heroBtn.removeAttribute('aria-disabled');
           heroBtn.style.opacity = '1';
           heroBtn.style.cursor = 'pointer';
+        }
+      }
+
+      const coordSchedBtnHist = document.getElementById('btnCoordScheduleObs');
+      if (coordSchedBtnHist) {
+        if (isHistoricalAcademicYear()) {
+          coordSchedBtnHist.setAttribute('title', 'Neste ano letivo não é possível agendar observações. Alterne para o ano vigente.');
+          coordSchedBtnHist.setAttribute('aria-disabled', 'true');
+          coordSchedBtnHist.style.opacity = '0.65';
+          coordSchedBtnHist.style.cursor = 'not-allowed';
+        } else {
+          coordSchedBtnHist.removeAttribute('title');
+          coordSchedBtnHist.removeAttribute('aria-disabled');
+          coordSchedBtnHist.style.opacity = '1';
+          coordSchedBtnHist.style.cursor = 'pointer';
         }
       }
     }

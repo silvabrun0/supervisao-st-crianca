@@ -499,6 +499,14 @@
       if (deskTabHomeLabel) deskTabHomeLabel.innerText = 'Início';
       const heroBtn = document.getElementById('btnNewObsHero');
       if (heroBtn) heroBtn.style.display = 'none';
+      const homeStandardView = document.getElementById('homeStandardView');
+      if (homeStandardView) homeStandardView.classList.remove('is-coordinator-home');
+      const coordHomeHub = document.getElementById('coordinatorHomeHub');
+      if (coordHomeHub) coordHomeHub.style.display = 'none';
+      const coordSchedBtn = document.getElementById('btnCoordScheduleObs');
+      if (coordSchedBtn) coordSchedBtn.style.display = 'none';
+      const coordHintEl = document.getElementById('homeCoordWelcomeHint');
+      if (coordHintEl) coordHintEl.style.display = 'none';
       const scheduleNavTab = document.getElementById('deskTabSchedule');
       if (scheduleNavTab) scheduleNavTab.style.display = 'none';
       const homeScheduleBanner = document.getElementById('homeScheduleBanner');
@@ -779,6 +787,14 @@
       if (mobTabInsumos) mobTabInsumos.style.display = 'none';
       if (mobMenuInsumosBtn) mobMenuInsumosBtn.style.display = 'none';
       if (heroBtn) heroBtn.style.display = 'none';
+      const homeStandardView = document.getElementById('homeStandardView');
+      const coordHomeHub = document.getElementById('coordinatorHomeHub');
+      const coordSchedBtn = document.getElementById('btnCoordScheduleObs');
+      const coordHintEl = document.getElementById('homeCoordWelcomeHint');
+      if (homeStandardView) homeStandardView.classList.remove('is-coordinator-home');
+      if (coordHomeHub) coordHomeHub.style.display = 'none';
+      if (coordSchedBtn) coordSchedBtn.style.display = 'none';
+      if (coordHintEl) coordHintEl.style.display = 'none';
       if (roleFilterGroup) roleFilterGroup.style.display = 'none';
       if (indicatorsTargetFilter) indicatorsTargetFilter.style.display = 'inline-block';
       if (indicatorsTargetBadge) indicatorsTargetBadge.style.display = 'none';
@@ -822,6 +838,10 @@
         if (deskTabHomeLabel) deskTabHomeLabel.innerText = "Início";
         heroBtn.style.display = 'inline-flex';
         heroBtnText.innerText = 'Nova observação';
+        if (homeStandardView) homeStandardView.classList.add('is-coordinator-home');
+        if (coordHomeHub) coordHomeHub.style.display = 'block';
+        if (coordSchedBtn) coordSchedBtn.style.display = 'inline-flex';
+        if (coordHintEl) coordHintEl.style.display = 'block';
       } else if (user.roleKey === 'formador') {
         if (scopeTitle) scopeTitle.innerText = 'Formadora Pedagógica:';
         if (scopeDesc) {
@@ -910,6 +930,14 @@
         if (indicatorsTargetFilter) indicatorsTargetFilter.style.display = 'none';
         if (indicatorsTargetBadge) indicatorsTargetBadge.style.display = 'none';
         if (heroBtn) heroBtn.style.display = 'none';
+      const homeStandardView = document.getElementById('homeStandardView');
+      const coordHomeHub = document.getElementById('coordinatorHomeHub');
+      const coordSchedBtn = document.getElementById('btnCoordScheduleObs');
+      const coordHintEl = document.getElementById('homeCoordWelcomeHint');
+      if (homeStandardView) homeStandardView.classList.remove('is-coordinator-home');
+      if (coordHomeHub) coordHomeHub.style.display = 'none';
+      if (coordSchedBtn) coordSchedBtn.style.display = 'none';
+      if (coordHintEl) coordHintEl.style.display = 'none';
         if (scheduleNavTab) scheduleNavTab.style.display = 'none';
         if (homeScheduleBanner) homeScheduleBanner.style.display = 'none';
         if (homeDraftsHeader) homeDraftsHeader.style.display = 'none';
@@ -950,6 +978,14 @@
           indicatorsTargetBadge.style.display = 'none';
         }
         if (heroBtn) heroBtn.style.display = 'none';
+      const homeStandardView = document.getElementById('homeStandardView');
+      const coordHomeHub = document.getElementById('coordinatorHomeHub');
+      const coordSchedBtn = document.getElementById('btnCoordScheduleObs');
+      const coordHintEl = document.getElementById('homeCoordWelcomeHint');
+      if (homeStandardView) homeStandardView.classList.remove('is-coordinator-home');
+      if (coordHomeHub) coordHomeHub.style.display = 'none';
+      if (coordSchedBtn) coordSchedBtn.style.display = 'none';
+      if (coordHintEl) coordHintEl.style.display = 'none';
         
         if (scheduleNavTab) scheduleNavTab.style.display = 'none';
         if (homeScheduleBanner) homeScheduleBanner.style.display = 'none';
