@@ -13,9 +13,9 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
   <!-- CSS Modular Desacoplado -->
   <link rel="stylesheet" href="css/01_variables.css?v=2.04">
-  <link rel="stylesheet" href="css/02_layout.css?v=2.05">
+  <link rel="stylesheet" href="css/02_layout.css?v=2.06">
   <link rel="stylesheet" href="css/03_components.css?v=2.07">
-  <link rel="stylesheet" href="css/04_screens.css?v=2.27">
+  <link rel="stylesheet" href="css/04_screens.css?v=2.28">
   <link rel="stylesheet" href="css/05_modals.css?v=2.03">
   <link rel="stylesheet" href="css/06_print.css?v=2.16">
 </head>
@@ -236,7 +236,7 @@
               <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18M3 7l9-4 9 4v14M9 21V9h6v12"/></svg>
             </span>
             <span class="coord-hub-body">
-              <span class="coord-hub-title">Escola</span>
+              <span class="coord-hub-title">Minha Escola</span>
               <span class="coord-hub-desc">Gerenciar turmas, professoras e dados da unidade</span>
             </span>
             <span class="coord-hub-chevron" aria-hidden="true">
@@ -1850,7 +1850,7 @@
     </button>
     <button class="tabbar-item" id="mobTabSchool" onclick="navigateToTab('opManagement')" style="display:none; max-width: 25%;">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18M3 7l9-4 9 4v14M9 21V9h6v12"/></svg>
-      <span class="tabbar-label">Escola</span>
+      <span class="tabbar-label">Minha Escola</span>
     </button>
     <button class="tabbar-item" id="mobTabNotes" onclick="navigateToTab('notes')" style="display:none; max-width: 25%;">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/></svg>
@@ -2098,6 +2098,21 @@
           <li><strong>Identidade Unificada:</strong> A aba principal de indicadores da Formadora passa a se chamar <em>Dados</em> no desktop e no mobile, mantendo paridade com a Coordenação.</li>
           <li><strong>Comparativo Pareado Entre Escolas:</strong> Na Lente <em>Comparar</em>, a sub-lente <em>Entre escolas</em> passa a oferecer placar A vs. B, evolução anual SVG, acordeão por dimensão/subdimensão, maiores diferenças e botão <em>Inverter</em> acima do ranking do polo.</li>
           <li><strong>Cobertura Hierárquica e Guarda RBAC:</strong> Na Lente <em>Cobertura</em>, o Quadro de Controle Bimestral ganha alternador <em>Por Escola | Por Turma</em> (iniciando por escola no polo), exibição da escola em turmas multi-UE e substituição do agendamento de turma por <em>+ Nota</em> para Formadoras.</li>
+        </ul>
+      </div>
+
+      <!-- VERSÃO 1.87 - TELA INICIAL COORDENAÇÃO SEM BARRA INFERIOR E RÓTULO MINHA ESCOLA -->
+      <div style="margin-bottom:20px; border-left:3px solid var(--primary); padding-left:14px;">
+        <div style="display:flex; align-items:center; gap:8px;">
+          <span style="font-size:14px; font-weight:800; color:var(--primary-dark);">Versão 1.87 · v8.2.53</span>
+          <span style="font-size:11px; background:#EFF6FF; color:var(--primary); padding:2px 8px; border-radius:12px; font-weight:700;">02/12/2026</span>
+        </div>
+        <div style="font-size:12px; color:var(--text-secondary); margin-top:4px;">
+          Simplificação da Tela Inicial da Coordenação e Padronização para "Minha Escola":
+        </div>
+        <ul style="font-size:12px; color:var(--text-primary); margin-top:8px; line-height:1.6; padding-left:16px;">
+          <li><strong>Remoção da Barra Inferior na Tela Inicial (Coordenação):</strong> Na visão da Coordenadora Pedagógica, a barra inferior de navegação deixa de ser exibida na Tela Inicial (onde todas as áreas já estão acessíveis pelos cartões centrais), permanecendo ativa nas demais telas para retorno e troca rápida de abas.</li>
+          <li><strong>Renomeação para "Minha Escola":</strong> Atualização unificada do rótulo <em>Escola</em> para <em>Minha Escola</em> na aba superior desktop, na barra mobile, no cartão da Tela Inicial e na sub-aba da unidade escolar.</li>
         </ul>
       </div>
 
@@ -6916,14 +6931,14 @@
 
   <!-- 2. Núcleo, Estado Global & Navegação -->
   <script src="js/core/state.js?v=2.15"></script>
-  <script src="js/core/rbac.js?v=2.05"></script>
-  <script src="js/core/navigation.js?v=2.03"></script>
+  <script src="js/core/rbac.js?v=2.06"></script>
+  <script src="js/core/navigation.js?v=2.04"></script>
 
   <!-- 3. Funcionalidades & Telas (Features) -->
   <script src="js/features/observation.js?v=2.03"></script>
   <script src="js/features/synthesis.js?v=2.16"></script>
   <script src="js/features/schedule.js?v=2.03"></script>
-  <script src="js/features/history_notes.js?v=2.17"></script>
+  <script src="js/features/history_notes.js?v=2.18"></script>
   <script src="js/features/management.js?v=2.03"></script>
   <script src="js/features/indicators.js?v=2.27"></script>
   <script src="js/features/insumos.js?v=2.03"></script>
@@ -6933,6 +6948,6 @@
   <script src="js/services/export_backup.js?v=2.17"></script>
 
   <!-- 5. Motor Automatizado de Auditoria Modular (12 Módulos Canônicos) -->
-  <script src="js/audit/audit_engine.js?v=2.17"></script>
+  <script src="js/audit/audit_engine.js?v=2.18"></script>
 </body>
 </html>

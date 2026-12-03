@@ -520,6 +520,10 @@
       const homeDraftsContainer = document.getElementById('homeDraftsContainer');
       if (homeDraftsContainer) homeDraftsContainer.innerHTML = '';
 
+      if (document.body) document.body.classList.remove('coord-home-no-tabbar');
+      const mainTabbarLogout = document.getElementById('mainMobileTabbar') || document.querySelector('.mobile-tabbar');
+      if (mainTabbarLogout) mainTabbarLogout.style.display = '';
+
       document.getElementById('modalLoginScreen').classList.add('active');
     }
 
@@ -1043,7 +1047,7 @@
       if (user.roleKey === 'coordenador') {
         if (opNavTab) {
           opNavTab.style.display = 'flex';
-          if (opNavLabel) opNavLabel.innerText = 'Escola';
+          if (opNavLabel) opNavLabel.innerText = 'Minha Escola';
         }
         if (homeOpCard) {
           homeOpCard.style.display = 'none';
@@ -1052,7 +1056,7 @@
           mobMenuOpBtn.style.display = 'flex';
           if (mobMenuOpText) mobMenuOpText.innerText = 'Gestão da Minha Escola';
         }
-        if (pedagUnitsLabel) pedagUnitsLabel.innerHTML = '<span class="pedag-tab-full-text">Minha Escola</span><span class="pedag-tab-mobile-text">Escola</span>';
+        if (pedagUnitsLabel) pedagUnitsLabel.innerHTML = '<span class="pedag-tab-full-text">Minha Escola</span><span class="pedag-tab-mobile-text">Minha Escola</span>';
         if (pedagClassesLabel) pedagClassesLabel.innerHTML = '<span class="pedag-tab-full-text">Turmas & Regência</span><span class="pedag-tab-mobile-text">Turmas</span>';
         if (pedagTeamLabel) pedagTeamLabel.innerHTML = '<span class="pedag-tab-full-text">Docentes da UE</span><span class="pedag-tab-mobile-text">Docentes</span>';
         if (pedagExportsTab) pedagExportsTab.style.display = 'none';
@@ -1221,6 +1225,9 @@
       syncSecondaryModulesToggleUI();
       if (typeof updateMobileTabbarForRole === 'function') {
         updateMobileTabbarForRole(user);
+      }
+      if (typeof syncMainMobileTabbarVisibility === 'function') {
+        syncMainMobileTabbarVisibility(user);
       }
     }
 

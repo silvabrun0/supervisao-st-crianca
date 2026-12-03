@@ -4293,15 +4293,23 @@
                 toggleDesktopSecondaryModules(false);
               }
 
-              // v1.82: Validação da barra mobile de 4 abas por perfil e alternador no Histórico
+              // v1.82 / v1.87: Validação da barra mobile de 4 abas, ocultação na Home da Coordenadora e rótulo "Minha Escola"
               selectUserAccount('mariana');
+              const mainMobTabbarEl = document.getElementById('mainMobileTabbar');
+              if (!mainMobTabbarEl || mainMobTabbarEl.style.display !== 'none' || !document.body.classList.contains('coord-home-no-tabbar')) {
+                throw new Error('v1.87: #mainMobileTabbar deve permanecer oculto na Tela Inicial da Coordenadora (coord-home-no-tabbar)');
+              }
               const visibleMobTabsCoord = Array.from(document.querySelectorAll('#mainMobileTabbar .tabbar-item')).filter(b => b.style.display !== 'none').length;
               if (visibleMobTabsCoord !== 4) {
-                throw new Error(`v1.82: Coordenadora deve possuir exatamente 4 abas na barra mobile (obtido: ${visibleMobTabsCoord})`);
+                throw new Error(`v1.82: Coordenadora deve possuir exatamente 4 abas configuradas na barra mobile (obtido: ${visibleMobTabsCoord})`);
+              }
+              const mobSchoolLabelText = document.querySelector('#mobTabSchool .tabbar-label')?.innerText?.trim();
+              if (mobSchoolLabelText !== 'Minha Escola') {
+                throw new Error(`v1.87: Rótulo esperado em #mobTabSchool é "Minha Escola", obtido: "${mobSchoolLabelText}"`);
               }
               const visibleDeskTabsCoord = Array.from(document.querySelectorAll('.desktop-nav .nav-link')).filter(b => b.style.display !== 'none').map(b => b.textContent.trim());
-              if (visibleDeskTabsCoord.length !== 5 || visibleDeskTabsCoord.join('|') !== 'Início|Dados|Histórico|Feedback e Apoio|Escola') {
-                throw new Error(`Coordenadora deve possuir exatamente 5 abas no desktop (Início|Dados|Histórico|Feedback e Apoio|Escola), obtido: ${visibleDeskTabsCoord.join('|')}`);
+              if (visibleDeskTabsCoord.length !== 5 || visibleDeskTabsCoord.join('|') !== 'Início|Dados|Histórico|Feedback e Apoio|Minha Escola') {
+                throw new Error(`Coordenadora deve possuir exatamente 5 abas no desktop (Início|Dados|Histórico|Feedback e Apoio|Minha Escola), obtido: ${visibleDeskTabsCoord.join('|')}`);
               }
               const homeOpCardCoord = document.getElementById('homeOpManagementCard');
               if (homeOpCardCoord && homeOpCardCoord.style.display !== 'none') {
@@ -4356,24 +4364,43 @@
                 if (!scr || !scr.classList.contains('active')) {
                   throw new Error(`v1.85: Clique em #${hr.btnId} não ativou #${hr.screenId}`);
                 }
+                if (mainMobTabbarEl.style.display === 'none' || document.body.classList.contains('coord-home-no-tabbar')) {
+                  throw new Error(`v1.87: #mainMobileTabbar deve ser restaurado ao sair da Tela Inicial para #${hr.screenId}`);
+                }
               }
               const schoolHubBtn = document.getElementById('coordHubBtnSchool');
               if (!schoolHubBtn) throw new Error('v1.85: Botão #coordHubBtnSchool não encontrado');
+              const schoolHubTitle = schoolHubBtn.querySelector('.coord-hub-title')?.innerText?.trim();
+              if (schoolHubTitle !== 'Minha Escola') {
+                throw new Error(`v1.87: Cartão #coordHubBtnSchool deve exibir "Minha Escola", obtido: "${schoolHubTitle}"`);
+              }
               schoolHubBtn.click();
               const gestaoViewCheck = document.getElementById('homeGestaoView');
               if (!gestaoViewCheck || gestaoViewCheck.style.display !== 'block') {
                 throw new Error('v1.85: Clique em #coordHubBtnSchool não exibiu #homeGestaoView');
               }
+              if (mainMobTabbarEl.style.display === 'none' || document.body.classList.contains('coord-home-no-tabbar')) {
+                throw new Error('v1.87: #mainMobileTabbar deve permanecer habilitado na aba Minha Escola (#homeGestaoView)');
+              }
               navigateToTab('home');
+              if (mainMobTabbarEl.style.display !== 'none' || !document.body.classList.contains('coord-home-no-tabbar')) {
+                throw new Error('v1.87: Retornar à Home da Coordenadora deve ocultar #mainMobileTabbar novamente');
+              }
 
               // Isolamento em outros perfis (Formadora e Núcleo de EI)
               selectUserAccount('clarice');
               if (coordHubEl.style.display !== 'none' || coordSchedBtnEl.style.display !== 'none' || coordHomeViewEl.classList.contains('is-coordinator-home')) {
                 throw new Error('v1.85: Elementos exclusivos da Home do Coordenador vazaram para Formadora');
               }
+              if (mainMobTabbarEl.style.display === 'none' || document.body.classList.contains('coord-home-no-tabbar')) {
+                throw new Error('v1.87: Ocultação da barra inferior vazou para a Home da Formadora');
+              }
               selectUserAccount('helena');
               if (coordHubEl.style.display !== 'none' || coordSchedBtnEl.style.display !== 'none' || coordHomeViewEl.classList.contains('is-coordinator-home')) {
                 throw new Error('v1.85: Elementos exclusivos da Home do Coordenador vazaram para Núcleo de EI');
+              }
+              if (mainMobTabbarEl.style.display === 'none' || document.body.classList.contains('coord-home-no-tabbar')) {
+                throw new Error('v1.87: Ocultação da barra inferior vazou para a Home do Núcleo de EI');
               }
               selectUserAccount('mariana');
               navigateToTab('home');
@@ -4503,10 +4530,10 @@
               logger.log('Modal #modalHomeSchedules, encadeamentos e integridade sticky mobile validados (v1.86)', true);
 
               // Validação do card da versão atual no modal de changelog
-              if (!modalChg.innerHTML.includes('Versão 1.86')) {
-                throw new Error('#modalChangelog não contém o card descritivo da Versão 1.86');
+              if (!modalChg.innerHTML.includes('Versão 1.87')) {
+                throw new Error('#modalChangelog não contém o card descritivo da Versão 1.87');
               }
-              logger.log('Asserção de Integridade do Registro da Versão 1.86 (v8.2.52)', true);
+              logger.log('Asserção de Integridade do Registro da Versão 1.87 (v8.2.53)', true);
             } catch (e) {
               logger.log('Erro de execução no módulo navegacao_layout', false, e.message);
             }

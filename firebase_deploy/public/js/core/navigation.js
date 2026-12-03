@@ -102,7 +102,7 @@
         showSlot('mobTabHome', 'Início', '25%');
         showSlot('mobTabDiag', 'Dados', '25%');
         showSlot('mobTabHist', 'Histórico', '25%');
-        showSlot('mobTabSchool', 'Escola', '25%');
+        showSlot('mobTabSchool', 'Minha Escola', '25%');
       } else if (curUser.roleKey === 'formador') {
         showSlot('mobTabHome', 'Polo', '25%');
         showSlot('mobTabDiag', 'Dados', '25%');
@@ -120,6 +120,30 @@
         showSlot('mobTabDiag', 'Dados', '33.33%');
         showSlot('mobTabMenu', 'Mais', '33.33%');
       }
+    }
+
+    function isCoordinatorOnHomeScreen(user) {
+      const curUser = user || (typeof getCurrentUser === 'function' ? getCurrentUser() : null);
+      if (!curUser || curUser.roleKey !== 'coordenador') return false;
+      const homeScreen = document.getElementById('screenHome');
+      if (!homeScreen || !homeScreen.classList.contains('active')) return false;
+      const homeGestaoView = document.getElementById('homeGestaoView');
+      if (homeGestaoView && homeGestaoView.style.display === 'block') return false;
+      return true;
+    }
+
+    function syncMainMobileTabbarVisibility(user) {
+      const hideForCoordHome = isCoordinatorOnHomeScreen(user);
+      if (document.body) {
+        document.body.classList.toggle('coord-home-no-tabbar', hideForCoordHome);
+      }
+      const mainTabbar = document.getElementById('mainMobileTabbar') || document.querySelector('.mobile-tabbar');
+      if (!mainTabbar) return;
+      const isActiveObs = Boolean(
+        (document.body && document.body.classList.contains('obs-active-mode')) ||
+        document.getElementById('screenActiveObs')?.classList.contains('active')
+      );
+      mainTabbar.style.display = (isActiveObs || hideForCoordHome) ? 'none' : '';
     }
 
     function navigateToTab(tabName, subFilter = null, options = {}) {
@@ -315,9 +339,8 @@
         if (targetScreenEl) targetScreenEl.classList.add('active');
       }
 
-      // Restaura barra inferior principal e oculta barra de dimensões / FAB
-      const mainTabbar = document.getElementById('mainMobileTabbar') || document.querySelector('.mobile-tabbar');
-      if (mainTabbar) mainTabbar.style.display = '';
+      // Restaura barra inferior principal (mantendo-a oculta na Tela Inicial da Coordenadora) e oculta barra de dimensões / FAB
+      syncMainMobileTabbarVisibility(user);
       const dimBottomBar = document.getElementById('dimBottomBar');
       if (dimBottomBar) dimBottomBar.style.display = 'none';
       const fabContainer = document.getElementById('fabActiveObsContainer');

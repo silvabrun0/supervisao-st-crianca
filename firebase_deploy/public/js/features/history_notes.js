@@ -637,6 +637,10 @@
           coordSchedBtnHist.style.cursor = 'pointer';
         }
       }
+
+      if (typeof syncMainMobileTabbarVisibility === 'function') {
+        syncMainMobileTabbarVisibility(user);
+      }
     }
 
     function computeSimpleObsPct(obsList, activeSections) {

@@ -571,6 +571,13 @@
       .is-coordinator-home #homeScheduledSection {
         display: none !important;
       }
+      body.coord-home-no-tabbar .main-wrapper {
+        padding-bottom: 24px;
+      }
+    }
+    body.coord-home-no-tabbar #mainMobileTabbar,
+    body.coord-home-no-tabbar .mobile-tabbar {
+      display: none !important;
     }
     @media (max-width: 639px) {
       .is-coordinator-home .home-welcome-cta-wrap {
