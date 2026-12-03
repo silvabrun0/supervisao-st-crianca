@@ -327,6 +327,84 @@
       });
     }
 
+    function configureHomeHubForRole(user) {
+      if (!user) return;
+      const isFormador = user.roleKey === 'formador';
+      const cardsConfig = isFormador
+        ? [
+            {
+              id: 'coordHubBtnIndicators',
+              title: 'Dados',
+              desc: 'Ver gráficos, comparativos e cobertura do polo',
+              tab: 'indicators',
+              svg: '<line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/>'
+            },
+            {
+              id: 'coordHubBtnHistory',
+              title: 'Encaminhamentos',
+              desc: 'Registrar e acompanhar orientações formativas',
+              tab: 'notes',
+              svg: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/>'
+            },
+            {
+              id: 'coordHubBtnSupportFeedback',
+              title: 'Meu Polo',
+              desc: 'Gerenciar escolas, turmas e coordenações do polo',
+              tab: 'opManagement',
+              svg: '<path d="M3 21h18"/><path d="M5 21V7l7-4 7 4v14"/><path d="M9 21v-6h6v6"/>'
+            },
+            {
+              id: 'coordHubBtnSchool',
+              title: 'Matrizes de Referência',
+              desc: 'Consultar e baixar instrumentos oficiais em PDF',
+              tab: 'refDocs',
+              svg: '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>'
+            }
+          ]
+        : [
+            {
+              id: 'coordHubBtnIndicators',
+              title: 'Dados',
+              desc: 'Ver gráficos, médias e resultados da escola',
+              tab: 'indicators',
+              svg: '<line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/>'
+            },
+            {
+              id: 'coordHubBtnHistory',
+              title: 'Histórico',
+              desc: 'Consultar observações feitas e ocorrências',
+              tab: 'history',
+              svg: '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>'
+            },
+            {
+              id: 'coordHubBtnSupportFeedback',
+              title: 'Feedback e Apoio',
+              desc: 'Preparar devolutivas e plano de apoio às docentes',
+              tab: 'supportFeedback',
+              svg: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>'
+            },
+            {
+              id: 'coordHubBtnSchool',
+              title: 'Minha Escola',
+              desc: 'Gerenciar turmas, professoras e dados da unidade',
+              tab: 'opManagement',
+              svg: '<path d="M3 21h18"/><path d="M5 21V7l7-4 7 4v14"/><path d="M9 21v-6h6v6"/>'
+            }
+          ];
+
+      cardsConfig.forEach(cfg => {
+        const btn = document.getElementById(cfg.id);
+        if (!btn) return;
+        const titleEl = btn.querySelector('.coord-hub-title');
+        const descEl = btn.querySelector('.coord-hub-desc');
+        const iconEl = btn.querySelector('.coord-hub-icon svg');
+        if (titleEl) titleEl.innerText = cfg.title;
+        if (descEl) descEl.innerText = cfg.desc;
+        if (iconEl && cfg.svg) iconEl.innerHTML = cfg.svg;
+        btn.onclick = () => navigateToTab(cfg.tab);
+      });
+    }
+
     function renderHomeScreen() {
       checkAndAutoArchive(true);
       const scopedObs = getScopedObservations();
@@ -349,8 +427,12 @@
 
       const isGestao = isNucleoEI(user);
       const isCoord = user.roleKey === 'coordenador';
+      const isFormador = user.roleKey === 'formador';
+      const useGuidedHome = isCoord || isFormador;
       const coordHomeHub = document.getElementById('coordinatorHomeHub');
       const coordSchedBtn = document.getElementById('btnCoordScheduleObs');
+      const formNewNoteBtn = document.getElementById('btnFormadoraNewNoteHero');
+      const formCompareBtn = document.getElementById('btnFormadoraCompareHero');
       const coordHintEl = document.getElementById('homeCoordWelcomeHint');
       const homeStandardView = document.getElementById('homeStandardView');
       const homeGestaoView = document.getElementById('homeGestaoView');
@@ -362,11 +444,14 @@
 
       if (homeStandardView) {
         homeStandardView.style.display = isGestao ? 'none' : 'block';
-        homeStandardView.classList.toggle('is-coordinator-home', isCoord);
+        homeStandardView.classList.toggle('is-coordinator-home', useGuidedHome);
       }
-      if (coordHomeHub) coordHomeHub.style.display = isCoord ? 'block' : 'none';
+      if (coordHomeHub) coordHomeHub.style.display = useGuidedHome ? 'block' : 'none';
+      if (useGuidedHome && typeof configureHomeHubForRole === 'function') configureHomeHubForRole(user);
       if (coordSchedBtn) coordSchedBtn.style.display = isCoord ? 'inline-flex' : 'none';
-      if (coordHintEl) coordHintEl.style.display = isCoord ? 'block' : 'none';
+      if (formNewNoteBtn) formNewNoteBtn.style.display = isFormador ? 'inline-flex' : 'none';
+      if (formCompareBtn) formCompareBtn.style.display = isFormador ? 'inline-flex' : 'none';
+      if (coordHintEl) coordHintEl.style.display = useGuidedHome ? 'block' : 'none';
       if (homeGestaoView) {
         homeGestaoView.style.display = isGestao ? 'block' : 'none';
         if (isGestao && (!appState.currentPedagSubTab || appState.currentPedagSubTab === 'rubrics')) {
@@ -403,7 +488,7 @@
           draftsSection.style.display = 'block';
         }
       }
-      if (homeOpCard && (user.roleKey === 'coordenador' || (user.roleKey === 'formador' && !secondaryOn))) {
+      if (homeOpCard && useGuidedHome) {
         homeOpCard.style.display = 'none';
       }
 

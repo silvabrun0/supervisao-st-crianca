@@ -2447,6 +2447,37 @@
               appState.notes = (appState.notes || []).filter(n => n.id !== createdEnc.id);
               logger.log('v1.82: Dashboard do polo e fluxo de encaminhamentos formativos da Formadora validados', true);
 
+              // Filtro por Coordenador(a) na aba Dados (Visão de Formador)
+              navigateToTab('indicators');
+              const indTeacherLabel = document.getElementById('indicatorsTeacherLabel');
+              const indTeacherSelect = document.getElementById('indicatorsTeacherFilter');
+              const indMemberSelect = document.getElementById('indicatorsMemberFilter');
+              if (!indTeacherLabel || indTeacherLabel.innerText.trim() !== 'Coordenador(a)') {
+                throw new Error(`Filtro 3B na visão de Formador exibiu rótulo "${indTeacherLabel ? indTeacherLabel.innerText.trim() : 'ausente'}" em vez de "Coordenador(a)"`);
+              }
+              const firstOptText = indTeacherSelect && indTeacherSelect.options && indTeacherSelect.options[0]
+                ? indTeacherSelect.options[0].textContent.trim()
+                : '';
+              if (firstOptText !== 'Todos os coordenadores') {
+                throw new Error(`Opção padrão do filtro 3B na visão de Formador exibiu "${firstOptText}" em vez de "Todos os coordenadores"`);
+              }
+              const firstCoordOpt = Array.from(indTeacherSelect.options || []).find(o => o.value && o.value !== 'ALL');
+              if (firstCoordOpt) {
+                indTeacherSelect.value = firstCoordOpt.value;
+                if (typeof onIndicatorsTeacherChange === 'function') {
+                  onIndicatorsTeacherChange();
+                } else {
+                  if (indMemberSelect) indMemberSelect.value = 'ALL';
+                  renderIndicatorsScreen();
+                }
+                if (indMemberSelect && indMemberSelect.value !== 'ALL') {
+                  throw new Error('Selecionar coordenador(a) não limpou #indicatorsMemberFilter para ALL');
+                }
+                indTeacherSelect.value = 'ALL';
+                renderIndicatorsScreen();
+              }
+              logger.log('Filtro por Coordenador(a) na aba Dados (visão de Formador) validado', true);
+
               // Modo secundário desktop: testes da Matriz de Coordenação
               if (typeof toggleDesktopSecondaryModules === 'function') {
                 toggleDesktopSecondaryModules(true);
@@ -4387,13 +4418,43 @@
                 throw new Error('v1.87: Retornar à Home da Coordenadora deve ocultar #mainMobileTabbar novamente');
               }
 
-              // Isolamento em outros perfis (Formadora e Núcleo de EI)
+              // v1.88: Mimetização da Tela Inicial guiada na Formadora (clarice) e isolamento no Núcleo de EI (helena)
               selectUserAccount('clarice');
-              if (coordHubEl.style.display !== 'none' || coordSchedBtnEl.style.display !== 'none' || coordHomeViewEl.classList.contains('is-coordinator-home')) {
-                throw new Error('v1.85: Elementos exclusivos da Home do Coordenador vazaram para Formadora');
+              navigateToTab('home');
+              const formNewNoteHeroEl = document.getElementById('btnFormadoraNewNoteHero');
+              const formCompareHeroEl = document.getElementById('btnFormadoraCompareHero');
+              const formHeroNewObsEl = document.getElementById('btnNewObsHero');
+              const formHomeOpCardEl = document.getElementById('homeOpManagementCard');
+              if (!coordHomeViewEl.classList.contains('is-coordinator-home') || coordHubEl.style.display === 'none') {
+                throw new Error('v1.88: Home guiada (.is-coordinator-home e #coordinatorHomeHub) não foi ativada para Formadora');
               }
+              if (!formNewNoteHeroEl || formNewNoteHeroEl.style.display === 'none' || !formCompareHeroEl || formCompareHeroEl.style.display === 'none') {
+                throw new Error('v1.88: Botões principais da Formadora (#btnFormadoraNewNoteHero / #btnFormadoraCompareHero) não estão visíveis na Home');
+              }
+              if (coordSchedBtnEl.style.display !== 'none') {
+                throw new Error('v1.88: #btnCoordScheduleObs deve permanecer oculto na Home da Formadora');
+              }
+              if (formHeroNewObsEl && formHeroNewObsEl.style.display !== 'none') {
+                throw new Error('v1.88: #btnNewObsHero deve permanecer oculto por padrão na Home da Formadora');
+              }
+              const formHubTitles = Array.from(coordHubEl.querySelectorAll('.coord-hub-title')).map(el => el.innerText.trim());
+              if (formHubTitles.join('|') !== 'Dados|Encaminhamentos|Meu Polo|Matrizes de Referência') {
+                throw new Error(`v1.88: Cartões do hub da Formadora inválidos: ${formHubTitles.join('|')}`);
+              }
+              if (formHomeOpCardEl && formHomeOpCardEl.style.display !== 'none') {
+                throw new Error('v1.88: #homeOpManagementCard deve permanecer oculto na Home da Formadora');
+              }
+              if (mainMobTabbarEl.style.display !== 'none' || !document.body.classList.contains('coord-home-no-tabbar')) {
+                throw new Error('v1.88: Barra inferior mobile deve ficar oculta na Tela Inicial da Formadora');
+              }
+              const formWelcomeStripEl = document.getElementById('homeWelcomeStrip');
+              const formHomeText = `${formWelcomeStripEl ? formWelcomeStripEl.innerText : ''} ${coordHubEl.innerText || ''}`;
+              if (typeof bannedHomeEmojis !== 'undefined' && bannedHomeEmojis.test(formHomeText)) {
+                throw new Error('v1.88: Emojis proibidos detectados na Home da Formadora');
+              }
+              document.getElementById('coordHubBtnIndicators')?.click();
               if (mainMobTabbarEl.style.display === 'none' || document.body.classList.contains('coord-home-no-tabbar')) {
-                throw new Error('v1.87: Ocultação da barra inferior vazou para a Home da Formadora');
+                throw new Error('v1.88: Barra inferior mobile não foi restaurada ao sair da Home da Formadora');
               }
               selectUserAccount('helena');
               if (coordHubEl.style.display !== 'none' || coordSchedBtnEl.style.display !== 'none' || coordHomeViewEl.classList.contains('is-coordinator-home')) {

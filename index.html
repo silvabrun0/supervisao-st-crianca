@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8">
@@ -182,6 +182,24 @@
               </span>
             </span>
             <span class="coord-cta-count-pill" id="btnCoordScheduleCountPill" style="display:none;">0</span>
+          </button>
+          <button type="button" class="btn hero-btn home-primary-cta" id="btnFormadoraNewNoteHero" onclick="openFormadoraNoteForSchool('', '')" style="display:none;">
+            <span class="coord-cta-icon-box" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            </span>
+            <span class="coord-cta-text-group">
+              <span class="coord-cta-title">Novo encaminhamento</span>
+              <span class="coord-cta-subtext">Registrar orientação formativa para escola</span>
+            </span>
+          </button>
+          <button type="button" class="btn btn-secondary coord-schedule-cta" id="btnFormadoraCompareHero" onclick="openFormadoraCompareView('coordinators')" style="display:none;">
+            <span class="coord-cta-icon-box is-secondary" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+            </span>
+            <span class="coord-cta-text-group">
+              <span class="coord-cta-title">Comparar escolas</span>
+              <span class="coord-cta-subtext">Ver ranking e comparativo do polo</span>
+            </span>
           </button>
         </div>
       </div>
@@ -1479,7 +1497,7 @@
             <option value="Creche IV / Pré-escola Inicial">3 anos a 3 anos e 11 meses (Creche IV / Pré-escola Inicial)</option>
             <option value="Pré-escola 1">4 anos a 4 anos e 11 meses (Pré-escola 1)</option>
             <option value="Pré-escola 2">5 anos a 5 anos e 11 meses (Pré-escola 2)</option>
-            <option value="Turma Multietapa (Multiada)">Turma Multietapa (Multiada)</option>
+            <option value="Turma Multietapa (Multiseriada)">Turma Multietapa (Multiseriada)</option>
           </select>
         </div>
         <div class="filter-field-col">
@@ -2113,6 +2131,22 @@
         <ul style="font-size:12px; color:var(--text-primary); margin-top:8px; line-height:1.6; padding-left:16px;">
           <li><strong>Remoção da Barra Inferior na Tela Inicial (Coordenação):</strong> Na visão da Coordenadora Pedagógica, a barra inferior de navegação deixa de ser exibida na Tela Inicial (onde todas as áreas já estão acessíveis pelos cartões centrais), permanecendo ativa nas demais telas para retorno e troca rápida de abas.</li>
           <li><strong>Renomeação para "Minha Escola":</strong> Atualização unificada do rótulo <em>Escola</em> para <em>Minha Escola</em> na aba superior desktop, na barra mobile, no cartão da Tela Inicial e na sub-aba da unidade escolar.</li>
+        </ul>
+      </div>
+
+      <!-- VERSÃO 1.88 - MIMETIZAÇÃO DA TELA INICIAL DA COORDENADORA PARA A FORMADORA -->
+      <div style="margin-bottom:20px; border-left:3px solid var(--primary); padding-left:14px;">
+        <div style="display:flex; align-items:center; gap:8px;">
+          <span style="font-size:14px; font-weight:800; color:var(--primary-dark);">Versão 1.88 · v8.2.54</span>
+          <span style="font-size:11px; background:#EFF6FF; color:var(--primary); padding:2px 8px; border-radius:12px; font-weight:700;">03/12/2026</span>
+        </div>
+        <div style="font-size:12px; color:var(--text-secondary); margin-top:4px;">
+          Mimetização da Tela Inicial (Pós-Login) da Coordenadora para a Formadora:
+        </div>
+        <ul style="font-size:12px; color:var(--text-primary); margin-top:8px; line-height:1.6; padding-left:16px;">
+          <li><strong>Cabeçalho Guiado e CTAs Principais:</strong> A Tela Inicial da Formadora passa a exibir o bloco superior fixo no celular com dois botões de ação principais (<em>Novo encaminhamento</em> e <em>Comparar escolas</em>), preservando a trava de módulos secundários em <em>Avaliar coordenação</em>.</li>
+          <li><strong>Hub Guiado 2×2:</strong> Reaproveitamento dinâmico do hub central com acesso rápido a <em>Dados</em>, <em>Encaminhamentos</em>, <em>Meu Polo</em> e <em>Matrizes de Referência</em>, ocultando o cartão redundante de gestão e mantendo o resumo executivo do polo logo abaixo.</li>
+          <li><strong>Barra Inferior Mobile Oculta na Home:</strong> No celular, a barra inferior permanece oculta na Tela Inicial da Formadora e é restaurada automaticamente ao acessar qualquer subtela pelo hub.</li>
         </ul>
       </div>
 
@@ -6286,7 +6320,7 @@
           <option value="3 anos a 3 anos e 11 meses (Creche IV / Pré-escola Inicial)">3 anos a 3 anos e 11 meses (Creche IV / Pré-escola Inicial)</option>
           <option value="4 anos a 4 anos e 11 meses (Pré-escola 1)" selected>4 anos a 4 anos e 11 meses (Pré-escola 1)</option>
           <option value="5 anos a 5 anos e 11 meses (Pré-escola 2)">5 anos a 5 anos e 11 meses (Pré-escola 2)</option>
-          <option value="Turma Multietapa (Multiada)">Turma Multietapa (Multiada)</option>
+          <option value="Turma Multietapa (Multiseriada)">Turma Multietapa (Multiseriada)</option>
         </select>
       </div>
 

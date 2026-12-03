@@ -124,7 +124,7 @@
 
     function isCoordinatorOnHomeScreen(user) {
       const curUser = user || (typeof getCurrentUser === 'function' ? getCurrentUser() : null);
-      if (!curUser || curUser.roleKey !== 'coordenador') return false;
+      if (!curUser || (curUser.roleKey !== 'coordenador' && curUser.roleKey !== 'formador')) return false;
       const homeScreen = document.getElementById('screenHome');
       if (!homeScreen || !homeScreen.classList.contains('active')) return false;
       const homeGestaoView = document.getElementById('homeGestaoView');

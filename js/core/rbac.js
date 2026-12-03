@@ -505,6 +505,10 @@
       if (coordHomeHub) coordHomeHub.style.display = 'none';
       const coordSchedBtn = document.getElementById('btnCoordScheduleObs');
       if (coordSchedBtn) coordSchedBtn.style.display = 'none';
+      const formNewNoteBtn = document.getElementById('btnFormadoraNewNoteHero');
+      if (formNewNoteBtn) formNewNoteBtn.style.display = 'none';
+      const formCompareBtn = document.getElementById('btnFormadoraCompareHero');
+      if (formCompareBtn) formCompareBtn.style.display = 'none';
       const coordHintEl = document.getElementById('homeCoordWelcomeHint');
       if (coordHintEl) coordHintEl.style.display = 'none';
       const coordSchedCountPill = document.getElementById('btnCoordScheduleCountPill');
@@ -804,6 +808,10 @@
       if (homeStandardView) homeStandardView.classList.remove('is-coordinator-home');
       if (coordHomeHub) coordHomeHub.style.display = 'none';
       if (coordSchedBtn) coordSchedBtn.style.display = 'none';
+      const formNewNoteBtn = document.getElementById('btnFormadoraNewNoteHero');
+      if (formNewNoteBtn) formNewNoteBtn.style.display = 'none';
+      const formCompareBtn = document.getElementById('btnFormadoraCompareHero');
+      if (formCompareBtn) formCompareBtn.style.display = 'none';
       if (coordHintEl) coordHintEl.style.display = 'none';
       const coordSchedCountPill = document.getElementById('btnCoordScheduleCountPill');
       if (coordSchedCountPill) {
@@ -891,6 +899,11 @@
         if (deskTabDiagLabel) deskTabDiagLabel.innerText = 'Dados';
         if (heroBtn) heroBtn.style.display = secondaryOn ? 'inline-flex' : 'none';
         if (heroBtnText) heroBtnText.innerText = 'Avaliar coordenação';
+        if (homeStandardView) homeStandardView.classList.add('is-coordinator-home');
+        if (coordHomeHub) coordHomeHub.style.display = 'block';
+        if (coordHintEl) coordHintEl.style.display = 'block';
+        if (formNewNoteBtn) formNewNoteBtn.style.display = 'inline-flex';
+        if (formCompareBtn) formCompareBtn.style.display = 'inline-flex';
       } else if (isNucleoEI(user)) {
         if (scopeTitle) scopeTitle.innerText = 'Coordenadora do Núcleo de EI:';
         if (scopeDesc) scopeDesc.innerText = `Governança global da rede municipal SerTão Criança. Acesso onisciente a todas as 32 UEs, consolidados municipais, gestão de polos, atribuição de formadores e rubricas.`;
@@ -954,6 +967,10 @@
       if (homeStandardView) homeStandardView.classList.remove('is-coordinator-home');
       if (coordHomeHub) coordHomeHub.style.display = 'none';
       if (coordSchedBtn) coordSchedBtn.style.display = 'none';
+      const formNewNoteBtn = document.getElementById('btnFormadoraNewNoteHero');
+      if (formNewNoteBtn) formNewNoteBtn.style.display = 'none';
+      const formCompareBtn = document.getElementById('btnFormadoraCompareHero');
+      if (formCompareBtn) formCompareBtn.style.display = 'none';
       if (coordHintEl) coordHintEl.style.display = 'none';
       const coordSchedCountPill = document.getElementById('btnCoordScheduleCountPill');
       if (coordSchedCountPill) {
@@ -1008,6 +1025,10 @@
       if (homeStandardView) homeStandardView.classList.remove('is-coordinator-home');
       if (coordHomeHub) coordHomeHub.style.display = 'none';
       if (coordSchedBtn) coordSchedBtn.style.display = 'none';
+      const formNewNoteBtn = document.getElementById('btnFormadoraNewNoteHero');
+      if (formNewNoteBtn) formNewNoteBtn.style.display = 'none';
+      const formCompareBtn = document.getElementById('btnFormadoraCompareHero');
+      if (formCompareBtn) formCompareBtn.style.display = 'none';
       if (coordHintEl) coordHintEl.style.display = 'none';
       const coordSchedCountPill = document.getElementById('btnCoordScheduleCountPill');
       if (coordSchedCountPill) {
@@ -1076,10 +1097,7 @@
           if (opNavLabel) opNavLabel.innerText = 'Meu Polo';
         }
         if (homeOpCard) {
-          homeOpCard.style.display = 'block';
-          if (homeOpTitle) homeOpTitle.innerText = 'Gestão do Polo Regional';
-          if (homeOpSubtitle) homeOpSubtitle.innerText = `Supervisão territorial das escolas e coordenações do ${user.school}.`;
-          if (homeOpBtn) homeOpBtn.innerText = 'Acessar Gestão do Polo';
+          homeOpCard.style.display = 'none';
         }
         if (mobMenuOpBtn) {
           mobMenuOpBtn.style.display = 'flex';
