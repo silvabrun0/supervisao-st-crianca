@@ -895,7 +895,7 @@
           }
         }
         if (indicatorsTargetBadge) indicatorsTargetBadge.style.display = 'none';
-        if (deskTabHomeLabel) deskTabHomeLabel.innerText = secondaryOn ? "Início" : "Meu Polo";
+        if (deskTabHomeLabel) deskTabHomeLabel.innerText = "Início";
         if (deskTabDiagLabel) deskTabDiagLabel.innerText = 'Dados';
         if (heroBtn) heroBtn.style.display = secondaryOn ? 'inline-flex' : 'none';
         if (heroBtnText) heroBtnText.innerText = 'Avaliar coordenação';

@@ -104,7 +104,7 @@
         showSlot('mobTabHist', 'Histórico', '25%');
         showSlot('mobTabSchool', 'Minha Escola', '25%');
       } else if (curUser.roleKey === 'formador') {
-        showSlot('mobTabHome', 'Polo', '25%');
+        showSlot('mobTabHome', 'Início', '25%');
         showSlot('mobTabDiag', 'Dados', '25%');
         showSlot('mobTabNotes', 'Notas', '25%');
         showSlot('mobTabMenu', 'Menu', '25%');

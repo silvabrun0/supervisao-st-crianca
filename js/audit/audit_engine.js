@@ -323,7 +323,7 @@
 
               appState.currentUserKey = 'clarice';
               applyUserRoleUI();
-              const expectedClariceHomeLabel = (typeof areSecondaryModulesActive === 'function' && areSecondaryModulesActive()) ? 'Início' : 'Meu Polo';
+              const expectedClariceHomeLabel = 'Início';
               if (homeTabLabel.innerText !== expectedClariceHomeLabel) {
                 throw new Error(`Rótulo da 1ª aba deveria ser "${expectedClariceHomeLabel}" para Clarice, mas consta "${homeTabLabel.innerText}"`);
               }
@@ -2429,8 +2429,8 @@
               selectUserAccount('clarice');
               if (typeof renderHomeScreen === 'function') renderHomeScreen();
               const formDash = document.getElementById('formadoraHomeDashboard');
-              if (!formDash || formDash.style.display === 'none') {
-                throw new Error('v1.82: Dashboard executivo do polo para Formadora não exibido na Home');
+              if (formDash && formDash.style.display !== 'none') {
+                throw new Error('v1.82: #formadoraHomeDashboard deveria permanecer oculto na Home da Formadora');
               }
               navigateToTab('notes');
               const schoolSel = document.getElementById('formadoraNoteSchoolSelect');
@@ -4443,6 +4443,10 @@
               }
               if (formHomeOpCardEl && formHomeOpCardEl.style.display !== 'none') {
                 throw new Error('v1.88: #homeOpManagementCard deve permanecer oculto na Home da Formadora');
+              }
+              const formDashHomeEl = document.getElementById('formadoraHomeDashboard');
+              if (formDashHomeEl && (formDashHomeEl.style.display !== 'none' || formDashHomeEl.innerHTML.trim() !== '')) {
+                throw new Error('v1.88: #formadoraHomeDashboard deve permanecer oculto e vazio na Home da Formadora');
               }
               if (mainMobTabbarEl.style.display !== 'none' || !document.body.classList.contains('coord-home-no-tabbar')) {
                 throw new Error('v1.88: Barra inferior mobile deve ficar oculta na Tela Inicial da Formadora');

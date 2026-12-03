@@ -278,6 +278,34 @@
       return false;
     }
 
+    function getComparableCoordinatorsForScope(targetSchoolsInFocus) {
+      const schoolsSet = new Set(Array.isArray(targetSchoolsInFocus) ? targetSchoolsInFocus : []);
+      const coords = (appState.teamMembers || []).filter(m =>
+        m &&
+        m.roleKey === 'coordenador' &&
+        (!schoolsSet.size || (m.school && schoolsSet.has(m.school)))
+      );
+      const seen = new Set();
+      return coords.filter(c => {
+        const key = `${(c.name || '').trim().toLowerCase()}::${(c.school || '').trim().toLowerCase()}`;
+        if (!c.name || seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
+    }
+
+    function doesObservationMatchCoordinator(obs, coordName, targetSchoolsInFocus = []) {
+      if (!obs || !coordName) return false;
+      const cleanName = String(coordName).trim().toLowerCase();
+      if (!cleanName) return false;
+      const coords = getComparableCoordinatorsForScope(targetSchoolsInFocus);
+      const matchedCoord = coords.find(c => (c.name || '').trim().toLowerCase() === cleanName);
+      if (matchedCoord && matchedCoord.school && obs.schoolName === matchedCoord.school) {
+        return true;
+      }
+      return (obs.observerName || '').trim().toLowerCase() === cleanName;
+    }
+
     function syncIndicatorsMutualFilterState() {
       const memEl = document.getElementById('indicatorsMemberFilter');
       const teaEl = document.getElementById('indicatorsTeacherFilter');
@@ -2053,6 +2081,12 @@
       if (mobTeacherGroup) {
         mobTeacherGroup.style.display = targetType === 'coordenador' ? 'none' : 'block';
       }
+      const mobTeacherLabel = document.getElementById('mobileIndTeacherLabel');
+      if (mobTeacherLabel) {
+        mobTeacherLabel.innerText = (user && user.roleKey === 'formador' && targetType !== 'coordenador')
+          ? 'Coordenador(a)'
+          : 'Professor(a)';
+      }
       if (mobTeacher && deskTeacher) {
         mobTeacher.innerHTML = deskTeacher.innerHTML;
         mobTeacher.value = deskTeacher.value;
@@ -2131,6 +2165,12 @@
         }
         if (mobTeacherGroup) {
           mobTeacherGroup.style.display = mobTarget.value === 'coordenador' ? 'none' : 'block';
+        }
+        const mobTeacherLabel = document.getElementById('mobileIndTeacherLabel');
+        if (mobTeacherLabel) {
+          mobTeacherLabel.innerText = (user && user.roleKey === 'formador' && mobTarget.value !== 'coordenador')
+            ? 'Coordenador(a)'
+            : 'Professor(a)';
         }
         if (deskTeacher && mobTeacher) {
           mobTeacher.innerHTML = deskTeacher.innerHTML;
@@ -3433,6 +3473,16 @@
       if (benchWrapperEl && benchSelect) {
         benchWrapperEl.style.display = benchSelect.disabled ? 'none' : '';
       }
+      const teacherLabelEl = document.getElementById('indicatorsTeacherLabel');
+      const isFormadorCoordFilter = (user.roleKey === 'formador' && targetType !== 'coordenador');
+      if (teacherLabelEl) {
+        teacherLabelEl.innerText = isFormadorCoordFilter ? 'Coordenador(a)' : 'Professor(a)';
+      }
+      if (teacherSelect) {
+        teacherSelect.title = isFormadorCoordFilter
+          ? 'Selecione um(a) coordenador(a) para filtrar (exclui o filtro de turma)'
+          : 'Selecione um(a) professor(a) para filtrar (exclui o filtro de turma)';
+      }
       if (teacherWrapperEl) {
         teacherWrapperEl.style.display = (targetType === 'coordenador') ? 'none' : '';
       }
@@ -3528,8 +3578,13 @@
             bimesterObsAllYear = scopedObsAllYear.filter(o => doesObservationMatchTeacher(o, activeMemberVal));
             compareScopeSentence = `Comparação entre períodos de ${activeMemberVal}`;
           } else if (activeTeacherVal !== 'ALL') {
-            bimesterObsAllYear = scopedObsAllYear.filter(o => doesObservationMatchTeacher(o, activeTeacherVal));
-            compareScopeSentence = `Comparação entre períodos do(a) professor(a) ${activeTeacherVal}`;
+            if (user.roleKey === 'formador') {
+              bimesterObsAllYear = scopedObsAllYear.filter(o => doesObservationMatchCoordinator(o, activeTeacherVal, targetSchoolsInFocus));
+              compareScopeSentence = `Comparação entre períodos do(a) coordenador(a) ${activeTeacherVal}`;
+            } else {
+              bimesterObsAllYear = scopedObsAllYear.filter(o => doesObservationMatchTeacher(o, activeTeacherVal));
+              compareScopeSentence = `Comparação entre períodos do(a) professor(a) ${activeTeacherVal}`;
+            }
           } else if (focusedUnitName) {
             compareScopeSentence = `Comparação entre períodos da escola ${focusedUnitName} no geral (considerando todas as turmas observadas em cada bimestre)`;
           } else if (isPoloFocus && focusedPoloName) {
@@ -3687,11 +3742,48 @@
         }
       }
 
-      // 3B. Popula ou sincroniza opções do Seletor de Professor(a) (mutuamente exclusivo com Turma)
+      // 3B. Popula ou sincroniza opções do Seletor de Professor(a) / Coordenador(a) (mutuamente exclusivo com Turma)
       let selectedTeacherFilterName = '';
       if (teacherSelect) {
         if (targetType === 'coordenador') {
           teacherSelect.value = 'ALL';
+        } else if (user.roleKey === 'formador') {
+          const currentSelectedCoord = teacherSelect.value || 'ALL';
+          const comparableCoords = getComparableCoordinatorsForScope(targetSchoolsInFocus);
+          let coordOptionsHtml = `<option value="ALL">Todos os coordenadores</option>`;
+
+          const bySchoolC = {};
+          comparableCoords.forEach(c => {
+            const sch = c.school || 'Unidade Escolar';
+            if (!bySchoolC[sch]) bySchoolC[sch] = [];
+            bySchoolC[sch].push(c);
+          });
+          const schoolListC = Object.keys(bySchoolC).sort();
+
+          if (schoolListC.length > 1 && !focusedUnitName) {
+            schoolListC.forEach(sch => {
+              coordOptionsHtml += `<optgroup label="${escapeCompareHtml(sch)}">`;
+              bySchoolC[sch].sort((a, b) => a.name.localeCompare(b.name)).forEach(c => {
+                coordOptionsHtml += `<option value="${escapeCompareHtml(c.name)}">${escapeCompareHtml(c.name)}</option>`;
+              });
+              coordOptionsHtml += `</optgroup>`;
+            });
+          } else {
+            comparableCoords.slice().sort((a, b) => a.name.localeCompare(b.name)).forEach(c => {
+              coordOptionsHtml += `<option value="${escapeCompareHtml(c.name)}">${escapeCompareHtml(c.name)}</option>`;
+            });
+          }
+
+          teacherSelect.innerHTML = coordOptionsHtml;
+          const validCoords = new Set(Array.from(teacherSelect.options).map(o => o.value));
+          if (selectedClassFilterObj) {
+            teacherSelect.value = 'ALL';
+          } else {
+            teacherSelect.value = validCoords.has(currentSelectedCoord) ? currentSelectedCoord : 'ALL';
+          }
+          if (teacherSelect.value && teacherSelect.value !== 'ALL') {
+            selectedTeacherFilterName = teacherSelect.value;
+          }
         } else {
           const currentSelectedTeacher = teacherSelect.value || 'ALL';
           const comparableTeachers = getComparableTeachersForScope(scopedObsAllYear, targetSchoolsInFocus, scopedAvaliandos);
@@ -3745,9 +3837,11 @@
         effectiveScopedObs = scopedObs.filter(matchClassObs);
         effectiveScopedObsAllYear = scopedObsAllYear.filter(matchClassObs);
       } else if (selectedTeacherFilterName) {
-        const matchTeacherObs = (o) => doesObservationMatchTeacher(o, selectedTeacherFilterName);
-        effectiveScopedObs = scopedObs.filter(matchTeacherObs);
-        effectiveScopedObsAllYear = scopedObsAllYear.filter(matchTeacherObs);
+        const matchPersonObs = (user.roleKey === 'formador' && targetType !== 'coordenador')
+          ? (o) => doesObservationMatchCoordinator(o, selectedTeacherFilterName, targetSchoolsInFocus)
+          : (o) => doesObservationMatchTeacher(o, selectedTeacherFilterName);
+        effectiveScopedObs = scopedObs.filter(matchPersonObs);
+        effectiveScopedObsAllYear = scopedObsAllYear.filter(matchPersonObs);
       }
 
       // 5. Computação Hierárquica Dupla: Escopo em Foco (ou Turma/Professor selecionado) vs. Benchmark Ativo
@@ -4659,6 +4753,10 @@
               ? `<span class="ue-delta-pill ${deltaRef >= 0 ? 'is-positive' : 'is-negative'}">${deltaRef > 0 ? '+' : ''}${deltaRef}%</span>`
               : '';
             const safeUnit = uName.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+            const safeCoord = coordName.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+            const formadorNoteBtnHtml = (user.roleKey === 'formador')
+              ? `<button type="button" class="btn btn-primary ue-action-btn" onclick="openFormadoraNoteForSchool('${safeUnit}', '${safeCoord}')">Nota</button>`
+              : '';
 
             rowsHtml += `
               <tr>
@@ -4690,6 +4788,7 @@
                     <button type="button" class="btn btn-secondary ue-action-btn" onclick="compareWithSpecificSchool('${safeUnit}')">
                       Comparar
                     </button>
+                    ${formadorNoteBtnHtml}
                   </div>
                 </td>
               </tr>
@@ -4815,7 +4914,8 @@
       `;
 
       const benchRefShortName = (benchmarkLabelText === 'Rede Municipal') ? 'rede' : benchmarkLabelText;
-      const scopeEntityShort = selectedClassFilterObj ? 'Turma' : (selectedTeacherFilterName ? 'Professor(a)' : (isRedeConsolidated ? 'Rede' : (isPoloFocus ? 'Polo' : 'Escola')));
+      const personFilterLabel = (user.roleKey === 'formador' && targetType !== 'coordenador') ? 'Coordenador(a)' : 'Professor(a)';
+      const scopeEntityShort = selectedClassFilterObj ? 'Turma' : (selectedTeacherFilterName ? personFilterLabel : (isRedeConsolidated ? 'Rede' : (isPoloFocus ? 'Polo' : 'Escola')));
       const networkToggleHtml = '';
 
       // Análise Sistêmica (Mantida para badges na visão por Dimensões) e Destaques de Itens para o Resumo
@@ -5024,7 +5124,9 @@
       if (selectedClassFilterObj) {
         heroConsistencyEyebrow = `Consistência geral da turma · ${escapeCompareHtml(selectedClassFilterObj.name)}`;
       } else if (selectedTeacherFilterName) {
-        heroConsistencyEyebrow = `Consistência geral do(a) professor(a) · ${escapeCompareHtml(selectedTeacherFilterName)}`;
+        heroConsistencyEyebrow = (user.roleKey === 'formador' && targetType !== 'coordenador')
+          ? `Consistência geral do(a) coordenador(a) · ${escapeCompareHtml(selectedTeacherFilterName)}`
+          : `Consistência geral do(a) professor(a) · ${escapeCompareHtml(selectedTeacherFilterName)}`;
       } else if (activeMemberFilter !== 'ALL') {
         heroConsistencyEyebrow = targetType === 'coordenador'
           ? `Consistência geral da coordenadora · ${escapeCompareHtml(activeMemberFilter)}`
@@ -8138,7 +8240,8 @@
         const clsName = memVal.split('::').slice(2).join('::');
         memText = `Turma: ${clsName}`;
       } else if (teaVal !== 'ALL') {
-        memText = `Professor(a): ${teaVal}`;
+        const personPrefix = (user && user.roleKey === 'formador') ? 'Coordenador(a)' : 'Professor(a)';
+        memText = `${personPrefix}: ${teaVal}`;
       } else if (memVal === 'ALL') {
         memText = 'Turmas: Todas';
       } else {

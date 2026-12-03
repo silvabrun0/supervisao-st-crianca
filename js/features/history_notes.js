@@ -468,21 +468,16 @@
         homeCalBtn.style.display = (!isGestao && (user.roleKey === 'coordenador' || (user.roleKey === 'formador' && secondaryOn))) ? 'inline-flex' : 'none';
       }
 
-      // Dashboard Executivo do Polo para Formadora
+      // Dashboard Executivo do Polo consolidado na aba Dados; a Home exibe apenas os botões
       if (formadoraDashEl) {
-        if (!isGestao && user.roleKey === 'formador') {
-          formadoraDashEl.style.display = 'block';
-          renderFormadoraHomeDashboard(user, formadoraDashEl);
-        } else {
-          formadoraDashEl.style.display = 'none';
-          formadoraDashEl.innerHTML = '';
-        }
+        formadoraDashEl.style.display = 'none';
+        formadoraDashEl.innerHTML = '';
       }
 
       // Visibilidade de Rascunhos e Card de Gestão Operacional
-      // Na visão do coordenador, rascunhos só ocupam tela quando houver rascunho ativo (zero caixas vazias)
+      // Na visão do coordenador e da formadora, rascunhos só ocupam tela quando houver rascunho ativo (zero caixas vazias)
       if (draftsSection) {
-        if (isGestao || (user.roleKey === 'formador' && !secondaryOn) || user.roleKey === 'pendente' || user.roleKey === 'professora' || (isCoord && drafts.length === 0)) {
+        if (isGestao || (user.roleKey === 'formador' && !secondaryOn) || user.roleKey === 'pendente' || user.roleKey === 'professora' || ((isCoord || isFormador) && drafts.length === 0)) {
           draftsSection.style.display = 'none';
         } else {
           draftsSection.style.display = 'block';
@@ -528,7 +523,7 @@
           scheduledSection.style.display = 'none';
         } else {
           const pendingSchedules = pendingSchedulesAll;
-          if (isCoord && pendingSchedules.length === 0) {
+          if ((isCoord || isFormador) && pendingSchedules.length === 0) {
             scheduledSection.style.display = 'none';
             scheduledCardsList.innerHTML = '';
             if (scheduledCountPill) {
