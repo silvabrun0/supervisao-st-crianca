@@ -1997,6 +1997,33 @@
                 }
                 logger.log('v1.82: Sticky topbar, pills de dimensão e progressive disclosure da observação validados', true);
               }
+
+              // v1.87: Higienização Hallmark do Modo de Edição das Rubricas (Zero Emojis)
+              if (typeof navigateToTab === 'function' && typeof toggleRubricsEditMode === 'function') {
+                navigateToTab('rubrics');
+                const rubricsScreen = document.getElementById('screenRubricsAdmin');
+                const bannerEl = document.getElementById('rubricEditModeBanner');
+                const topBarEl = document.getElementById('rubricsEditTopBar');
+                const emojiRegex = /[🔒⚠️⚡➕📦📋✏️🗑️]/u;
+                if (!rubricsScreen || !bannerEl || !topBarEl) {
+                  throw new Error('v1.87: Elementos de #screenRubricsAdmin ausentes para auditoria');
+                }
+                if (emojiRegex.test(bannerEl.innerText) || emojiRegex.test(topBarEl.innerText)) {
+                  throw new Error('v1.87: Emojis residuais detectados no banner ou barra superior de rubricas');
+                }
+                toggleRubricsEditMode(true);
+                const editContainer = document.getElementById('rubricsEditContainer');
+                if (!editContainer || editContainer.querySelectorAll('svg.btn-icon-sm').length === 0) {
+                  toggleRubricsEditMode(false);
+                  throw new Error('v1.87: Pictogramas SVG (.btn-icon-sm) não renderizados no modo de edição de rubricas');
+                }
+                if (emojiRegex.test(rubricsScreen.innerText)) {
+                  toggleRubricsEditMode(false);
+                  throw new Error('v1.87: Emojis residuais detectados no DOM de #screenRubricsAdmin em modo de edição');
+                }
+                toggleRubricsEditMode(false);
+                logger.log('v1.87: Modo de edição das rubricas validado sem emojis e com pictogramas SVG', true);
+              }
             } catch (e) {
               logger.log('Erro de execução no módulo rubricas_observacao', false, e.message);
             }
@@ -4143,6 +4170,15 @@
                 throw new Error('Botão Ver no Painel da Matriz Docente deve conter pictograma SVG');
               }
               logger.log('Higienização visual de Matrizes de Referência (ausência de emojis e presença de SVGs vetoriais)', true, 'Tela screenRefDocs 100% higienizada');
+
+              const refDocsText = screenRefDocsEl.textContent || '';
+              if (
+                refDocsText.includes('Diretrizes e Instrumentos Oficiais da Rede Municipal') ||
+                refDocsText.includes('As atualizações enviadas ficam salvas localmente no navegador')
+              ) {
+                throw new Error('Banner informativo removido ainda está presente em #screenRefDocs');
+              }
+
               navigateToTab('home');
 
               if (!modalChg.innerHTML.includes('Versão 1.42')) {
