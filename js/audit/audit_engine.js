@@ -311,8 +311,13 @@
               
               appState.currentUserKey = 'helena';
               applyUserRoleUI();
-              if (homeTabLabel.innerText !== 'Gestão Pedagógica') {
-                throw new Error(`Rótulo da 1ª aba deveria ser "Gestão Pedagógica" para Helena, mas consta "${homeTabLabel.innerText}"`);
+              if (homeTabLabel.innerText !== 'Início') {
+                throw new Error(`Rótulo da 1ª aba deveria ser "Início" para Helena, mas consta "${homeTabLabel.innerText}"`);
+              }
+              const opTabHelena = document.getElementById('deskTabOpManagement');
+              const opTabLabelHelena = document.getElementById('deskTabOpManagementLabel');
+              if (!opTabHelena || opTabHelena.style.display === 'none' || !opTabLabelHelena || opTabLabelHelena.innerText !== 'Gestão da Rede') {
+                throw new Error(`Aba #deskTabOpManagement deveria estar visível com rótulo "Gestão da Rede" para Helena.`);
               }
 
               appState.currentUserKey = 'mariana';
@@ -330,8 +335,30 @@
 
               appState.currentUserKey = 'helena';
               applyUserRoleUI();
-              if (homeTabLabel.innerText !== 'Gestão Pedagógica') {
-                throw new Error(`Rótulo da 1ª aba deveria ser "Gestão Pedagógica" na reativação de Helena, mas consta "${homeTabLabel.innerText}"`);
+              if (homeTabLabel.innerText !== 'Início') {
+                throw new Error(`Rótulo da 1ª aba deveria ser "Início" na reativação de Helena, mas consta "${homeTabLabel.innerText}"`);
+              }
+
+              // Validação da Nova Tela de Início da Coordenadora de EI (#nucleoEiHomeDashboard)
+              navigateToTab('home');
+              const hsvHelena = document.getElementById('homeStandardView');
+              const hgvHelena = document.getElementById('homeGestaoView');
+              const neiDash = document.getElementById('nucleoEiHomeDashboard');
+              if (!hsvHelena || hsvHelena.style.display !== 'block' || (hgvHelena && hgvHelena.style.display !== 'none')) {
+                throw new Error('Na aba Início de Helena, #homeStandardView deve estar visível e #homeGestaoView oculto.');
+              }
+              if (!neiDash || neiDash.style.display === 'none' || !neiDash.querySelector('.nucleo-ei-hero') || neiDash.querySelectorAll('#nucleoEiHomeHub .coord-hub-card').length !== 4) {
+                throw new Error('#nucleoEiHomeDashboard deve estar visível com .nucleo-ei-hero e 4 botões em #nucleoEiHomeHub.');
+              }
+              const btnObsHelena = document.getElementById('btnNewObsHero');
+              const draftsHelena = document.getElementById('homeDraftsSection');
+              const schedHelena = document.getElementById('homeScheduledSection');
+              if ((btnObsHelena && btnObsHelena.style.display !== 'none') || (draftsHelena && draftsHelena.style.display !== 'none') || (schedHelena && schedHelena.style.display !== 'none')) {
+                throw new Error('#btnNewObsHero, #homeDraftsSection e #homeScheduledSection devem permanecer ocultos para Helena.');
+              }
+              navigateToTab('opManagement');
+              if (!hgvHelena || hgvHelena.style.display !== 'block' || (hsvHelena && hsvHelena.style.display !== 'none')) {
+                throw new Error('Ao navegar para opManagement como Helena, #homeGestaoView deve ficar visível e #homeStandardView oculto.');
               }
 
               appState.currentUserKey = 'mariana';
@@ -342,7 +369,7 @@
               // Restaura perfil de Helena (Governança Global) para os testes subsequentes do catálogo
               appState.currentUserKey = 'helena';
               applyUserRoleUI();
-              logger.log('Alternância cíclica de perfis e reatividade canônica de #deskTabHomeLabel (Início vs Gestão Pedagógica)', true);
+              logger.log('Alternância cíclica de perfis, nova Tela de Início de Helena (#nucleoEiHomeDashboard) e Gestão da Rede (opManagement)', true);
 
               // 9. Validação de RBAC: Ocultação da aba Histórico para Coordenadora da EI (Helena)
               const deskHistHelena = document.getElementById('deskTabHist');
