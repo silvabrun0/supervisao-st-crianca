@@ -249,6 +249,9 @@
       <!-- Dashboard Executivo do Polo (Formadora) -->
       <div id="formadoraHomeDashboard" style="display:none; margin-bottom:24px;"></div>
 
+      <!-- Dashboard Executivo da Rede (Coordenadora de EI) -->
+      <div id="nucleoEiHomeDashboard" style="display:none; margin-bottom:24px;"></div>
+
       <!-- Seção de Rascunhos em Andamento (Full-Width) -->
       <div id="homeDraftsSection" style="margin-bottom:24px;">
         <div class="home-section-header">
@@ -962,7 +965,7 @@
             <div id="activeObsProgressBar" class="obs-progress-fill" style="width:0%;"></div>
           </div>
           <div class="obs-progress-meta">
-            <span id="activeObsProgressText" onclick="goToFirstPending()" style="cursor:pointer;" title="Toque para ir ao próximo item pendente">0/46</span>
+            <span id="activeObsProgressText" onclick="goToFirstPending()" style="cursor:pointer;" title="Toque para ir ao próximo item pendente">0/0</span>
             <button type="button" id="obsTopbarPendingBtn" class="obs-pending-chip-btn" style="display:none;" onclick="goToFirstPending()"></button>
           </div>
         </div>
@@ -2076,6 +2079,20 @@
           <div style="font-size:12px; color:var(--text-secondary); margin-top:2px;">Consolidação cronológica e técnica integral (Convenção unificada 0.1 a 0.15)</div>
         </div>
         <button class="btn btn-secondary" style="padding:6px 10px;" onclick="closeChangelogModal()">✕</button>
+      </div>
+
+      <!-- VERSÃO 1.89 - NOVA TELA DE INÍCIO DA COORDENADORA DE EI -->
+      <div style="margin-bottom:20px; border-left:3px solid var(--primary); padding-left:14px;">
+        <div style="display:flex; align-items:center; gap:8px;">
+          <span style="font-size:14px; font-weight:800; color:var(--primary-dark);">Versão 1.89 · v8.2.55</span>
+          <span style="font-size:11px; background:#EFF6FF; color:var(--primary); padding:2px 8px; border-radius:12px; font-weight:700;">04/12/2026</span>
+        </div>
+        <div style="font-size:12px; color:var(--text-secondary); margin-top:4px;">
+          Nova Tela de Início Executiva da Coordenadora de EI (Padrão Hallmark):
+        </div>
+        <ul style="margin:6px 0 0 0; padding-left:16px; font-size:12px; color:var(--text-main); line-height:1.55;">
+          <li><strong>Separação Início vs. Gestão da Rede:</strong> Nova visão executiva <code>#nucleoEiHomeDashboard</code> na aba <code>Início</code> (Hero da Rede Municipal, Hub 2×2, Destaques Sistêmicos e Panorama dos Polos Regionais) e aba dedicada <code>Gestão da Rede</code> (<code>#deskTabOpManagement</code> / <code>#homeGestaoView</code>).</li>
+        </ul>
       </div>
 
       <!-- VERSÃO 1.88 - REMOÇÃO DO BANNER INFORMATIVO EM MATRIZES DE REFERÊNCIA -->

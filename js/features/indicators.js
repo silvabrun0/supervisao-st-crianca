@@ -700,6 +700,17 @@
       return Array.from(latestMap.values());
     }
 
+    function isNonScoredCriterion(crit) {
+      if (!crit) return true;
+      if (typeof isSpecialMaterialCriterion === 'function' && isSpecialMaterialCriterion(crit)) return true;
+      if (crit.excludeFromScore || crit.type === 'open_text' || crit.type === 'checklist') return true;
+      if (typeof getCriterionScaleConfig === 'function') {
+        const cfg = getCriterionScaleConfig(crit);
+        if (cfg && cfg.isQualitative) return true;
+      }
+      return false;
+    }
+
     /**
      * Calcula a hierarquia completa (Critério -> Subdimensão -> Dimensão -> Geral)
      * para UMA única observação mantendo precisão de ponto flutuante nos níveis intermediários.
@@ -714,7 +725,7 @@
 
       const dims = sections.map(sec => {
         const subStats = (sec.subSections || []).map(sub => {
-          const scaleCriteria = (sub.criteria || []).filter(crit => !(typeof isSpecialMaterialCriterion === 'function' && isSpecialMaterialCriterion(crit)));
+          const scaleCriteria = (sub.criteria || []).filter(crit => !isNonScoredCriterion(crit));
           let sConsistent = 0;
           let sPartial = 0;
           let sNotDone = 0;
@@ -869,7 +880,7 @@
 
       const dims = sections.map((sec, dIdx) => {
         const subSections = (sec.subSections || []).map((sub, sIdx) => {
-          const scaleCriteria = (sub.criteria || []).filter(crit => !(typeof isSpecialMaterialCriterion === 'function' && isSpecialMaterialCriterion(crit)));
+          const scaleCriteria = (sub.criteria || []).filter(crit => !isNonScoredCriterion(crit));
 
           const criteria = scaleCriteria.map((crit, cIdx) => {
             let consistent = 0;
@@ -3924,7 +3935,7 @@
         activeSections.forEach(sec => {
           sec.subSections.forEach(sub => {
             sub.criteria.forEach(crit => {
-              if (typeof isSpecialMaterialCriterion === 'function' && isSpecialMaterialCriterion(crit)) return;
+              if (isNonScoredCriterion(crit)) return;
               countTotalCriteria++;
               const responsesByBim = {};
               bimesters.forEach(bim => {
@@ -4131,7 +4142,7 @@
               let mobileCardsHtml = '';
 
               sub.criteria.forEach((crit) => {
-                if (typeof isSpecialMaterialCriterion === 'function' && isSpecialMaterialCriterion(crit)) return;
+                if (isNonScoredCriterion(crit)) return;
                 const responsesByBim = {};
                 const commentsByBim = [];
 
@@ -6240,7 +6251,7 @@
           `;
 
           sub.criteria.forEach((crit) => {
-            if (typeof isSpecialMaterialCriterion === 'function' && isSpecialMaterialCriterion(crit)) return;
+            if (isNonScoredCriterion(crit)) return;
             const responsesByBim = {};
             const commentsByBim = [];
 
@@ -6387,7 +6398,7 @@
       activeSections.forEach(sec => {
         sec.subSections.forEach(sub => {
           sub.criteria.forEach(crit => {
-            if (typeof isSpecialMaterialCriterion === 'function' && isSpecialMaterialCriterion(crit)) return;
+            if (isNonScoredCriterion(crit)) return;
             const responsesByBim = {};
             const datesByBim = {};
             const commentsList = [];
@@ -6908,6 +6919,7 @@
           <div class="rubric-dim-header">
             <div class="rubric-dim-title">
               <span>${sIdx + 1}. ${(sec.title || '').replace(/^Dimens[aã]o\s*\d*\s*[:\.\-]?\s*/i, '').trim()}</span>
+              ${sec.subtitle ? `<div style="font-size:12px; font-weight:500; color:var(--text-secondary); margin-top:2px;">${sec.subtitle}</div>` : ''}
             </div>
             ${isEdit ? `
               <div class="rubric-action-btn-group">
@@ -6981,10 +6993,24 @@
           sub.criteria.forEach((crit, cIdx) => {
             const disabledAttr = isEdit ? '' : 'disabled';
             const bgStyle = isEdit ? '#FFFFFF' : '#F1F5F9';
+            let critTypeBadge = '';
+            if (crit.type === 'open_text') {
+              critTypeBadge = '<span style="font-size:10px; font-weight:600; padding:2px 6px; border-radius:4px; background:#EFF6FF; color:#1D4ED8;">Texto aberto</span>';
+            } else if (crit.type === 'checklist') {
+              const optCount = Array.isArray(crit.options) ? crit.options.length : 0;
+              critTypeBadge = `<span style="font-size:10px; font-weight:600; padding:2px 6px; border-radius:4px; background:#F0FDF4; color:#166534;">Checklist (${optCount})</span>`;
+            } else if (crit.scaleType === 'coverage_quantity') {
+              critTypeBadge = '<span style="font-size:10px; font-weight:600; padding:2px 6px; border-radius:4px; background:#FEF3C7; color:#92400E;">Todas / Maioria / Minoria</span>';
+            } else if (crit.scaleType === 'binary' && crit.positiveValue === 'no') {
+              critTypeBadge = '<span style="font-size:10px; font-weight:600; padding:2px 6px; border-radius:4px; background:#FEE2E2; color:#991B1B;">Polaridade invertida (Não = positivo)</span>';
+            }
             html += `
               <div class="rubric-crit-box">
                 <div class="rubric-crit-header">
-                  <div style="font-size:11px; font-weight:700; color:var(--primary);">Item ${crit.id}</div>
+                  <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                    <span style="font-size:11px; font-weight:700; color:var(--primary);">Item ${crit.id}</span>
+                    ${critTypeBadge}
+                  </div>
                   ${isEdit ? `
                     <div style="display:flex; gap:6px;">
                       <button class="btn btn-secondary" onclick="promptAddCriterion('${matrixType}', ${sIdx}, ${subIdx}, ${cIdx})" style="padding:2px 6px; font-size:10px; min-height:24px; gap:4px; background:#F8FAFC; color:var(--primary);" title="Inserir novo item antes deste (à frente)">

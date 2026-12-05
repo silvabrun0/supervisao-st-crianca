@@ -1,0 +1,289 @@
+    /* =========================================================================
+       PILAR 9: Usabilidade Mobile - Gatilho Flutuante e Bottom Sheet de Filtros
+       ========================================================================= */
+    .mobile-ind-filters-trigger {
+      display: none; /* Oculto por padrão em telas desktop */
+    }
+
+    @media (max-width: 768px) {
+      /* PILAR 9: Oculta a barra de filtros desktop no celular abaixo de 'Índices para Diagnóstico' */
+      #indicatorsFilterToolbar {
+        display: none !important;
+      }
+
+      /* Exibição contextual estrita: visível apenas quando #screenIndicators está ativo */
+      #screenIndicators.active .mobile-ind-filters-trigger {
+        display: flex;
+      }
+
+      .mobile-ind-filters-trigger {
+        position: fixed;
+        bottom: calc(var(--tabbar-height) + 16px);
+        right: 18px;
+        left: auto;
+        width: 52px;
+        height: 52px;
+        border-radius: 50%;
+        background: var(--primary);
+        color: #FFFFFF;
+        border: none;
+        box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
+        align-items: center;
+        justify-content: center;
+        z-index: 1050;
+        cursor: pointer;
+        padding: 0;
+        transition: transform 0.15s ease, box-shadow 0.15s ease;
+      }
+
+      .mobile-ind-filters-trigger:active {
+        transform: scale(0.92);
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+      }
+
+      .mobile-ind-filters-trigger svg {
+        width: 24px;
+        height: 24px;
+        stroke: #FFFFFF;
+        flex-shrink: 0;
+      }
+
+      /* Modal Bottom Sheet Móvel */
+      .mobile-bottom-sheet-backdrop {
+        align-items: flex-end !important;
+        padding: 0 !important;
+      }
+
+      .mobile-bottom-sheet-panel {
+        border-radius: 20px 20px 0 0 !important;
+        max-height: 85vh !important;
+        padding: 16px 20px 24px 20px !important;
+        width: 100% !important;
+        max-width: 100% !important;
+        animation: slideUpBottom 0.24s cubic-bezier(0.16, 1, 0.3, 1) !important;
+        box-sizing: border-box;
+      }
+
+      .mobile-bottom-sheet-handle {
+        width: 44px;
+        height: 5px;
+        background: #CBD5E1;
+        border-radius: 3px;
+        margin: 0 auto 12px auto;
+      }
+
+      .mobile-bottom-sheet-panel select.form-control,
+      .mobile-bottom-sheet-panel select.form-select,
+      .mobile-bottom-sheet-panel .form-control {
+        height: 46px;
+        line-height: 44px;
+        font-size: 14px;
+        padding-left: 14px;
+        padding-right: 38px;
+        border-radius: 10px;
+      }
+
+      /* Enxugamento Mobile de Textos Longos nos Cards de Critério */
+      .crit-text-desktop {
+        display: none !important;
+      }
+      .crit-text-mobile {
+        display: inline !important;
+      }
+      .btn-crit-detail-trigger {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        background: #EFF6FF;
+        border: 1px solid #BFDBFE;
+        color: #1D4ED8;
+        font-size: 11px;
+        font-weight: 700;
+        padding: 0 8px;
+        min-height: 24px;
+        height: 24px;
+        line-height: 1;
+        box-sizing: border-box;
+        border-radius: 6px;
+        cursor: pointer;
+        margin-left: 0;
+        text-decoration: none;
+        user-select: none;
+        -webkit-tap-highlight-color: transparent;
+      }
+      .btn-crit-detail-trigger:hover,
+      .btn-crit-detail-trigger:active {
+        background: #DBEAFE;
+        border-color: #93C5FD;
+        color: #1E40AF;
+      }
+
+    }
+
+    @keyframes slideUpBottom {
+      from { transform: translateY(100%); }
+      to { transform: translateY(0); }
+    }
+
+    /* =========================================================================
+       MOTOR UNIVERSAL DE PAGINAÇÃO INTELIGENTE PARA EXPORTAÇÃO PDF (@media print)
+       Garante blocos íntegros (título + conteúdo juntos) e quebra funcional
+       apenas para blocos maiores que uma página A4 útil.
+       ========================================================================= */
+    @media print {
+      @page {
+        size: A4 portrait;
+        margin: 1.5cm;
+      }
+
+      html,
+      body {
+        height: auto !important;
+        overflow: visible !important;
+      }
+
+      p,
+      li,
+      td,
+      .sf-print-entry-text,
+      .synth-item-head,
+      .synth-item-results {
+        orphans: 3;
+        widows: 3;
+      }
+
+      /* Proteção Zero-Órfãos para títulos e cabeçalhos */
+      h1,
+      h2,
+      h3,
+      h4,
+      h5,
+      h6,
+      .pdf-heading,
+      [data-pdf-heading="true"],
+      .page-title-row,
+      .ind-header-clean,
+      .ind-card-head,
+      .synth-responses-header,
+      .synth-dim-header,
+      .synth-sub-header,
+      .synthesis-unified-header,
+      .synthesis-schedule-subhead,
+      .sf-print-section-title,
+      .sf-print-entry-header,
+      .sf-print-interest-head,
+      .ue-executive-table-header,
+      .semaphore-header-row,
+      .drilldown-header {
+        break-after: avoid !important;
+        page-break-after: avoid !important;
+      }
+
+      /* Wrapper temporário criado pelo motor JS para colar título ao primeiro bloco filho */
+      .pdf-keep-lead {
+        break-inside: avoid !important;
+        page-break-inside: avoid !important;
+        display: block !important;
+      }
+
+      /* Blocos inerentemente atômicos e blocos medidos <= 1 página útil */
+      .pdf-atomic,
+      .print-official-header,
+      .print-signatures-box,
+      .sf-print-header,
+      .sf-print-meta-box,
+      .sf-print-interest-card,
+      .sf-print-entry-card,
+      .synth-item-row,
+      .synth-occurrence-item,
+      .synthesis-unified-card,
+      .synthesis-integral-box,
+      .photo-thumb-wrapper,
+      .pdf-photo-card,
+      .ind-priority-row,
+      .ind-dim-row,
+      .ind-dd-crit-row,
+      .rx-criterion-card,
+      .sem-mobile-class-card,
+      .sem-stat-card,
+      .ind-hero-summary-card,
+      .ind-dossier-header,
+      .ind-dossier-summary-card,
+      .ind-evolution-card,
+      .ind-materials-card,
+      .print-rubric-item,
+      .pdf-longitudinal-header,
+      .pdf-longitudinal-dossier,
+      .pdf-devolutiva-header,
+      .pdf-devolutiva-meta {
+        break-inside: avoid !important;
+        page-break-inside: avoid !important;
+      }
+
+      /* Containers divisíveis (> 1 página útil): declarados após .pdf-atomic para sobrescrever defaults estáticos */
+      .pdf-splittable {
+        break-inside: auto !important;
+        page-break-inside: auto !important;
+      }
+
+      /* Quebra funcional de tabelas com repetição de cabeçalho */
+      table,
+      .teacher-print-table,
+      .data-table,
+      .ue-executive-table,
+      .semaphore-table,
+      .sf-print-meta-table {
+        break-inside: auto !important;
+        page-break-inside: auto !important;
+        border-collapse: collapse;
+      }
+
+      thead {
+        display: table-header-group !important;
+      }
+
+      tfoot {
+        display: table-footer-group !important;
+      }
+
+      tr {
+        break-inside: avoid !important;
+        page-break-inside: avoid !important;
+      }
+
+      table > thead,
+      table > tbody > tr:first-child {
+        break-before: avoid;
+        page-break-before: avoid;
+      }
+
+      /* Normalização de layout no motor de impressão do Chromium (Grid/Flex podem ignorar break-inside) */
+      #historyCardsContainer.grid-2col {
+        display: block !important;
+      }
+
+      #historyCardsContainer > .card,
+      #notesListContainer > .card,
+      #historyOccurrencesContainer > .card {
+        margin-bottom: 14px !important;
+      }
+
+      .history-toolbar-card,
+      .notes-toolbar-card,
+      .mobile-hist-filters-btn,
+      .indicators-filter-toolbar,
+      .ind-context-bar,
+      .ind-bimester-pills,
+      .indicators-lens-nav,
+      .formadora-note-composer {
+        display: none !important;
+      }
+
+      #synthesisPhotosBlock .pdf-photo-grid {
+        display: flex !important;
+        flex-wrap: wrap !important;
+        gap: 12px !important;
+        break-inside: auto !important;
+        page-break-inside: auto !important;
+      }
+    }
