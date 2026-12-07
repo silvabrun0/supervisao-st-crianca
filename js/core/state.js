@@ -280,7 +280,7 @@
                 if (!sub || !Array.isArray(sub.criteria)) return;
                 const subId = String(sub.id || '');
                 if (subId === '4.1' || subId === '4.2') {
-                  const posVal = subId === '4.1' ? 'no' : 'yes';
+                  const posVal = 'yes';
                   if (sub.scaleType !== 'binary' || sub.positiveValue !== posVal) {
                     sub.scaleType = 'binary';
                     sub.positiveValue = posVal;
@@ -309,6 +309,19 @@
                 teacherTextMigrated = true;
               }
               const dim4 = appState.activeSectionsTeacher.find(s => s && s.key === 'respeito_integridade') || appState.activeSectionsTeacher[3];
+              const sub41 = dim4 && Array.isArray(dim4.subSections) ? dim4.subSections.find(sub => sub && String(sub.id) === '4.1') : null;
+              if (sub41 && Array.isArray(sub41.criteria)) {
+                const c411 = sub41.criteria.find(c => c && c.id === '4.1.1');
+                if (c411 && c411.text === 'Realiza interações verbais negativas.') {
+                  c411.text = 'Mantém interações verbais respeitosas com as crianças? (Não realiza interações verbais negativas)';
+                  teacherTextMigrated = true;
+                }
+                const c412 = sub41.criteria.find(c => c && c.id === '4.1.2');
+                if (c412 && c412.text === 'Utiliza interações físicas inadequadas.') {
+                  c412.text = 'As interações físicas com as crianças ocorrem de maneira respeitosa, sem atitudes agressivas ou constrangedoras? (Não realiza interações físicas negativas)';
+                  teacherTextMigrated = true;
+                }
+              }
               const sub44 = dim4 && Array.isArray(dim4.subSections) ? dim4.subSections.find(sub => sub && String(sub.id) === '4.4') : null;
               const crit441 = sub44 && Array.isArray(sub44.criteria) ? sub44.criteria.find(c => c && c.id === '4.4.1') : null;
               if (crit441 && crit441.text && !crit441.text.includes('Tapetes soltos')) {
@@ -324,19 +337,9 @@
             appState.activeSectionsCoordinator = appState.customDefaultCoordinator
               ? JSON.parse(JSON.stringify(appState.customDefaultCoordinator))
               : JSON.parse(JSON.stringify(DEFAULT_SECTIONS_COORDINATOR));
-          } else if (!appState.customDefaultCoordinator && Array.isArray(appState.activeSectionsCoordinator)) {
-            const hasDim8 = appState.activeSectionsCoordinator.some(s => s && s.key === 'superacao_mecanicismo');
-            const praticaSec = appState.activeSectionsCoordinator.find(s => s && s.key === 'pratica_docente');
-            const praticaSub = praticaSec && Array.isArray(praticaSec.subSections) ? praticaSec.subSections[0] : null;
-            const hasChecklist25 = Boolean(praticaSub && Array.isArray(praticaSub.criteria) && praticaSub.criteria.some(c => c && c.id === '2.5' && c.type === 'checklist'));
-            const hasScale21 = Boolean(praticaSub && Array.isArray(praticaSub.criteria) && praticaSub.criteria.some(c => c && c.id === '2.1' && c.scaleType === 'coverage_quantity'));
-            const ambSec = appState.activeSectionsCoordinator.find(s => s && s.key === 'ambientes_externos');
-            const ambSub = ambSec && Array.isArray(ambSec.subSections) ? ambSec.subSections[0] : null;
-            const hasNeg63 = Boolean(ambSub && Array.isArray(ambSub.criteria) && ambSub.criteria.some(c => c && c.id === '6.3' && c.scaleType === 'binary' && c.positiveValue === 'no'));
-            if (hasDim8 || !hasChecklist25 || !hasScale21 || !hasNeg63) {
-              appState.activeSectionsCoordinator = JSON.parse(JSON.stringify(DEFAULT_SECTIONS_COORDINATOR));
-              saveState();
-            }
+          } else if (!appState.customDefaultCoordinator && Array.isArray(appState.activeSectionsCoordinator) && appState.activeSectionsCoordinator.length > 0) {
+            appState.activeSectionsCoordinator = JSON.parse(JSON.stringify(DEFAULT_SECTIONS_COORDINATOR));
+            saveState();
           }
           
           if (!appState.customUsers) appState.customUsers = {};

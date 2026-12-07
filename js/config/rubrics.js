@@ -101,10 +101,10 @@
         id: '4.1',
         title: 'Interações Verbais e Físicas',
         scaleType: 'binary',
-        positiveValue: 'no',
+        positiveValue: 'yes',
         criteria: [
-          { id: '4.1.1', text: 'Realiza interações verbais negativas.', scaleType: 'binary', positiveValue: 'no' },
-          { id: '4.1.2', text: 'Utiliza interações físicas inadequadas.', scaleType: 'binary', positiveValue: 'no' }
+          { id: '4.1.1', text: 'Mantém interações verbais respeitosas com as crianças? (Não realiza interações verbais negativas)', scaleType: 'binary', positiveValue: 'yes' },
+          { id: '4.1.2', text: 'As interações físicas com as crianças ocorrem de maneira respeitosa, sem atitudes agressivas ou constrangedoras? (Não realiza interações físicas negativas)', scaleType: 'binary', positiveValue: 'yes' }
         ]
       },
       {
@@ -156,142 +156,7 @@
   }
 ];
 
-const DEFAULT_SECTIONS_COORDINATOR = [
-  {
-    key: 'planejamento',
-    title: 'Acompanhamento do planejamento didático pedagógico',
-    subSections: [
-      {
-        id: '1',
-        title: 'Gestão do Planejamento',
-        criteria: [
-          { id: '1.1', text: 'Realiza acompanhamento da construção dos planos de aula dos professores?' },
-          { id: '1.2', text: 'Realiza feedbacks pedagógicos sobre os planos de aula?' },
-          { id: '1.3', text: 'Acompanha a execução das propostas previstas nos planos de aula?' },
-          { id: '1.4', text: 'Identifica avanços na prática docente a partir das feedbacks realizadas?' }
-        ]
-      }
-    ]
-  },
-  {
-    key: 'pratica_docente',
-    title: 'Acompanhamento da prática docente',
-    subSections: [
-      {
-        id: '2',
-        title: 'Acompanhamento',
-        criteria: [
-          { id: '2.1', text: 'Consegue acompanhar quantas turmas por mês?', scaleType: 'coverage_quantity' },
-          { id: '2.2', text: 'Realiza devolutivas individuais aos professores?' },
-          { id: '2.3', text: 'Propõe estratégias para o fortalecimento da prática pedagógica diante das dificuldades identificadas' },
-          { id: '2.4', text: 'Utiliza quais estratégias para apoiar professores com maiores dificuldades?', type: 'open_text', excludeFromScore: true },
-          {
-            id: '2.5',
-            text: 'O que você costuma observar quando visita as turmas? Marque todas as opções que se aplicam:',
-            type: 'checklist',
-            excludeFromScore: true,
-            hasOtherInput: true,
-            options: [
-              'Mediações docentes intencionais e qualificadas, considerando as necessidades, interesses e possibilidades das crianças.',
-              'Práticas permanentes sendo realizadas de forma significativa e com intencionalidade pedagógica.',
-              'Mediação docente durante os momentos de alimentação, favorecendo autonomia, interação e experiências de aprendizagem.',
-              'Tempo de espera reduzido e organizado, evitando períodos prolongados sem participação ou envolvimento das crianças.',
-              'Diversidade de oportunidades de aprendizagem, contemplando diferentes experiências, linguagens e formas de expressão',
-              'Interações entre crianças e adultos, com incentivo à participação, escuta e protagonismo das crianças.',
-              'Organização dos espaços, favorecendo autonomia, exploração, interação e aprendizagem.',
-              'Cantinhos de aprendizagem disponíveis e organizados (cantinho de leitura, materiais macios, jogos, faz de conta, entre outros).',
-              'Riscadores e materiais gráficos disponíveis e acessíveis às crianças.',
-              'Produções e construções das crianças expostas e valorizadas nos espaços da turma.',
-              'Outros'
-            ]
-          }
-        ]
-      }
-    ]
-  },
-  {
-    key: 'formacoes',
-    title: 'Implementação das formações',
-    subSections: [
-      {
-        id: '3',
-        title: 'Formações',
-        criteria: [
-          { id: '3.1', text: 'Identifica no acompanhamento do trabalho docente, a implementação das orientações formativas desenvolvidas (mês)?' },
-          { id: '3.1.1', text: 'Como você identifica isso?', type: 'open_text', excludeFromScore: true },
-          { id: '3.2', text: 'Incentiva a socialização de boas práticas?' }
-        ]
-      }
-    ]
-  },
-  {
-    key: 'qualificacao',
-    title: 'Qualificação das práticas',
-    subtitle: 'Durante o acompanhamento, o coordenador orienta os professores quanto a:',
-    subSections: [
-      {
-        id: '4',
-        title: 'Orientações',
-        subtitle: 'Durante o acompanhamento, o coordenador orienta os professores quanto a:',
-        criteria: [
-          { id: '4.1', text: 'Organização da rotina' },
-          { id: '4.2', text: 'Brincadeiras e interações' },
-          { id: '4.3', text: 'Documentação pedagógica' }
-        ]
-      }
-    ]
-  },
-  {
-    key: 'acolhimento',
-    title: 'Acolhimento e bem-estar das crianças',
-    subSections: [
-      {
-        id: '5',
-        title: 'Bem-estar',
-        criteria: [
-          { id: '5.1', text: 'Há planejamento e organização intencional para a chegada e a recepção das crianças e de suas famílias?' },
-          { id: '5.2', text: 'É observado relações afetivas e respeitosas entre adultos e crianças?' }
-        ]
-      }
-    ]
-  },
-  {
-    key: 'ambientes_externos',
-    title: 'Observação dos ambientes externos',
-    subtitle: 'A partir da visita realizada',
-    subSections: [
-      {
-        id: '6',
-        title: 'Ambientes',
-        subtitle: 'A partir da visita realizada',
-        criteria: [
-          { id: '6.1', text: 'Produções feitas pelas crianças estão expostas em diversos espaços das UEs?' },
-          { id: '6.2', text: 'Cardápio disponível a altura da criança?' },
-          { id: '6.3', text: 'Existem condições materiais que coloquem a segurança da criança em risco?', scaleType: 'binary', positiveValue: 'no' }
-        ]
-      }
-    ]
-  },
-  {
-    key: 'relacao',
-    title: 'Relação coordenação/professores',
-    subtitle: 'A partir da visita realizada',
-    subSections: [
-      {
-        id: '7',
-        title: 'Relação',
-        subtitle: 'A partir da visita realizada',
-        criteria: [
-          { id: '7.1', text: 'Disponibilidade para apoiar os professores' },
-          { id: '7.2', text: 'Escuta ativa' },
-          { id: '7.3', text: 'Postura colaborativa' },
-          { id: '7.4', text: 'Clareza nas orientações' },
-          { id: '7.5', text: 'Incentivo à autonomia docente' }
-        ]
-      }
-    ]
-  }
-];
+const DEFAULT_SECTIONS_COORDINATOR = [];
 function getActiveSections(obs) {
   if (!obs) return appState.activeSectionsTeacher || DEFAULT_SECTIONS_TEACHER;
   return obs.evaluatedType === "coordenador" ? (appState.activeSectionsCoordinator || DEFAULT_SECTIONS_COORDINATOR) : (appState.activeSectionsTeacher || DEFAULT_SECTIONS_TEACHER);
@@ -401,7 +266,7 @@ function getCriterionScaleConfig(critOrId) {
   }
 
   if (scaleType === 'binary' || id.startsWith('4.1.') || id.startsWith('4.2.')) {
-    const positiveValue = positiveFromObj || (id.startsWith('4.1.') ? 'no' : 'yes');
+    const positiveValue = positiveFromObj || 'yes';
     return {
       isBinary: true,
       isQualitative: false,
