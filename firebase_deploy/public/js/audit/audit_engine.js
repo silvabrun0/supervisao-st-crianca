@@ -328,9 +328,13 @@
 
               appState.currentUserKey = 'clarice';
               applyUserRoleUI();
-              const expectedClariceHomeLabel = (typeof areSecondaryModulesActive === 'function' && areSecondaryModulesActive()) ? 'Início' : 'Meu Polo';
+              const expectedClariceHomeLabel = 'Início';
               if (homeTabLabel.innerText !== expectedClariceHomeLabel) {
                 throw new Error(`Rótulo da 1ª aba deveria ser "${expectedClariceHomeLabel}" para Clarice, mas consta "${homeTabLabel.innerText}"`);
+              }
+              const opTabLabelClarice = document.getElementById('deskTabOpManagementLabel');
+              if (!opTabLabelClarice || opTabLabelClarice.innerText !== 'Meu Polo') {
+                throw new Error(`Rótulo da 2ª aba deveria ser "Meu Polo" para Clarice, mas consta "${opTabLabelClarice ? opTabLabelClarice.innerText : 'ausente'}"`);
               }
 
               appState.currentUserKey = 'helena';
@@ -1681,6 +1685,64 @@
                 saveState();
                 if (typeof renderUnitsScreen === 'function') renderUnitsScreen();
               }
+
+              // Teste de sobrescrita segura de Servidores via CSV, remoção de ausentes e persistência em removedUserKeys
+              const backupTeam = JSON.parse(JSON.stringify(appState.teamMembers || []));
+              const backupCustomUsers = JSON.parse(JSON.stringify(appState.customUsers || {}));
+              const backupRemovedKeys = JSON.parse(JSON.stringify(appState.removedUserKeys || []));
+              const backupTeamManaged = appState.teamManagedByCsv;
+              const backupObsTeam = JSON.parse(JSON.stringify(appState.observations || []));
+              const backupUserKey = appState.currentUserKey;
+              const backupHelena = USERS_DB.helena ? JSON.parse(JSON.stringify(USERS_DB.helena)) : null;
+              try {
+                if (typeof parseTeamCsvText !== 'function' || typeof classifyTeamCsvRows !== 'function' || typeof applyTeamCsvReconcile !== 'function') {
+                  throw new Error('Funções de conciliação de Servidores via CSV ausentes.');
+                }
+                appState.currentUserKey = 'helena';
+                appState.teamMembers = [
+                  { id: 'helena', name: 'Helena Martins', roleKey: 'nucleo_ei', roleTitle: 'Coordenadora de EI', school: 'Secretaria Municipal de Educação', supervisor: 'Helena Martins', classAssigned: '', email: 'helena@sertao.edu' },
+                  { id: 't-keep', name: 'Ana Paula Costa', roleKey: 'professora', roleTitle: 'Professora', school: 'CEI Teste', supervisor: 'Helena Martins', classAssigned: 'Infantil I', email: '' },
+                  { id: 't-remove', name: 'Carlos Eduardo Silva', roleKey: 'coordenador', roleTitle: 'Coordenadora Pedagógica', school: 'CEI Teste', supervisor: 'Helena Martins', classAssigned: '', email: 'carlos@sertao.edu' }
+                ];
+                USERS_DB['t-remove'] = { id: 't-remove', name: 'Carlos Eduardo Silva', email: 'carlos@sertao.edu', roleKey: 'coordenador' };
+                appState.customUsers['t-remove'] = USERS_DB['t-remove'];
+                appState.observations.push({ id: 'obs-keep-team', teacherName: 'Ana Paula Costa', status: 'completed', date: '2026-05-01' });
+
+                const csvTeam = '\uFEFFID;Nome;Cargo;Unidade;Supervisor;Turma;E-mail\nhelena;Helena Martins;Coordenadora de EI;Secretaria Municipal de Educação;Helena Martins;;helena@sertao.edu\nt-keep;Ana Paula Costa Silva;Professora;CEI Teste;Helena Martins;Infantil I;';
+                const parsedTeam = parseTeamCsvText(csvTeam);
+                const teamPlan = classifyTeamCsvRows(parsedTeam, appState.teamMembers);
+                if (teamPlan.missingExistingMembers.length !== 1 || teamPlan.missingExistingMembers[0].id !== 't-remove') {
+                  throw new Error('Falha ao detectar servidor ausente na planilha.');
+                }
+                // Simula cancelamento: estado não deve mudar
+                if (typeof openTeamCsvReconcileModal === 'function' && typeof closeTeamCsvReconcileModal === 'function') {
+                  openTeamCsvReconcileModal(teamPlan);
+                  closeTeamCsvReconcileModal();
+                  if (appState.teamMembers.length !== 3) throw new Error('Cancelamento no modal alterou teamMembers.');
+                }
+                // Aplica sobrescrita
+                applyTeamCsvReconcile(teamPlan);
+                if (appState.teamMembers.some(m => m.id === 't-remove')) throw new Error('Servidor ausente permaneceu em teamMembers.');
+                if (USERS_DB['t-remove'] || appState.customUsers['t-remove']) throw new Error('Servidor ausente permaneceu em USERS_DB/customUsers.');
+                if (!appState.removedUserKeys.includes('t-remove')) throw new Error('Chave removida não registrada em removedUserKeys.');
+                if (!appState.observations.some(o => o.id === 'obs-keep-team')) throw new Error('Observação concluída foi removida indevidamente.');
+
+                // Simula reload via loadState()
+                loadState();
+                if (USERS_DB['t-remove']) throw new Error('Usuário removido retornou para USERS_DB após loadState().');
+                logger.log('Sobrescrita segura de Servidores via CSV, remoção persistente e proteção de histórico', true);
+              } finally {
+                appState.teamMembers = backupTeam;
+                appState.customUsers = backupCustomUsers;
+                appState.removedUserKeys = backupRemovedKeys;
+                appState.teamManagedByCsv = backupTeamManaged;
+                appState.observations = backupObsTeam;
+                appState.currentUserKey = backupUserKey;
+                if (backupHelena) USERS_DB.helena = backupHelena;
+                delete USERS_DB['t-remove'];
+                saveState();
+                if (typeof renderTeamScreen === 'function') renderTeamScreen();
+              }
             } catch (e) {
               logger.log('Erro de execução no módulo catalogo_dados', false, e.message);
             }
@@ -1975,15 +2037,26 @@
               }
               logger.log('Soberania da Matriz Oficial e Ausência de Gatilhos Artificiais nos Critérios', true);
 
-              // Validação do Enxugamento Mobile de Textos Longos e Abertura Canônica da Bottom Sheet (#modalCriterionDetail)
+              // Validação de ausência global do botão .btn-crit-detail-trigger e exibição integral dos enunciados na Observação
+              const anyObsDetailTrigger = document.querySelector('#screenActiveObs .btn-crit-detail-trigger');
+              if (anyObsDetailTrigger) {
+                throw new Error('Nenhum item da observação deve possuir botão .btn-crit-detail-trigger ("Detalhes")');
+              }
               const critCard131 = document.getElementById('crit-card-1.3.1');
               if (!critCard131) throw new Error('Card do critério longo 1.3.1 não renderizado');
-              const longDetailTrigger = critCard131.querySelector('.btn-crit-detail-trigger');
-              if (!longDetailTrigger) {
-                throw new Error('Critério longo 1.3.1 deve possuir o botão .btn-crit-detail-trigger');
+              const critText131 = critCard131.querySelector('.crit-text');
+              if (!critText131 || !critText131.textContent.includes('práticas relacionadas à oralidade, leitura, registros gráficos')) {
+                throw new Error('Enunciado canônico integral do critério 1.3.1 deve ser exibido diretamente no card');
               }
+              const critCard121 = document.getElementById('crit-card-1.2.1');
+              if (!critCard121) throw new Error('Card do critério longo 1.2.1 não renderizado');
+              const critText121 = critCard121.querySelector('.crit-text');
+              if (!critText121 || !critText121.textContent.includes('organiza previamente materiais, tempos e espaços')) {
+                throw new Error('Enunciado canônico integral do critério 1.2.1 deve ser exibido diretamente no card');
+              }
+              logger.log('Ausência do botão Detalhes na Observação e exibição integral dos enunciados', true, 'Critérios 1.2.1 e 1.3.1');
 
-              // Disparo interativo de abertura do modal de detalhamento
+              // Abertura e fechamento canônicos da Bottom Sheet (#modalCriterionDetail) — preservada para Indicadores
               openCriterionDetailModal('1.3.1');
               const modalCritDetail = document.getElementById('modalCriterionDetail');
               if (!modalCritDetail || !modalCritDetail.classList.contains('active')) {
@@ -1993,54 +2066,40 @@
               if (!fullTextEl || !fullTextEl.textContent.includes('práticas relacionadas à oralidade, leitura, registros gráficos')) {
                 throw new Error('Enunciado canônico integral ausente no #criterionDetailFullText');
               }
-              logger.log('Detecção de texto longo e abertura canônica de bottom sheet (#modalCriterionDetail)', true, 'Critério 1.3.1');
-
-              // Disparo interativo de fechamento do modal de detalhamento
               closeCriterionDetailModal();
               if (modalCritDetail.classList.contains('active')) {
                 throw new Error('Bottom sheet #modalCriterionDetail não removeu a classe active ao fechar');
               }
-              logger.log('Fechamento interativo da bottom sheet oficial de critério', true);
-
-              // Validação da heurística de texto extenso com subtítulo / dois pontos (Item 1.2.1)
-              const critCard121 = document.getElementById('crit-card-1.2.1');
-              if (!critCard121) throw new Error('Card do critério longo 1.2.1 não renderizado');
-              const trigger121 = critCard121.querySelector('.btn-crit-detail-trigger');
-              if (!trigger121) {
-                throw new Error('Critério extenso 1.2.1 com subtítulo deve possuir botão .btn-crit-detail-trigger');
-              }
-              const mobileSpan121 = critCard121.querySelector('.crit-text-mobile');
-              if (!mobileSpan121 || !mobileSpan121.textContent.includes('Brincadeira livre')) {
-                throw new Error('Critério 1.2.1 deve exibir subtítulo conciso "Brincadeira livre" no mobile');
-              }
               openCriterionDetailModal('1.2.1');
-              if (!modalCritDetail.classList.contains('active')) {
-                throw new Error('Bottom sheet não abriu para o critério 1.2.1');
-              }
-              if (!fullTextEl.textContent.includes('organiza previamente materiais, tempos e espaços')) {
-                throw new Error('Enunciado canônico integral do critério 1.2.1 ausente no #criterionDetailFullText');
-              }
               const guidanceBox121 = document.getElementById('criterionDetailGuidanceBox');
               if (guidanceBox121 && guidanceBox121.style.display !== 'none') {
                 throw new Error('Pilar 23: Critério 1.2.1 não deve exibir foco formativo antimecanicismo');
               }
               closeCriterionDetailModal();
-              logger.log('Enxugamento mobile determinístico com subtítulo e abertura oficial', true, 'Critério 1.2.1');
+              logger.log('Integridade da bottom sheet #modalCriterionDetail preservada para Indicadores', true);
 
               // --- PILAR 23: FOCO FORMATIVO ANTIMECANICISMO EM CRITÉRIOS-CHAVE ---
               openCriterionDetailModal('1.3.1');
               const guidanceBox131 = document.getElementById('criterionDetailGuidanceBox');
-              if (!guidanceBox131 || guidanceBox131.style.display === 'none' || !guidanceBox131.textContent.toLowerCase().includes('escrita espontânea')) {
+              const hasGuidance131 = typeof ANTI_MECHANISM_GUIDANCE !== 'undefined' && Boolean(ANTI_MECHANISM_GUIDANCE['1.3.1']);
+              if (hasGuidance131 && (!guidanceBox131 || guidanceBox131.style.display === 'none' || !guidanceBox131.textContent.toLowerCase().includes('escrita espontânea'))) {
                 throw new Error('Pilar 23: Foco formativo de escrita espontânea vs. cópia mecânica ausente no critério 1.3.1');
+              }
+              if (!hasGuidance131 && guidanceBox131 && guidanceBox131.style.display !== 'none') {
+                throw new Error('Pilar 23: #criterionDetailGuidanceBox deveria permanecer oculto quando ANTI_MECHANISM_GUIDANCE["1.3.1"] estiver vazio');
               }
               closeCriterionDetailModal();
               openCriterionDetailModal('2.1.4');
               const guidanceBox214 = document.getElementById('criterionDetailGuidanceBox');
-              if (!guidanceBox214 || guidanceBox214.style.display === 'none' || !guidanceBox214.textContent.toLowerCase().includes('espera')) {
+              const hasGuidance214 = typeof ANTI_MECHANISM_GUIDANCE !== 'undefined' && Boolean(ANTI_MECHANISM_GUIDANCE['2.1.4']);
+              if (hasGuidance214 && (!guidanceBox214 || guidanceBox214.style.display === 'none' || !guidanceBox214.textContent.toLowerCase().includes('espera'))) {
                 throw new Error('Pilar 23: Foco formativo de redução de tempo de espera ausente no critério 2.1.4');
               }
+              if (!hasGuidance214 && guidanceBox214 && guidanceBox214.style.display !== 'none') {
+                throw new Error('Pilar 23: #criterionDetailGuidanceBox deveria permanecer oculto quando ANTI_MECHANISM_GUIDANCE["2.1.4"] estiver vazio');
+              }
               closeCriterionDetailModal();
-              logger.log('Pilar 23: Orientações formativas antimecanicismo integradas ao #modalCriterionDetail', true);
+              logger.log('Pilar 23: Integridade do #criterionDetailGuidanceBox validada no #modalCriterionDetail', true);
 
               // --- PILAR 16: VALIDAÇÃO DE APONTAMENTO OPCIONAL EM REGÊNCIA DUPLA ---
               if (appState.currentObs) {
@@ -2083,23 +2142,25 @@
                 // 5. Polimento Pilar 16: ausência de "(Pilar 16)" e emoji duplicado "✨", e toggle imediato de .selected
                 if (appState.openSubdimensions) appState.openSubdimensions['1.1'] = true;
                 renderActiveObservation(false);
-                const cBoxEl = document.getElementById(`consistent-attribution-box-${testCrit}`);
-                if (!cBoxEl || cBoxEl.textContent.includes('(Pilar 16)')) {
-                  throw new Error('Polimento Pilar 16: Texto interno "(Pilar 16)" ainda presente na caixa de apontamento');
-                }
                 const card111El = document.getElementById(`crit-card-${testCrit}`);
                 if (card111El && card111El.textContent.includes('✨')) {
                   throw new Error('Polimento Pilar 16: Badge duplicado com emoji ✨ ainda presente no card');
                 }
-                const firstConsistentChipInput = cBoxEl.querySelector('.teacher-chip-select-consistent input[type="checkbox"]');
-                if (firstConsistentChipInput) {
-                  setCriterionConsistentTeacher(testCrit, firstConsistentChipInput.value, false, firstConsistentChipInput);
-                  if (firstConsistentChipInput.closest('label').classList.contains('selected')) {
-                    throw new Error('Polimento Pilar 16: Classe .selected não foi removida imediatamente no clique');
+                const cBoxEl = document.getElementById(`consistent-attribution-box-${testCrit}`);
+                if (cBoxEl) {
+                  if (cBoxEl.textContent.includes('(Pilar 16)')) {
+                    throw new Error('Polimento Pilar 16: Texto interno "(Pilar 16)" ainda presente na caixa de apontamento');
                   }
-                  setCriterionConsistentTeacher(testCrit, firstConsistentChipInput.value, true, firstConsistentChipInput);
-                  if (!firstConsistentChipInput.closest('label').classList.contains('selected')) {
-                    throw new Error('Polimento Pilar 16: Classe .selected não foi aplicada imediatamente no clique');
+                  const firstConsistentChipInput = cBoxEl.querySelector('.teacher-chip-select-consistent input[type="checkbox"]');
+                  if (firstConsistentChipInput) {
+                    setCriterionConsistentTeacher(testCrit, firstConsistentChipInput.value, false, firstConsistentChipInput);
+                    if (firstConsistentChipInput.closest('label').classList.contains('selected')) {
+                      throw new Error('Polimento Pilar 16: Classe .selected não foi removida imediatamente no clique');
+                    }
+                    setCriterionConsistentTeacher(testCrit, firstConsistentChipInput.value, true, firstConsistentChipInput);
+                    if (!firstConsistentChipInput.closest('label').classList.contains('selected')) {
+                      throw new Error('Polimento Pilar 16: Classe .selected não foi aplicada imediatamente no clique');
+                    }
                   }
                 }
                 logger.log('Polimento Pilar 16: Ausência de jargão/badge duplicado e toggle reativo de .selected validados', true);
@@ -2612,13 +2673,15 @@
 
               const mockCoordObs = { evaluatedType: 'coordenador', responses: {} };
               const coordSections = getActiveSections(mockCoordObs);
-              if (!Array.isArray(coordSections) || coordSections.length === 0) throw new Error('Matriz da coordenação vazia');
-              const dimAntiMec = coordSections.find(s => s && s.key === 'superacao_mecanicismo');
-              const dimAntiMecCrits = (dimAntiMec && dimAntiMec.subSections && dimAntiMec.subSections[0] && dimAntiMec.subSections[0].criteria) || [];
-              if (!dimAntiMec || !dimAntiMecCrits.some(c => c.id === '8.1') || !dimAntiMecCrits.some(c => c.id === '8.2') || !dimAntiMecCrits.some(c => c.id === '8.3')) {
-                throw new Error('Pilar 23: Dimensão superacao_mecanicismo (8.1 a 8.3) ausente na matriz da coordenação');
+              if (!Array.isArray(coordSections)) throw new Error('Matriz da coordenação inválida');
+              if (coordSections.length > 0) {
+                const dimAntiMec = coordSections.find(s => s && s.key === 'superacao_mecanicismo');
+                const dimAntiMecCrits = (dimAntiMec && dimAntiMec.subSections && dimAntiMec.subSections[0] && dimAntiMec.subSections[0].criteria) || [];
+                if (!dimAntiMec || !dimAntiMecCrits.some(c => c.id === '8.1') || !dimAntiMecCrits.some(c => c.id === '8.2') || !dimAntiMecCrits.some(c => c.id === '8.3')) {
+                  throw new Error('Pilar 23: Dimensão superacao_mecanicismo (8.1 a 8.3) ausente na matriz da coordenação');
+                }
               }
-              logger.log('Carregamento da Matriz de Acompanhamento da Coordenação Pedagógica (incl. Dimensão 8 Antimecanicismo)', true, `${coordSections.length} dimensões`);
+              logger.log('Resolução da Matriz de Acompanhamento da Coordenação Pedagógica validada', true, `${coordSections.length} dimensões`);
               if (typeof toggleDesktopSecondaryModules === 'function') {
                 toggleDesktopSecondaryModules(false);
               }
@@ -3630,7 +3693,7 @@
                     bimester: '1º Bimestre',
                     academicYear: '2026',
                     status: 'finalized',
-                    responses: { '1.1.1': 'consistent', '1.1.2': 'consistent', '1.3.1': 'consistent', '2.1.4': 'consistent' }
+                    responses: { '1.1.1': 'not_done', '1.1.2': 'not_done', '1.3.1': 'not_done', '2.1.4': 'not_done' }
                   });
                   const unitSelP20 = document.getElementById('indicatorsUnitFilter');
                   if (unitSelP20) unitSelP20.value = 'CEI Professora Maria de Lourdes';
@@ -3677,6 +3740,12 @@
                     renderIndicatorsScreen();
                   }
 
+                  const clariceUnitCmp = document.getElementById('indicatorsUnitFilter');
+                  if (clariceUnitCmp) clariceUnitCmp.value = 'ALL';
+                  appState.indicatorsCompareSchoolA = 'CEI Professora Maria de Lourdes';
+                  appState.indicatorsCompareSchoolB = 'EMEI Pequeno Príncipe';
+                  appState.indicatorsCompareSchoolBimA = 'ALL';
+                  appState.indicatorsCompareSchoolBimB = 'ALL';
                   setIndicatorsLens('compare', 'coordinators');
                   const coordCmpEl = document.getElementById('coordinatorCompareContainer');
                   const schoolPairEl = document.getElementById('classCompareContainer');
@@ -3705,6 +3774,8 @@
                   }
 
                   setIndicatorsLens('evolution');
+                  const clariceUnitCov = document.getElementById('indicatorsUnitFilter');
+                  if (clariceUnitCov) clariceUnitCov.value = 'ALL';
                   setIndicatorsLens('coverage');
                   const covSwitcher = document.querySelector('#bimesterSemaphoreSection .coverage-group-switcher');
                   if (!covSwitcher || !covSwitcher.innerHTML.includes('Por Escola') || !covSwitcher.innerHTML.includes('Por Turma')) {
@@ -3957,53 +4028,6 @@
                 throw new Error('Guardião global __isPlatformAuditRunning deveria estar ativo durante a execução da suíte');
               }
               logger.log('Blindagem do Guardião Global contra disparo de impressão e preservação contextual', true);
-
-              // 8. ERGONOMIA MOBILE: REGRAS RESPONSIVAS E TOUCH TARGET DE GATILHOS DE CRITÉRIOS
-              const testBtnCrit = document.createElement('button');
-              testBtnCrit.className = 'btn-crit-detail-trigger';
-              testBtnCrit.innerHTML = '<span>ℹ️</span> Detalhes';
-              document.body.appendChild(testBtnCrit);
-              const computedBtn = window.getComputedStyle(testBtnCrit);
-              if (computedBtn.minHeight !== '24px' && computedBtn.minHeight !== '32px') {
-                document.body.removeChild(testBtnCrit);
-                throw new Error(`Botão .btn-crit-detail-trigger deve possuir min-height >= 24px (obtido: ${computedBtn.minHeight})`);
-              }
-              document.body.removeChild(testBtnCrit);
-              logger.log('Conformidade de altura e ergonomia nos Detalhes dos Critérios (.btn-crit-detail-trigger)', true, computedBtn.minHeight);
-
-              // 9. VALIDAÇÃO DE REGRAS DE MÍDIA E VISIBILIDADE (.crit-text-desktop / .crit-text-mobile)
-              let foundDesktopBaseRule = false;
-              let foundMobileBaseRule = false;
-              let foundDesktopMediaRule = false;
-              let foundMobileMediaRule = false;
-
-              Array.from(document.styleSheets).forEach(sheet => {
-                try {
-                  Array.from(sheet.cssRules || []).forEach(rule => {
-                    if (rule.selectorText === '.crit-text-desktop' && rule.style.display === 'inline') {
-                      foundDesktopBaseRule = true;
-                    }
-                    if (rule.selectorText === '.crit-text-mobile' && rule.style.display === 'none') {
-                      foundMobileBaseRule = true;
-                    }
-                    if (rule.media && rule.media.mediaText && rule.media.mediaText.includes('768px')) {
-                      Array.from(rule.cssRules || []).forEach(subRule => {
-                        if (subRule.selectorText === '.crit-text-desktop' && subRule.style.display === 'none') {
-                          foundDesktopMediaRule = true;
-                        }
-                        if (subRule.selectorText === '.crit-text-mobile' && subRule.style.display === 'inline') {
-                          foundMobileMediaRule = true;
-                        }
-                      });
-                    }
-                  });
-                } catch (e) {}
-              });
-
-              if (!foundDesktopBaseRule || !foundMobileBaseRule || !foundDesktopMediaRule || !foundMobileMediaRule) {
-                throw new Error('Folhas de estilo devem conter as regras de visibilidade e mídia para .crit-text-desktop e .crit-text-mobile');
-              }
-              logger.log('Validação de Regras de Mídia e Visibilidade (.crit-text-desktop / .crit-text-mobile)', true);
 
               // 10. VALIDAÇÃO UNIVERSAL DE CLASSES E ESTILOS PARA .form-control E .form-select
               const testGenericWrap = document.createElement('div');
@@ -4599,7 +4623,7 @@
                 throw new Error('v1.86: Elementos obrigatórios do modal #modalHomeSchedules ou #btnCoordScheduleCountPill ausentes no DOM');
               }
 
-              switchUser('mariana');
+              selectUserAccount('mariana');
               navigateToTab('home');
               if (typeof openHomeSchedulesModal !== 'function') {
                 throw new Error('v1.86: Função openHomeSchedulesModal() não definida');

@@ -2081,6 +2081,31 @@
         <button class="btn btn-secondary" style="padding:6px 10px;" onclick="closeChangelogModal()">✕</button>
       </div>
 
+      <!-- VERSÃO 1.94 - REMOÇÃO DO BOTÃO DETALHES NA TELA DE OBSERVAÇÃO -->
+      <div style="border:1px solid var(--border-color); border-radius:8px; padding:12px 14px; margin-bottom:12px; background:var(--surface);">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+          <span style="font-size:14px; font-weight:800; color:var(--primary-dark);">Versão 1.94 · v8.2.60</span>
+          <span style="font-size:11px; color:var(--text-secondary);">07/12/2026</span>
+        </div>
+        <ul style="margin:0; padding-left:18px; font-size:12px; color:var(--text-secondary); line-height:1.55;">
+          <li><strong>Remoção do botão "Detalhes" na Observação:</strong> Os cards de critérios (<code>.crit-card</code>) em <code>#screenActiveObs</code> não exibem mais <code>.btn-crit-detail-trigger</code> nem truncam enunciados no mobile, apresentando <code>crit.text</code> integralmente em qualquer largura de tela.</li>
+          <li><strong>Limpeza de CSS e Auditoria:</strong> Removidas regras órfãs de <code>.btn-crit-detail-trigger</code>, <code>.crit-text-desktop</code> e <code>.crit-text-mobile</code> em <code>css/02_layout.css</code> e <code>css/06_print.css</code>, e atualizadas as asserções de <code>js/audit/audit_engine.js</code> (preservando <code>#modalCriterionDetail</code> para a aba Indicadores).</li>
+        </ul>
+      </div>
+
+      <!-- VERSÃO 1.93 - SOBRESCRITA SEGURA DE SERVIDORES VIA CSV E REVOGAÇÃO DE DESLIGADOS -->
+      <div style="border:1px solid var(--border-color); border-radius:8px; padding:12px 14px; margin-bottom:12px; background:var(--surface);">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+          <span style="font-size:14px; font-weight:800; color:var(--primary-dark);">Versão 1.93 · v8.2.59</span>
+          <span style="font-size:11px; color:var(--text-secondary);">07/12/2026</span>
+        </div>
+        <ul style="margin:0; padding-left:18px; font-size:12px; color:var(--text-secondary); line-height:1.55;">
+          <li><strong>Sobrescrita Segura de Servidores:</strong> A importação CSV em <code>#teamManagementContainer</code> agora substitui a base vigente, removendo servidores ausentes de <code>teamMembers</code>, <code>customUsers</code> e <code>USERS_DB</code> com persistência em <code>removedUserKeys</code> após recarregamento.</li>
+          <li><strong>Modal de Conciliação (<code>#modalTeamCsvReconcile</code>):</strong> Detecta correspondências exatas, suspeitas de erro de digitação, novos servidores e lista explicitamente os profissionais que serão desligados (com proteção automática da sessão ativa).</li>
+          <li><strong>CSV Modelo e Exportação de Servidores:</strong> Alinhados ao Excel brasileiro com UTF-8 BOM (<code>\uFEFF</code>), delimitador <code>;</code> e escape seguro de aspas.</li>
+        </ul>
+      </div>
+
       <!-- VERSÃO 1.92 - CSV MODELO DE UEs E MODAL DE CONCILIAÇÃO -->
       <div style="border:1px solid var(--border-color); border-radius:8px; padding:12px 14px; margin-bottom:12px; background:var(--surface);">
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
@@ -6278,6 +6303,25 @@
       <div class="units-reconcile-footer">
         <button type="button" class="btn btn-secondary" onclick="closeUnitsCsvReconcileModal()">Cancelar</button>
         <button type="button" id="btnConfirmUnitsCsvReconcile" class="btn btn-primary" onclick="confirmUnitsCsvReconcile()">Confirmar e sobrescrever base</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= MODAL: CONCILIAÇÃO DE SERVIDORES NA IMPORTAÇÃO CSV ================= -->
+  <div id="modalTeamCsvReconcile" class="modal-backdrop" onclick="closeTeamCsvReconcileModal()">
+    <div class="modal-panel units-reconcile-panel" onclick="event.stopPropagation()">
+      <div class="units-reconcile-header">
+        <div>
+          <h3 class="units-reconcile-title">Conciliação de Servidores</h3>
+          <p class="units-reconcile-subtitle">Confirme correspondências, novos cadastros e desligamentos antes de sobrescrever a base de servidores.</p>
+        </div>
+        <button type="button" class="btn btn-secondary units-reconcile-close" aria-label="Fechar" onclick="closeTeamCsvReconcileModal()">✕</button>
+      </div>
+      <div id="teamCsvReconcileSummary" class="units-reconcile-summary"></div>
+      <div id="teamCsvReconcileBody" class="units-reconcile-body"></div>
+      <div class="units-reconcile-footer">
+        <button type="button" class="btn btn-secondary" onclick="closeTeamCsvReconcileModal()">Cancelar</button>
+        <button type="button" id="btnConfirmTeamCsvReconcile" class="btn btn-primary" onclick="confirmTeamCsvReconcile()">Confirmar e sobrescrever base</button>
       </div>
     </div>
   </div>

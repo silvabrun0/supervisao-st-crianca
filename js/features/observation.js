@@ -1103,26 +1103,12 @@
         card.id = `crit-card-${crit.id}`;
         card.className = `crit-card ${!isComplete ? 'unanswered' : ''}`;
 
-        const mobileFormat = formatCriterionMobileDisplay(crit);
-
         let html = `
           <div class="crit-top">
             <div class="crit-header-row">
               <div class="crit-tag">Item ${crit.id}</div>
-              ${(!isSpecialMaterial && mobileFormat.isLong) ? `
-                <button type="button"
-                        class="btn-crit-detail-trigger"
-                        onclick="openCriterionDetailModal('${crit.id}')"
-                        title="Ver detalhes do enunciado oficial">
-                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
-                  <span>Detalhes</span>
-                </button>
-              ` : ''}
             </div>
-            <div class="crit-text">
-              <span class="crit-text-desktop">${crit.text}</span>
-              <span class="crit-text-mobile">${mobileFormat.mainText}</span>
-            </div>
+            <div class="crit-text">${crit.text}</div>
           </div>
         `;
 
@@ -1596,6 +1582,10 @@
       const prevVal = obs.responses ? obs.responses[critId] : null;
       if (!obs.responses) obs.responses = {};
       obs.responses[critId] = val;
+
+      if (val !== 'consistent' && obs.consistentAttributions && obs.consistentAttributions[critId]) {
+        delete obs.consistentAttributions[critId];
+      }
 
       if (obs.evaluatedType === 'turma') {
         if (!obs.teacherResponses) obs.teacherResponses = {};

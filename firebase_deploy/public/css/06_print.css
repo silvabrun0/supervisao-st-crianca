@@ -83,41 +83,6 @@
         border-radius: 10px;
       }
 
-      /* Enxugamento Mobile de Textos Longos nos Cards de Critério */
-      .crit-text-desktop {
-        display: none !important;
-      }
-      .crit-text-mobile {
-        display: inline !important;
-      }
-      .btn-crit-detail-trigger {
-        display: inline-flex;
-        align-items: center;
-        gap: 4px;
-        background: #EFF6FF;
-        border: 1px solid #BFDBFE;
-        color: #1D4ED8;
-        font-size: 11px;
-        font-weight: 700;
-        padding: 0 8px;
-        min-height: 24px;
-        height: 24px;
-        line-height: 1;
-        box-sizing: border-box;
-        border-radius: 6px;
-        cursor: pointer;
-        margin-left: 0;
-        text-decoration: none;
-        user-select: none;
-        -webkit-tap-highlight-color: transparent;
-      }
-      .btn-crit-detail-trigger:hover,
-      .btn-crit-detail-trigger:active {
-        background: #DBEAFE;
-        border-color: #93C5FD;
-        color: #1E40AF;
-      }
-
     }
 
     @keyframes slideUpBottom {
