@@ -1,5 +1,6 @@
     // --- 8. HOME & HISTORY SCREENS ---
     let homeScheduledVisibleLimit = 3;
+    let homeScheduledModalVisibleLimit = 5;
     let homeDraftsVisibleLimit = 3;
 
     function showMoreHomeScheduled() {
@@ -48,6 +49,284 @@
       if (tabName === 'team') renderTeamScreen();
     }
 
+    function handleCoordHomeScheduleClick() {
+      if (typeof isHistoricalAcademicYear === 'function' && isHistoricalAcademicYear()) {
+        showToast('Ação bloqueada: Neste ano letivo não é possível agendar observações. Alterne para o ano vigente.');
+        return;
+      }
+      if (window.innerWidth <= 859) {
+        openHomeSchedulesModal();
+        return;
+      }
+      if (typeof openAddScheduleModal === 'function') {
+        openAddScheduleModal();
+      }
+    }
+
+    function openHomeSchedulesModal() {
+      if (typeof isHistoricalAcademicYear === 'function' && isHistoricalAcademicYear()) {
+        showToast('Ação bloqueada: Neste ano letivo não é possível agendar observações. Alterne para o ano vigente.');
+        return;
+      }
+      homeScheduledModalVisibleLimit = 5;
+      const modal = document.getElementById('modalHomeSchedules');
+      if (!modal) {
+        if (typeof openAddScheduleModal === 'function') openAddScheduleModal();
+        return;
+      }
+      renderHomeSchedulesModal();
+      modal.classList.add('active');
+    }
+
+    function closeHomeSchedulesModal() {
+      const modal = document.getElementById('modalHomeSchedules');
+      if (modal) modal.classList.remove('active');
+    }
+
+    function addScheduleFromHomeSchedulesModal() {
+      closeHomeSchedulesModal();
+      if (typeof openAddScheduleModal === 'function') {
+        openAddScheduleModal();
+      }
+    }
+
+    function openCalendarFromHomeSchedulesModal() {
+      closeHomeSchedulesModal();
+      if (typeof openHomeCalendarModal === 'function') {
+        openHomeCalendarModal();
+      }
+    }
+
+    function showMoreHomeSchedulesModal() {
+      homeScheduledModalVisibleLimit += 5;
+      renderHomeSchedulesModal();
+    }
+
+    function resetHomeSchedulesModalLimit() {
+      homeScheduledModalVisibleLimit = 5;
+      renderHomeSchedulesModal();
+    }
+
+    document.addEventListener('keydown', function(evt) {
+      if (evt.key === 'Escape' || evt.key === 'Esc') {
+        const modal = document.getElementById('modalHomeSchedules');
+        if (modal && modal.classList.contains('active')) {
+          closeHomeSchedulesModal();
+        }
+      }
+    });
+
+    function renderScheduledTimelineList(containerEl, pendingSchedules, options = {}) {
+      if (!containerEl) return;
+      const user = getCurrentUser();
+      const escHtmlHome = s => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      const parseIsoDate = (iso) => {
+        if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return null;
+        const p = iso.split('-').map(Number);
+        return new Date(p[0], p[1] - 1, p[2]);
+      };
+      const todayIso = getTodayDateString();
+      const todayDt = parseIsoDate(todayIso);
+      const SHORT_MONTHS = ['JAN', 'FEV', 'MAR', 'ABR', 'MAI', 'JUN', 'JUL', 'AGO', 'SET', 'OUT', 'NOV', 'DEZ'];
+      const visibleLimit = typeof options.visibleLimit === 'number' ? options.visibleLimit : 3;
+      const onShowMore = typeof options.onShowMore === 'function' ? options.onShowMore : showMoreHomeScheduled;
+      const onResetLimit = typeof options.onResetLimit === 'function' ? options.onResetLimit : resetHomeScheduledLimit;
+      const onBeforeAction = typeof options.onBeforeAction === 'function' ? options.onBeforeAction : null;
+      const emptyVariant = options.emptyVariant || 'card';
+
+      if (!Array.isArray(pendingSchedules) || pendingSchedules.length === 0) {
+        if (emptyVariant === 'modal') {
+          containerEl.innerHTML = `<div class="home-schedules-empty-box">Nenhuma observação agendada pendente.</div>`;
+        } else {
+          const historicalTag = isHistoricalAcademicYear()
+            ? `<span class="badge-status-neutral" style="font-size:11px; padding:4px 8px; border-radius:var(--radius-sm); color:var(--text-secondary); background:var(--background-secondary);">Ano Concluído (Consulta)</span>`
+            : '';
+          containerEl.innerHTML = `
+            <div class="card" style="padding:14px 16px; margin-bottom:0; color:var(--text-secondary); font-size:13px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; border-left:4px solid var(--border);">
+              <span>Nenhuma observação agendada pendente.</span>
+              ${historicalTag}
+            </div>
+          `;
+        }
+        return;
+      }
+
+      const sorted = [...pendingSchedules].sort((a, b) => {
+        const dtA = (a.plannedDate || '9999-99-99') + ' ' + (a.plannedTime || '00:00');
+        const dtB = (b.plannedDate || '9999-99-99') + ' ' + (b.plannedTime || '00:00');
+        return dtA.localeCompare(dtB);
+      });
+      containerEl.innerHTML = '';
+
+      const visibleSlice = sorted.slice(0, visibleLimit);
+      const isHistorical = isHistoricalAcademicYear();
+
+      visibleSlice.forEach((s, idx) => {
+        const dt = parseIsoDate(s.plannedDate);
+        const dayNum = dt ? String(dt.getDate()).padStart(2, '0') : '--';
+        const monthAbbr = dt ? SHORT_MONTHS[dt.getMonth()] : '---';
+        const diffDays = (dt && todayDt) ? Math.round((dt - todayDt) / (1000 * 60 * 60 * 24)) : null;
+
+        let statusKind = 'planned';
+        let statusLabel = formatDateBR(s.plannedDate) || 'Sem data';
+        const activeYear = (appState && appState.selectedAcademicYear) || '2026';
+        const isBimExpired = typeof isBimesterWindowExpired === 'function' && isBimesterWindowExpired(s.bimester, todayIso, activeYear);
+        if (isBimExpired) {
+          statusKind = 'overdue';
+          statusLabel = 'Período encerrado';
+        } else if (s.plannedDate === todayIso) {
+          statusKind = 'today';
+          statusLabel = 'Hoje';
+        } else if (s.plannedDate && s.plannedDate < todayIso) {
+          statusKind = 'overdue';
+          statusLabel = `Em atraso (${formatDateBR(s.plannedDate)})`;
+        } else if (diffDays === 1) {
+          statusKind = 'soon';
+          statusLabel = 'Amanhã';
+        } else if (diffDays !== null && diffDays > 1 && diffDays <= 7) {
+          statusKind = 'soon';
+          statusLabel = `Em ${diffDays} dias`;
+        }
+
+        const isClassSched = s.targetType === 'turma' || user.roleKey === 'coordenador';
+        const mainTitle = isClassSched ? (s.className || s.targetName) : s.targetName;
+
+        let teachersArr = Array.isArray(s.teachers) && s.teachers.length > 0 ? s.teachers : [];
+        if (isClassSched && teachersArr.length === 0 && typeof getClassesForSchool === 'function') {
+          const clsObj = getClassesForSchool(s.schoolName).find(c => c.name === (s.className || s.targetName));
+          if (clsObj && Array.isArray(clsObj.teachers)) teachersArr = clsObj.teachers;
+        }
+        const regenciaText = isClassSched
+          ? (teachersArr.length > 0 ? `Regência: ${teachersArr.join(', ')}` : 'Sem regente vinculada')
+          : (s.schoolName || 'Coordenação Pedagógica');
+
+        const timeText = s.plannedTime || '08:00';
+        const isLastVisible = idx === visibleSlice.length - 1;
+
+        const row = document.createElement('div');
+        row.className = `timeline-row ${idx === 0 ? 'is-next' : 'is-queued'} ${isLastVisible ? 'is-last' : ''}`;
+
+        if (idx === 0) {
+          row.innerHTML = `
+            <div class="timeline-rail">
+              <div class="timeline-date-chip is-${statusKind}">
+                <span class="timeline-date-day">${dayNum}</span>
+                <span class="timeline-date-mon">${monthAbbr}</span>
+              </div>
+              <span class="timeline-node is-${statusKind}"></span>
+              ${!isLastVisible ? '<span class="timeline-line"></span>' : ''}
+            </div>
+            <div class="timeline-card is-next is-${statusKind}">
+              <div class="timeline-card-top">
+                <span class="timeline-status-pill is-${statusKind}">${escHtmlHome(statusLabel)} · ${escHtmlHome(timeText)}</span>
+                <span class="timeline-bimester-pill">${escHtmlHome(s.bimester || '')}</span>
+              </div>
+              <div class="timeline-card-title">${escHtmlHome(mainTitle)}</div>
+              <div class="timeline-card-sub">${escHtmlHome(regenciaText)}${user.roleKey !== 'coordenador' && s.schoolName && isClassSched ? ' · ' + escHtmlHome(s.schoolName) : ''}</div>
+              <div class="timeline-card-actions">
+                ${isHistorical
+                  ? `<span class="timeline-readonly-pill">Ano Concluído (Consulta)</span>`
+                  : isBimExpired
+                    ? `<button type="button" class="btn btn-secondary timeline-start-btn" data-sched-action="edit" data-sched-id="${escHtmlHome(s.id)}">Reagendar período →</button>`
+                    : `<button type="button" class="btn btn-primary timeline-start-btn" data-sched-action="start" data-sched-id="${escHtmlHome(s.id)}">Iniciar observação →</button>
+                       <button type="button" class="btn btn-secondary timeline-edit-btn" data-sched-action="edit" data-sched-id="${escHtmlHome(s.id)}" aria-label="Editar agendamento" title="Editar agendamento">
+                         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+                       </button>`}
+              </div>
+            </div>
+          `;
+        } else {
+          const compactStatusPrefix = (statusKind === 'overdue' || statusKind === 'today' || statusKind === 'soon')
+            ? `<span class="timeline-compact-status is-${statusKind}">${escHtmlHome(statusLabel)}</span> · `
+            : '';
+          row.innerHTML = `
+            <div class="timeline-rail">
+              <div class="timeline-date-chip is-compact is-${statusKind}">
+                <span class="timeline-date-day">${dayNum}</span>
+                <span class="timeline-date-mon">${monthAbbr}</span>
+              </div>
+              <span class="timeline-node is-${statusKind}"></span>
+              ${!isLastVisible ? '<span class="timeline-line"></span>' : ''}
+            </div>
+            <div class="timeline-card is-compact is-${statusKind}">
+              <button type="button" class="timeline-compact-main" data-sched-action="${isHistorical ? 'schedule' : (isBimExpired ? 'edit' : 'start')}" data-sched-id="${escHtmlHome(s.id)}">
+                <div class="timeline-compact-title">${escHtmlHome(mainTitle)}</div>
+                <div class="timeline-compact-meta">${compactStatusPrefix}${escHtmlHome(timeText)} · ${escHtmlHome(s.bimester || '')}</div>
+                <div class="timeline-compact-sub">${escHtmlHome(regenciaText)}</div>
+              </button>
+              ${!isHistorical ? `
+                <button type="button" class="timeline-compact-edit" data-sched-action="edit" data-sched-id="${escHtmlHome(s.id)}" aria-label="Editar agendamento" title="Editar agendamento">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+                </button>
+              ` : ''}
+            </div>
+          `;
+        }
+
+        row.querySelectorAll('[data-sched-action]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const action = btn.getAttribute('data-sched-action');
+            const schedId = btn.getAttribute('data-sched-id');
+            if (onBeforeAction) onBeforeAction();
+            if (action === 'start') openSetupScreenFromSchedule(schedId);
+            else if (action === 'edit') openEditScheduleModal(schedId);
+            else if (action === 'schedule') navigateToTab('schedule');
+          });
+        });
+
+        containerEl.appendChild(row);
+      });
+
+      const baseDefault = typeof options.defaultLimit === 'number' ? options.defaultLimit : 3;
+      if (sorted.length > visibleSlice.length) {
+        const remaining = sorted.length - visibleSlice.length;
+        const moreBtn = document.createElement('button');
+        moreBtn.type = 'button';
+        moreBtn.className = 'btn btn-secondary timeline-see-all-btn';
+        moreBtn.onclick = () => onShowMore();
+        moreBtn.innerText = `Mostrar mais (${remaining} restante${remaining > 1 ? 's' : ''})`;
+        containerEl.appendChild(moreBtn);
+      } else if (visibleLimit > baseDefault && sorted.length > baseDefault) {
+        const lessBtn = document.createElement('button');
+        lessBtn.type = 'button';
+        lessBtn.className = 'btn btn-secondary timeline-see-all-btn';
+        lessBtn.onclick = () => onResetLimit();
+        lessBtn.innerText = 'Mostrar menos';
+        containerEl.appendChild(lessBtn);
+      }
+    }
+
+    function renderHomeSchedulesModal() {
+      const listEl = document.getElementById('homeSchedulesModalList');
+      const countPill = document.getElementById('homeSchedulesModalCountPill');
+      const subtitleEl = document.getElementById('homeSchedulesModalSubtitle');
+      const addBtnEl = document.getElementById('btnAddScheduleFromModal');
+      if (!listEl) return;
+
+      const pendingSchedules = typeof getActionablePendingSchedules === 'function' ? getActionablePendingSchedules() : [];
+      if (countPill) {
+        countPill.innerText = String(pendingSchedules.length);
+        countPill.style.display = pendingSchedules.length > 0 ? 'inline-flex' : 'none';
+      }
+      if (subtitleEl) {
+        subtitleEl.innerText = pendingSchedules.length > 0
+          ? 'Toque em um agendamento para iniciar ou editar, ou marque uma nova data.'
+          : 'Nenhum agendamento previsto no momento. Você pode marcar uma nova observação.';
+      }
+      if (addBtnEl) {
+        addBtnEl.style.display = (typeof isHistoricalAcademicYear === 'function' && isHistoricalAcademicYear()) ? 'none' : 'inline-flex';
+      }
+
+      renderScheduledTimelineList(listEl, pendingSchedules, {
+        visibleLimit: homeScheduledModalVisibleLimit,
+        defaultLimit: 5,
+        onShowMore: showMoreHomeSchedulesModal,
+        onResetLimit: resetHomeSchedulesModalLimit,
+        onBeforeAction: closeHomeSchedulesModal,
+        emptyVariant: 'modal'
+      });
+    }
+
     function renderHomeScreen() {
       checkAndAutoArchive(true);
       const scopedObs = getScopedObservations();
@@ -69,22 +348,32 @@
       if (notesCount) notesCount.innerText = `${activeNotes.length} Ocorrências Ativas`;
 
       const isGestao = isNucleoEI(user);
+      const isCoord = user.roleKey === 'coordenador';
+      const coordHomeHub = document.getElementById('coordinatorHomeHub');
+      const coordSchedBtn = document.getElementById('btnCoordScheduleObs');
+      const coordHintEl = document.getElementById('homeCoordWelcomeHint');
       const homeStandardView = document.getElementById('homeStandardView');
       const homeGestaoView = document.getElementById('homeGestaoView');
       const formadoraDashEl = document.getElementById('formadoraHomeDashboard');
+      const nucleoEiDashEl = document.getElementById('nucleoEiHomeDashboard');
       const draftsSection = document.getElementById('homeDraftsSection');
       const homeOpCard = document.getElementById('homeOpManagementCard');
       const quickSchedBtn = document.getElementById('btnQuickScheduleFromHome');
       const homeCalBtn = document.getElementById('btnOpenHomeCalendarModal');
+      const heroBtnEl = document.getElementById('btnNewObsHero');
 
-      if (homeStandardView) homeStandardView.style.display = isGestao ? 'none' : 'block';
+      if (heroBtnEl && isGestao) {
+        heroBtnEl.style.display = 'none';
+      }
+      if (homeStandardView) {
+        homeStandardView.style.display = 'block';
+        homeStandardView.classList.toggle('is-coordinator-home', isCoord);
+      }
+      if (coordHomeHub) coordHomeHub.style.display = isCoord ? 'block' : 'none';
+      if (coordSchedBtn) coordSchedBtn.style.display = isCoord ? 'inline-flex' : 'none';
+      if (coordHintEl) coordHintEl.style.display = isCoord ? 'block' : 'none';
       if (homeGestaoView) {
-        homeGestaoView.style.display = isGestao ? 'block' : 'none';
-        if (isGestao && (!appState.currentPedagSubTab || appState.currentPedagSubTab === 'rubrics')) {
-          switchPedagSubTab('units');
-        } else if (isGestao) {
-          switchPedagSubTab(appState.currentPedagSubTab);
-        }
+        homeGestaoView.style.display = 'none';
       }
 
       if (quickSchedBtn) {
@@ -105,9 +394,21 @@
         }
       }
 
+      // Dashboard Executivo da Rede para Coordenadora do Núcleo de EI
+      if (nucleoEiDashEl) {
+        if (isGestao) {
+          nucleoEiDashEl.style.display = 'block';
+          renderNucleoEiHomeDashboard(user, nucleoEiDashEl);
+        } else {
+          nucleoEiDashEl.style.display = 'none';
+          nucleoEiDashEl.innerHTML = '';
+        }
+      }
+
       // Visibilidade de Rascunhos e Card de Gestão Operacional
+      // Na visão do coordenador, rascunhos só ocupam tela quando houver rascunho ativo (zero caixas vazias)
       if (draftsSection) {
-        if (isGestao || (user.roleKey === 'formador' && !secondaryOn) || user.roleKey === 'pendente' || user.roleKey === 'professora') {
+        if (isGestao || (user.roleKey === 'formador' && !secondaryOn) || user.roleKey === 'pendente' || user.roleKey === 'professora' || (isCoord && drafts.length === 0)) {
           draftsSection.style.display = 'none';
         } else {
           draftsSection.style.display = 'block';
@@ -127,7 +428,24 @@
       const todayDt = parseIsoDate(todayIso);
       const SHORT_MONTHS = ['JAN', 'FEV', 'MAR', 'ABR', 'MAI', 'JUN', 'JUL', 'AGO', 'SET', 'OUT', 'NOV', 'DEZ'];
 
-      // Renderização dinâmica de observações agendadas pendentes na Tela Inicial (Linha do Tempo Vertical)
+      // Sincronização do indicador numérico no botão "Agendar observação" do primeiro quadro (Visão Coordenadora Mobile)
+      const pendingSchedulesAll = typeof getActionablePendingSchedules === 'function' ? getActionablePendingSchedules() : [];
+      const coordSchedCountPill = document.getElementById('btnCoordScheduleCountPill');
+      const coordSchedSubtextMobile = document.getElementById('btnCoordScheduleSubtextMobile');
+      if (coordSchedCountPill) {
+        coordSchedCountPill.innerText = String(pendingSchedulesAll.length);
+        coordSchedCountPill.style.display = (isCoord && pendingSchedulesAll.length > 0) ? 'inline-flex' : 'none';
+      }
+      if (coordSchedSubtextMobile) {
+        coordSchedSubtextMobile.innerText = pendingSchedulesAll.length > 0
+          ? `${pendingSchedulesAll.length} ${pendingSchedulesAll.length === 1 ? 'prevista' : 'previstas'} · Ver agenda ou marcar nova`
+          : 'Ver agenda ou marcar nova';
+      }
+      if (document.getElementById('modalHomeSchedules')?.classList.contains('active')) {
+        renderHomeSchedulesModal();
+      }
+
+      // Renderização dinâmica de observações agendadas pendentes na Tela Inicial (Linha do Tempo Vertical - Desktop)
       const scheduledSection = document.getElementById('homeScheduledSection');
       const scheduledCardsList = document.getElementById('homeScheduledCardsList');
       const scheduledCountPill = document.getElementById('homeScheduledCountPill');
@@ -135,154 +453,27 @@
         if (isGestao || user.roleKey === 'pendente' || user.roleKey === 'professora' || (user.roleKey === 'formador' && !secondaryOn)) {
           scheduledSection.style.display = 'none';
         } else {
-          scheduledSection.style.display = 'block';
-          const pendingSchedules = getActionablePendingSchedules();
-          if (scheduledCountPill) {
-            scheduledCountPill.innerText = String(pendingSchedules.length);
-            scheduledCountPill.style.display = pendingSchedules.length > 0 ? 'inline-flex' : 'none';
-          }
-
-          if (pendingSchedules.length === 0) {
-            const historicalTag = isHistoricalAcademicYear()
-              ? `<span class="badge-status-neutral" style="font-size:11px; padding:4px 8px; border-radius:var(--radius-sm); color:var(--text-secondary); background:var(--background-secondary);">Ano Concluído (Consulta)</span>`
-              : '';
-            scheduledCardsList.innerHTML = `
-              <div class="card" style="padding:14px 16px; margin-bottom:0; color:var(--text-secondary); font-size:13px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; border-left:4px solid var(--border);">
-                <span>Nenhuma observação agendada pendente.</span>
-                ${historicalTag}
-              </div>
-            `;
-          } else {
-            pendingSchedules.sort((a, b) => {
-              const dtA = (a.plannedDate || '9999-99-99') + ' ' + (a.plannedTime || '00:00');
-              const dtB = (b.plannedDate || '9999-99-99') + ' ' + (b.plannedTime || '00:00');
-              return dtA.localeCompare(dtB);
-            });
+          const pendingSchedules = pendingSchedulesAll;
+          if (isCoord && pendingSchedules.length === 0) {
+            scheduledSection.style.display = 'none';
             scheduledCardsList.innerHTML = '';
-
-            const visibleSlice = pendingSchedules.slice(0, homeScheduledVisibleLimit);
-            const isHistorical = isHistoricalAcademicYear();
-
-            visibleSlice.forEach((s, idx) => {
-              const dt = parseIsoDate(s.plannedDate);
-              const dayNum = dt ? String(dt.getDate()).padStart(2, '0') : '--';
-              const monthAbbr = dt ? SHORT_MONTHS[dt.getMonth()] : '---';
-              const diffDays = (dt && todayDt) ? Math.round((dt - todayDt) / (1000 * 60 * 60 * 24)) : null;
-
-              let statusKind = 'planned';
-              let statusLabel = formatDateBR(s.plannedDate) || 'Sem data';
-              const activeYear = (appState && appState.selectedAcademicYear) || '2026';
-              const isBimExpired = typeof isBimesterWindowExpired === 'function' && isBimesterWindowExpired(s.bimester, todayIso, activeYear);
-              if (isBimExpired) {
-                statusKind = 'overdue';
-                statusLabel = 'Período encerrado';
-              } else if (s.plannedDate === todayIso) {
-                statusKind = 'today';
-                statusLabel = 'Hoje';
-              } else if (s.plannedDate && s.plannedDate < todayIso) {
-                statusKind = 'overdue';
-                statusLabel = `Em atraso (${formatDateBR(s.plannedDate)})`;
-              } else if (diffDays === 1) {
-                statusKind = 'soon';
-                statusLabel = 'Amanhã';
-              } else if (diffDays !== null && diffDays > 1 && diffDays <= 7) {
-                statusKind = 'soon';
-                statusLabel = `Em ${diffDays} dias`;
-              }
-
-              const isClassSched = s.targetType === 'turma' || user.roleKey === 'coordenador';
-              const mainTitle = isClassSched ? (s.className || s.targetName) : s.targetName;
-
-              let teachersArr = Array.isArray(s.teachers) && s.teachers.length > 0 ? s.teachers : [];
-              if (isClassSched && teachersArr.length === 0 && typeof getClassesForSchool === 'function') {
-                const clsObj = getClassesForSchool(s.schoolName).find(c => c.name === (s.className || s.targetName));
-                if (clsObj && Array.isArray(clsObj.teachers)) teachersArr = clsObj.teachers;
-              }
-              const regenciaText = isClassSched
-                ? (teachersArr.length > 0 ? `Regência: ${teachersArr.join(', ')}` : 'Sem regente vinculada')
-                : (s.schoolName || 'Coordenação Pedagógica');
-
-              const timeText = s.plannedTime || '08:00';
-              const isLastVisible = idx === visibleSlice.length - 1;
-
-              const row = document.createElement('div');
-              row.className = `timeline-row ${idx === 0 ? 'is-next' : 'is-queued'} ${isLastVisible ? 'is-last' : ''}`;
-
-              if (idx === 0) {
-                row.innerHTML = `
-                  <div class="timeline-rail">
-                    <div class="timeline-date-chip is-${statusKind}">
-                      <span class="timeline-date-day">${dayNum}</span>
-                      <span class="timeline-date-mon">${monthAbbr}</span>
-                    </div>
-                    <span class="timeline-node is-${statusKind}"></span>
-                    ${!isLastVisible ? '<span class="timeline-line"></span>' : ''}
-                  </div>
-                  <div class="timeline-card is-next is-${statusKind}">
-                    <div class="timeline-card-top">
-                      <span class="timeline-status-pill is-${statusKind}">${escHtmlHome(statusLabel)} · ${escHtmlHome(timeText)}</span>
-                      <span class="timeline-bimester-pill">${escHtmlHome(s.bimester || '')}</span>
-                    </div>
-                    <div class="timeline-card-title">${escHtmlHome(mainTitle)}</div>
-                    <div class="timeline-card-sub">${escHtmlHome(regenciaText)}${user.roleKey !== 'coordenador' && s.schoolName && isClassSched ? ' · ' + escHtmlHome(s.schoolName) : ''}</div>
-                    <div class="timeline-card-actions">
-                      ${isHistorical
-                        ? `<span class="timeline-readonly-pill">Ano Concluído (Consulta)</span>`
-                        : isBimExpired
-                          ? `<button type="button" class="btn btn-secondary timeline-start-btn" onclick="openEditScheduleModal('${s.id}')">Reagendar período →</button>`
-                          : `<button type="button" class="btn btn-primary timeline-start-btn" onclick="openSetupScreenFromSchedule('${s.id}')">Iniciar observação →</button>
-                             <button type="button" class="btn btn-secondary timeline-edit-btn" onclick="openEditScheduleModal('${s.id}')" aria-label="Editar agendamento" title="Editar agendamento">
-                               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
-                             </button>`}
-                    </div>
-                  </div>
-                `;
-              } else {
-                const compactStatusPrefix = (statusKind === 'overdue' || statusKind === 'today' || statusKind === 'soon')
-                  ? `<span class="timeline-compact-status is-${statusKind}">${escHtmlHome(statusLabel)}</span> · `
-                  : '';
-                row.innerHTML = `
-                  <div class="timeline-rail">
-                    <div class="timeline-date-chip is-compact is-${statusKind}">
-                      <span class="timeline-date-day">${dayNum}</span>
-                      <span class="timeline-date-mon">${monthAbbr}</span>
-                    </div>
-                    <span class="timeline-node is-${statusKind}"></span>
-                    ${!isLastVisible ? '<span class="timeline-line"></span>' : ''}
-                  </div>
-                  <div class="timeline-card is-compact is-${statusKind}">
-                    <button type="button" class="timeline-compact-main" onclick="${isHistorical ? `navigateToTab('schedule')` : (isBimExpired ? `openEditScheduleModal('${s.id}')` : `openSetupScreenFromSchedule('${s.id}')`)}">
-                      <div class="timeline-compact-title">${escHtmlHome(mainTitle)}</div>
-                      <div class="timeline-compact-meta">${compactStatusPrefix}${escHtmlHome(timeText)} · ${escHtmlHome(s.bimester || '')}</div>
-                      <div class="timeline-compact-sub">${escHtmlHome(regenciaText)}</div>
-                    </button>
-                    ${!isHistorical ? `
-                      <button type="button" class="timeline-compact-edit" onclick="openEditScheduleModal('${s.id}')" aria-label="Editar agendamento" title="Editar agendamento">
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
-                      </button>
-                    ` : ''}
-                  </div>
-                `;
-              }
-              scheduledCardsList.appendChild(row);
-            });
-
-            if (pendingSchedules.length > visibleSlice.length) {
-              const remaining = pendingSchedules.length - visibleSlice.length;
-              const moreBtn = document.createElement('button');
-              moreBtn.type = 'button';
-              moreBtn.className = 'btn btn-secondary timeline-see-all-btn';
-              moreBtn.onclick = () => showMoreHomeScheduled();
-              moreBtn.innerText = `Mostrar mais (${remaining} restante${remaining > 1 ? 's' : ''})`;
-              scheduledCardsList.appendChild(moreBtn);
-            } else if (homeScheduledVisibleLimit > 3 && pendingSchedules.length > 3) {
-              const lessBtn = document.createElement('button');
-              lessBtn.type = 'button';
-              lessBtn.className = 'btn btn-secondary timeline-see-all-btn';
-              lessBtn.onclick = () => resetHomeScheduledLimit();
-              lessBtn.innerText = 'Mostrar menos';
-              scheduledCardsList.appendChild(lessBtn);
+            if (scheduledCountPill) {
+              scheduledCountPill.innerText = '0';
+              scheduledCountPill.style.display = 'none';
             }
+          } else {
+            scheduledSection.style.display = 'block';
+            if (scheduledCountPill) {
+              scheduledCountPill.innerText = String(pendingSchedules.length);
+              scheduledCountPill.style.display = pendingSchedules.length > 0 ? 'inline-flex' : 'none';
+            }
+            renderScheduledTimelineList(scheduledCardsList, pendingSchedules, {
+              visibleLimit: homeScheduledVisibleLimit,
+              defaultLimit: 3,
+              onShowMore: showMoreHomeScheduled,
+              onResetLimit: resetHomeScheduledLimit,
+              emptyVariant: 'card'
+            });
           }
         }
       }
@@ -440,6 +631,21 @@
           heroBtn.removeAttribute('aria-disabled');
           heroBtn.style.opacity = '1';
           heroBtn.style.cursor = 'pointer';
+        }
+      }
+
+      const coordSchedBtnHist = document.getElementById('btnCoordScheduleObs');
+      if (coordSchedBtnHist) {
+        if (isHistoricalAcademicYear()) {
+          coordSchedBtnHist.setAttribute('title', 'Neste ano letivo não é possível agendar observações. Alterne para o ano vigente.');
+          coordSchedBtnHist.setAttribute('aria-disabled', 'true');
+          coordSchedBtnHist.style.opacity = '0.65';
+          coordSchedBtnHist.style.cursor = 'not-allowed';
+        } else {
+          coordSchedBtnHist.removeAttribute('title');
+          coordSchedBtnHist.removeAttribute('aria-disabled');
+          coordSchedBtnHist.style.opacity = '1';
+          coordSchedBtnHist.style.cursor = 'pointer';
         }
       }
     }
@@ -624,6 +830,248 @@
       if (unitSelect && unitName) {
         unitSelect.value = unitName;
         if (typeof onIndicatorsUnitChange === 'function') onIndicatorsUnitChange();
+        else if (typeof renderIndicatorsScreen === 'function') renderIndicatorsScreen();
+      }
+    }
+
+    /**
+     * Renderiza a Tela de Início Executiva da Coordenadora do Núcleo de EI.
+     */
+    function renderNucleoEiHomeDashboard(user, container) {
+      if (!container || !user) return;
+      const activeYear = (appState && appState.selectedAcademicYear) || getLatestAcademicYear();
+      const activeSections = (appState && appState.activeSectionsTeacher) || DEFAULT_SECTIONS_TEACHER;
+      const currentBim = (typeof getCurrentSchoolBimester === 'function') ? getCurrentSchoolBimester() : '1º Bimestre';
+
+      const unitsList = appState.units || [];
+      const polosFromState = (appState.polos || []).map(p => (typeof p === 'string' ? p : p.name)).filter(Boolean);
+      const polosFromUnits = unitsList.map(u => u.polo).filter(Boolean);
+      const polosList = [...new Set([...polosFromState, ...polosFromUnits])];
+
+      const redeFinalized = (appState.observations || []).filter(o =>
+        (o.status === 'finalized' || o.status === 'concluida') &&
+        (o.evaluatedType === 'professora' || o.evaluatedType === 'turma') &&
+        String(o.academicYear || activeYear) === String(activeYear)
+      );
+
+      const redePct = computeSimpleObsPct(redeFinalized, activeSections);
+      const activeNotesCount = (getScopedNotes() || []).filter(n => !n.archived).length;
+
+      let totalRedeClasses = 0;
+      let observedRedeClassesCurBim = 0;
+      const escAttr = s => String(s || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+      const escHtml = s => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+      const poloCardsHtml = polosList.map(poloName => {
+        const poloObj = (appState.polos || []).find(p => (typeof p === 'object' && p.name === poloName));
+        const poloId = poloObj ? poloObj.id : null;
+        const poloUnits = unitsList.filter(u => (poloId && u.poloId === poloId) || u.polo === poloName);
+        const poloUnitNames = poloUnits.map(u => u.name);
+
+        let poloClassesTotal = 0;
+        let poloClassesObsCurBim = 0;
+        poloUnits.forEach(u => {
+          const clsList = (typeof getClassesForSchool === 'function') ? getClassesForSchool(u.name) : [];
+          poloClassesTotal += clsList.length;
+          const uObsCurBim = redeFinalized.filter(o =>
+            ((u.id && o.escolaId === u.id) || o.schoolName === u.name) && o.bimester === currentBim
+          );
+          const obsSet = new Set(uObsCurBim.map(o => o.classId || o.className).filter(Boolean));
+          poloClassesObsCurBim += Math.min(clsList.length, obsSet.size);
+        });
+
+        totalRedeClasses += poloClassesTotal;
+        observedRedeClassesCurBim += poloClassesObsCurBim;
+
+        const poloObs = redeFinalized.filter(o =>
+          (poloId && o.poloId === poloId) || (o.schoolName && poloUnitNames.includes(o.schoolName))
+        );
+        const uPct = computeSimpleObsPct(poloObs, activeSections);
+        const formadora = (appState.teamMembers || []).find(m =>
+          m.roleKey === 'formador' && ((poloId && m.poloId === poloId) || m.school === poloName)
+        );
+        const formadoraName = formadora ? formadora.name : 'Formadora não vinculada';
+
+        const deltaPolo = (uPct !== null && redePct !== null) ? (uPct - redePct) : null;
+        const deltaBadge = deltaPolo === null
+          ? `<span class="badge-hallmark-neutral">Sem avaliações</span>`
+          : `<span class="benchmark-delta-badge ${deltaPolo >= 0 ? 'delta-success' : 'delta-warning'}">${deltaPolo >= 0 ? '+' : ''}${deltaPolo} pp vs. Rede</span>`;
+
+        return `
+          <div class="nucleo-ei-polo-card">
+            <div class="formadora-school-top">
+              <div>
+                <div class="formadora-school-name">${escHtml(poloName)}</div>
+                <div class="formadora-school-coord">Form.: ${escHtml(formadoraName)} · ${poloUnits.length} UEs · ${poloClassesObsCurBim}/${poloClassesTotal} turmas</div>
+              </div>
+              <div class="formadora-school-score">${uPct !== null ? uPct + '%' : '—'}</div>
+            </div>
+            <div class="formadora-school-bottom">
+              ${deltaBadge}
+              <div class="formadora-school-btns">
+                <button type="button" class="btn btn-secondary btn-sm" onclick="openNucleoEiPoloSummary('${escAttr(poloName)}')">Ver dados</button>
+                <button type="button" class="btn btn-ghost btn-sm" onclick="navigateToTab('opManagement')">Gerenciar</button>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      const covPct = totalRedeClasses > 0 ? Math.round((observedRedeClassesCurBim / totalRedeClasses) * 100) : 0;
+
+      let systemicHtml = '';
+      if (redeFinalized.length > 0 && typeof calculateHierarchyStats === 'function' && typeof analyzeSystemicHighlights === 'function') {
+        const redeStats = calculateHierarchyStats(redeFinalized, activeSections);
+        const sys = analyzeSystemicHighlights(redeStats, redeStats, redeFinalized, activeSections);
+        const allDiffs = sys.difficulties || [];
+        const allVirtues = sys.virtues || [];
+        const topDiffs = allDiffs.slice(0, 2);
+        const topVirtues = allVirtues.slice(0, 2);
+        if (topDiffs.length > 0 || topVirtues.length > 0) {
+          const renderMiniList = (items, isDiff) => items.map(it => `
+            <div class="formadora-home-sys-item ${isDiff ? 'is-difficulty' : 'is-virtue'}">
+              <div class="formadora-home-sys-name">${escHtml(it.title || 'Critério sem título')}</div>
+              <strong class="formadora-home-sys-score ${isDiff ? 'is-difficulty' : 'is-virtue'}">${Number.isFinite(Number(it.score)) ? it.score + '%' : '—'}</strong>
+            </div>
+          `).join('');
+
+          systemicHtml = `
+            <div class="ind-surface-card" id="nucleoEiHomeSystemicCard" style="margin-bottom:18px;">
+              <div class="ind-card-head" style="margin-bottom:10px;">
+                <div>
+                  <h3 class="ind-card-title">Destaques sistêmicos da rede (${activeYear})</h3>
+                  <div class="ind-muted-count">Dimensões e subdimensões com maior fragilidade ou solidez</div>
+                </div>
+                <button type="button" class="ind-inline-link" onclick="navigateToTab('indicators')">Ver análise nos Dados →</button>
+              </div>
+              <div class="ind-systemic-grid">
+                <div class="ind-systemic-col is-difficulty">
+                  <div class="ind-systemic-col-head">
+                    <span class="ind-systemic-col-title">Dificuldades sistêmicas</span>
+                    <span class="ind-systemic-col-count">${allDiffs.length}</span>
+                  </div>
+                  <div class="ind-systemic-list">
+                    ${topDiffs.length > 0 ? renderMiniList(topDiffs, true) : `<div class="ind-empty-subtle">Sem alertas sistêmicos neste recorte.</div>`}
+                  </div>
+                </div>
+                <div class="ind-systemic-col is-virtue">
+                  <div class="ind-systemic-col-head">
+                    <span class="ind-systemic-col-title">Virtudes sistêmicas</span>
+                    <span class="ind-systemic-col-count">${allVirtues.length}</span>
+                  </div>
+                  <div class="ind-systemic-list">
+                    ${topVirtues.length > 0 ? renderMiniList(topVirtues, false) : `<div class="ind-empty-subtle">Ainda sem virtudes acima do limiar neste recorte.</div>`}
+                  </div>
+                </div>
+              </div>
+            </div>
+          `;
+        }
+      }
+
+      container.innerHTML = `
+        <div class="nucleo-ei-hero">
+          <div class="nucleo-ei-hero-top">
+            <div>
+              <div class="nucleo-ei-hero-eyebrow">Rede Municipal · Índice agregado (${activeYear})</div>
+              <div class="nucleo-ei-hero-score-row">
+                <span class="nucleo-ei-hero-score">${redePct !== null ? redePct + '%' : '—'}</span>
+              </div>
+              <div class="nucleo-ei-hero-sub">
+                ${unitsList.length} UEs em ${polosList.length} polos · Cobertura ${currentBim}: ${observedRedeClassesCurBim}/${totalRedeClasses} turmas (${covPct}%) · ${activeNotesCount} registros formativos em aberto
+              </div>
+            </div>
+          </div>
+          <div class="nucleo-ei-hero-actions">
+            <button type="button" class="btn btn-primary btn-sm" onclick="openNucleoEiCompareView('polos')">Comparar polos</button>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="navigateToTab('indicators')">Painel &amp; Indicadores</button>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="navigateToTab('opManagement')">Gestão da Rede</button>
+          </div>
+        </div>
+
+        <section id="nucleoEiHomeHub" class="coord-home-hub" aria-label="Acesso rápido da Coordenação de EI" style="margin-bottom:18px;">
+          <div class="coord-hub-grid" role="navigation" aria-label="Acesso rápido da Coordenação de EI">
+            <button type="button" class="coord-hub-card" onclick="navigateToTab('opManagement')">
+              <span class="coord-hub-icon" aria-hidden="true">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18"/><path d="M5 21V7l7-4 7 4v14"/><path d="M9 21v-4h6v4"/></svg>
+              </span>
+              <span class="coord-hub-body">
+                <span class="coord-hub-title">Gestão da Rede</span>
+                <span class="coord-hub-desc">Polos, unidades escolares, servidores e extrações SSOT</span>
+              </span>
+              <span class="coord-hub-chevron" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+              </span>
+            </button>
+
+            <button type="button" class="coord-hub-card" onclick="navigateToTab('indicators')">
+              <span class="coord-hub-icon" aria-hidden="true">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+              </span>
+              <span class="coord-hub-body">
+                <span class="coord-hub-title">Painel &amp; Indicadores</span>
+                <span class="coord-hub-desc">Gráficos, comparativos entre polos e resultados da rede</span>
+              </span>
+              <span class="coord-hub-chevron" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+              </span>
+            </button>
+
+            <button type="button" class="coord-hub-card" onclick="navigateToTab('rubrics')">
+              <span class="coord-hub-icon" aria-hidden="true">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+              </span>
+              <span class="coord-hub-body">
+                <span class="coord-hub-title">Matrizes &amp; Rubricas</span>
+                <span class="coord-hub-desc">Critérios de observação e instrumentos oficiais</span>
+              </span>
+              <span class="coord-hub-chevron" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+              </span>
+            </button>
+
+            <button type="button" class="coord-hub-card" onclick="navigateToTab('notes')">
+              <span class="coord-hub-icon" aria-hidden="true">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+              </span>
+              <span class="coord-hub-body">
+                <span class="coord-hub-title">Registros Formativos</span>
+                <span class="coord-hub-desc">Acompanhar encaminhamentos e ocorrências da rede</span>
+              </span>
+              <span class="coord-hub-chevron" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+              </span>
+            </button>
+          </div>
+        </section>
+
+        ${systemicHtml}
+
+        <div class="home-section-header" style="margin-bottom:10px;">
+          <h3 class="home-section-title">Polos Regionais (${polosList.length})</h3>
+          <button type="button" class="btn btn-ghost btn-sm" onclick="openNucleoEiCompareView('polos')">Abrir ranking</button>
+        </div>
+        <div class="nucleo-ei-polos-grid">
+          ${poloCardsHtml || '<div class="card" style="padding:16px; color:var(--ink-muted); font-size:13px;">Nenhum polo regional cadastrado.</div>'}
+        </div>
+      `;
+    }
+
+    function openNucleoEiCompareView(subMode = 'polos') {
+      appState.indicatorsActiveLens = 'compare';
+      appState.indicatorsCompareSubMode = subMode || 'polos';
+      saveState();
+      navigateToTab('indicators');
+    }
+
+    function openNucleoEiPoloSummary(poloName) {
+      appState.indicatorsActiveLens = 'summary';
+      saveState();
+      navigateToTab('indicators');
+      const poloSelect = document.getElementById('indicatorsPoloFilter');
+      if (poloSelect && poloName) {
+        poloSelect.value = poloName;
+        if (typeof onIndicatorsPoloChange === 'function') onIndicatorsPoloChange();
         else if (typeof renderIndicatorsScreen === 'function') renderIndicatorsScreen();
       }
     }

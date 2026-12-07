@@ -350,6 +350,39 @@
               if (!neiDash || neiDash.style.display === 'none' || !neiDash.querySelector('.nucleo-ei-hero') || neiDash.querySelectorAll('#nucleoEiHomeHub .coord-hub-card').length !== 4) {
                 throw new Error('#nucleoEiHomeDashboard deve estar visível com .nucleo-ei-hero e 4 botões em #nucleoEiHomeHub.');
               }
+              // Validação de SVGs em #nucleoEiHomeHub (dimensões controladas, sem estouro de 300x150)
+              const neiHubSvgs = neiDash.querySelectorAll('#nucleoEiHomeHub .coord-hub-icon svg');
+              if (neiHubSvgs.length !== 4) {
+                throw new Error(`#nucleoEiHomeHub deve conter 4 ícones SVG em .coord-hub-icon (obtido: ${neiHubSvgs.length}).`);
+              }
+              neiHubSvgs.forEach((svgEl, idx) => {
+                const rect = svgEl.getBoundingClientRect();
+                if (rect.width <= 0 || rect.height <= 0 || rect.width > 32 || rect.height > 32) {
+                  throw new Error(`SVG #${idx + 1} de #nucleoEiHomeHub com dimensão inválida: ${rect.width}x${rect.height}px.`);
+                }
+              });
+
+              // Validação de Virtudes e Dificuldades Sistêmicas em #nucleoEiHomeSystemicCard (ausência de "undefined")
+              const neiSysCard = document.getElementById('nucleoEiHomeSystemicCard');
+              if (neiSysCard) {
+                const sysText = neiSysCard.textContent || '';
+                if (/\bundefined\b/i.test(sysText)) {
+                  throw new Error('#nucleoEiHomeSystemicCard contém texto "undefined" em virtudes/dificuldades sistêmicas.');
+                }
+                const sysItems = neiSysCard.querySelectorAll('.formadora-home-sys-item');
+                sysItems.forEach((itemEl, idx) => {
+                  const scoreTxt = (itemEl.querySelector('.formadora-home-sys-score')?.textContent || '').trim();
+                  if (!/^\d+%$/.test(scoreTxt)) {
+                    throw new Error(`Item sistêmico #${idx + 1} em #nucleoEiHomeSystemicCard sem percentual válido: "${scoreTxt}".`);
+                  }
+                });
+              }
+
+              // Validação de carregamento de PNG da marca no cabeçalho
+              const brandLogoImg = document.querySelector('.navbar-brand .brand-logo-img');
+              if (!brandLogoImg || !brandLogoImg.complete || brandLogoImg.naturalWidth <= 0) {
+                throw new Error('Logo PNG (.brand-logo-img) não carregada corretamente na visão da Coordenadora de EI.');
+              }
               const btnObsHelena = document.getElementById('btnNewObsHero');
               const draftsHelena = document.getElementById('homeDraftsSection');
               const schedHelena = document.getElementById('homeScheduledSection');

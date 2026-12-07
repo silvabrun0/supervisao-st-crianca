@@ -510,6 +510,18 @@
       color: var(--brand-primary);
       transform: translateX(2px);
     }
+    .coord-hub-icon svg {
+      width: 24px;
+      height: 24px;
+      display: block;
+      flex-shrink: 0;
+    }
+    .coord-hub-chevron svg {
+      width: 20px;
+      height: 20px;
+      display: block;
+      flex-shrink: 0;
+    }
 
     .coord-sched-subtext-desktop {
       display: inline;

@@ -25,7 +25,7 @@
   <header class="navbar">
     <div class="navbar-container">
       <div class="navbar-brand" onclick="navigateToTab('home')" title="Ir para a página inicial">
-        <img src="assets/logo_sertao_crianca.png" alt="SerTão Criança" class="brand-logo-img" onerror="if(!this.dataset.tried){this.dataset.tried=1;this.src='../assets/logo_sertao_crianca.png';}">
+        <img src="assets/logo_sertao_crianca.png" alt="SerTão Criança" width="68" height="42" class="brand-logo-img" onerror="if(!this.dataset.tried){this.dataset.tried=1;this.src='../assets/logo_sertao_crianca.png';}">
         <div class="brand-text">
           <span id="homeSubGreeting">Supervisão Pedagógica</span>
         </div>
@@ -2079,6 +2079,22 @@
           <div style="font-size:12px; color:var(--text-secondary); margin-top:2px;">Consolidação cronológica e técnica integral (Convenção unificada 0.1 a 0.15)</div>
         </div>
         <button class="btn btn-secondary" style="padding:6px 10px;" onclick="closeChangelogModal()">✕</button>
+      </div>
+
+      <!-- VERSÃO 1.90 - CORREÇÃO DE SVGS, PNGS E VIRTUDES NA VISÃO DA COORDENADORA DE EI -->
+      <div style="margin-bottom:20px; border-left:3px solid var(--primary); padding-left:14px;">
+        <div style="display:flex; align-items:center; gap:8px;">
+          <span style="font-size:14px; font-weight:800; color:var(--primary-dark);">Versão 1.90 · v8.2.56</span>
+          <span style="font-size:11px; background:#EFF6FF; color:var(--primary); padding:2px 8px; border-radius:12px; font-weight:700;">07/12/2026</span>
+        </div>
+        <div style="font-size:12px; color:var(--text-secondary); margin-top:4px;">
+          Correção de SVGs, PNGs e Virtudes na Visão da Coordenadora de EI:
+        </div>
+        <ul style="margin:6px 0 0 0; padding-left:16px; font-size:12px; color:var(--text-main); line-height:1.55;">
+          <li><strong>Destaques Sistêmicos (<code>#nucleoEiHomeSystemicCard</code>):</strong> Correção de <code>sys.difficulties</code> e <code>it.title</code>/<code>it.score</code> com classes Hallmark, eliminando ocorrências de <code>undefined</code>.</li>
+          <li><strong>Hub de Acesso Rápido (<code>#nucleoEiHomeHub</code>):</strong> Dimensões explícitas <code>24×24</code> e <code>20×20</code> nos SVGs, estrutura semântica com <code>&lt;span&gt;</code>, <code>.coord-hub-chevron</code> e blindagem CSS em <code>02_layout.css</code>.</li>
+          <li><strong>Sincronização de PNGs:</strong> Espelhamento de <code>assets/*.png</code> para <code>firebase_deploy/public/assets/</code>, dimensões intrínsecas em <code>logo_sertao_crianca.png</code> e novas asserções no módulo <code>auth_rbac</code>.</li>
+        </ul>
       </div>
 
       <!-- VERSÃO 1.89 - NOVA TELA DE INÍCIO DA COORDENADORA DE EI -->
@@ -6770,7 +6786,7 @@
   <div id="modalLoginScreen" class="modal-backdrop" style="background:#0F172A; z-index:9999;">
     <div class="modal-panel" style="max-width:400px; text-align:center; padding:32px 24px;">
       <a href="https://www.instagram.com/sertaocrianca_patos" target="_blank" rel="noopener noreferrer" title="Conheça o Programa SerTão Criança no Instagram (@sertaocrianca_patos)" style="display:inline-block; text-decoration:none;">
-        <img src="assets/logo_sertao_crianca.png" alt="SerTão Criança" style="height:58px; width:auto; object-fit:contain; margin:0 auto 12px auto; display:block; cursor:pointer; transition:transform 0.2s ease;" onmouseover="this.style.transform='scale(1.04)'" onmouseout="this.style.transform='scale(1)'" onerror="if(!this.dataset.tried){this.dataset.tried=1;this.src='../assets/logo_sertao_crianca.png';}">
+        <img src="assets/logo_sertao_crianca.png" alt="SerTão Criança" width="93" height="58" style="height:58px; width:auto; object-fit:contain; margin:0 auto 12px auto; display:block; cursor:pointer; transition:transform 0.2s ease;" onmouseover="this.style.transform='scale(1.04)'" onmouseout="this.style.transform='scale(1)'" onerror="if(!this.dataset.tried){this.dataset.tried=1;this.src='../assets/logo_sertao_crianca.png';}">
       </a>
       <p style="font-size:14px; color:var(--text-secondary); margin-bottom:28px;">Faça login para acessar o sistema de Supervisão</p>
 

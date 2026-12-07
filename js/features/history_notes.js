@@ -923,33 +923,45 @@
       if (redeFinalized.length > 0 && typeof calculateHierarchyStats === 'function' && typeof analyzeSystemicHighlights === 'function') {
         const redeStats = calculateHierarchyStats(redeFinalized, activeSections);
         const sys = analyzeSystemicHighlights(redeStats, redeStats, redeFinalized, activeSections);
-        const problems = (sys.problems || []).slice(0, 2);
-        const virtues = (sys.virtues || []).slice(0, 2);
-        if (problems.length > 0 || virtues.length > 0) {
+        const allDiffs = sys.difficulties || [];
+        const allVirtues = sys.virtues || [];
+        const topDiffs = allDiffs.slice(0, 2);
+        const topVirtues = allVirtues.slice(0, 2);
+        if (topDiffs.length > 0 || topVirtues.length > 0) {
+          const renderMiniList = (items, isDiff) => items.map(it => `
+            <div class="formadora-home-sys-item ${isDiff ? 'is-difficulty' : 'is-virtue'}">
+              <div class="formadora-home-sys-name">${escHtml(it.title || 'Critério sem título')}</div>
+              <strong class="formadora-home-sys-score ${isDiff ? 'is-difficulty' : 'is-virtue'}">${Number.isFinite(Number(it.score)) ? it.score + '%' : '—'}</strong>
+            </div>
+          `).join('');
+
           systemicHtml = `
-            <div class="card" id="nucleoEiHomeSystemicCard" style="margin-bottom:18px; padding:16px 18px;">
-              <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:12px; flex-wrap:wrap;">
-                <h3 style="margin:0; font-size:15px; font-weight:700; color:var(--ink-primary);">Destaques Sistêmicos da Rede (${activeYear})</h3>
-                <button type="button" class="btn btn-ghost btn-sm" onclick="navigateToTab('indicators')">Ver análise nos Dados</button>
+            <div class="ind-surface-card" id="nucleoEiHomeSystemicCard" style="margin-bottom:18px;">
+              <div class="ind-card-head" style="margin-bottom:10px;">
+                <div>
+                  <h3 class="ind-card-title">Destaques sistêmicos da rede (${activeYear})</h3>
+                  <div class="ind-muted-count">Dimensões e subdimensões com maior fragilidade ou solidez</div>
+                </div>
+                <button type="button" class="ind-inline-link" onclick="navigateToTab('indicators')">Ver análise nos Dados →</button>
               </div>
               <div class="ind-systemic-grid">
-                <div>
-                  <div class="ind-systemic-col-title is-problem">Dificuldades sistêmicas</div>
-                  ${problems.length ? problems.map(p => `
-                    <div class="ind-systemic-item is-problem">
-                      <span class="ind-systemic-name">${escHtml(p.label)}</span>
-                      <span class="ind-systemic-pct">${p.pct}%</span>
-                    </div>
-                  `).join('') : '<div style="font-size:12px; color:var(--ink-muted);">Sem gargalos críticos detectados.</div>'}
+                <div class="ind-systemic-col is-difficulty">
+                  <div class="ind-systemic-col-head">
+                    <span class="ind-systemic-col-title">Dificuldades sistêmicas</span>
+                    <span class="ind-systemic-col-count">${allDiffs.length}</span>
+                  </div>
+                  <div class="ind-systemic-list">
+                    ${topDiffs.length > 0 ? renderMiniList(topDiffs, true) : `<div class="ind-empty-subtle">Sem alertas sistêmicos neste recorte.</div>`}
+                  </div>
                 </div>
-                <div>
-                  <div class="ind-systemic-col-title is-virtue">Virtudes sistêmicas</div>
-                  ${virtues.length ? virtues.map(v => `
-                    <div class="ind-systemic-item is-virtue">
-                      <span class="ind-systemic-name">${escHtml(v.label)}</span>
-                      <span class="ind-systemic-pct">${v.pct}%</span>
-                    </div>
-                  `).join('') : '<div style="font-size:12px; color:var(--ink-muted);">Ainda sem virtudes consolidadas.</div>'}
+                <div class="ind-systemic-col is-virtue">
+                  <div class="ind-systemic-col-head">
+                    <span class="ind-systemic-col-title">Virtudes sistêmicas</span>
+                    <span class="ind-systemic-col-count">${allVirtues.length}</span>
+                  </div>
+                  <div class="ind-systemic-list">
+                    ${topVirtues.length > 0 ? renderMiniList(topVirtues, false) : `<div class="ind-empty-subtle">Ainda sem virtudes acima do limiar neste recorte.</div>`}
+                  </div>
                 </div>
               </div>
             </div>
@@ -978,45 +990,57 @@
         </div>
 
         <section id="nucleoEiHomeHub" class="coord-home-hub" aria-label="Acesso rápido da Coordenação de EI" style="margin-bottom:18px;">
-          <div class="coord-hub-grid">
+          <div class="coord-hub-grid" role="navigation" aria-label="Acesso rápido da Coordenação de EI">
             <button type="button" class="coord-hub-card" onclick="navigateToTab('opManagement')">
-              <div class="coord-hub-icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18"/><path d="M5 21V7l7-4 7 4v14"/><path d="M9 21v-4h6v4"/></svg>
-              </div>
-              <div class="coord-hub-body">
-                <div class="coord-hub-title">Gestão da Rede</div>
-                <div class="coord-hub-desc">Polos, unidades escolares, servidores e extrações SSOT</div>
-              </div>
+              <span class="coord-hub-icon" aria-hidden="true">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18"/><path d="M5 21V7l7-4 7 4v14"/><path d="M9 21v-4h6v4"/></svg>
+              </span>
+              <span class="coord-hub-body">
+                <span class="coord-hub-title">Gestão da Rede</span>
+                <span class="coord-hub-desc">Polos, unidades escolares, servidores e extrações SSOT</span>
+              </span>
+              <span class="coord-hub-chevron" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+              </span>
             </button>
 
             <button type="button" class="coord-hub-card" onclick="navigateToTab('indicators')">
-              <div class="coord-hub-icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
-              </div>
-              <div class="coord-hub-body">
-                <div class="coord-hub-title">Painel &amp; Indicadores</div>
-                <div class="coord-hub-desc">Gráficos, comparativos entre polos e resultados da rede</div>
-              </div>
+              <span class="coord-hub-icon" aria-hidden="true">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+              </span>
+              <span class="coord-hub-body">
+                <span class="coord-hub-title">Painel &amp; Indicadores</span>
+                <span class="coord-hub-desc">Gráficos, comparativos entre polos e resultados da rede</span>
+              </span>
+              <span class="coord-hub-chevron" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+              </span>
             </button>
 
             <button type="button" class="coord-hub-card" onclick="navigateToTab('rubrics')">
-              <div class="coord-hub-icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
-              </div>
-              <div class="coord-hub-body">
-                <div class="coord-hub-title">Matrizes &amp; Rubricas</div>
-                <div class="coord-hub-desc">Critérios de observação e instrumentos oficiais</div>
-              </div>
+              <span class="coord-hub-icon" aria-hidden="true">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+              </span>
+              <span class="coord-hub-body">
+                <span class="coord-hub-title">Matrizes &amp; Rubricas</span>
+                <span class="coord-hub-desc">Critérios de observação e instrumentos oficiais</span>
+              </span>
+              <span class="coord-hub-chevron" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+              </span>
             </button>
 
             <button type="button" class="coord-hub-card" onclick="navigateToTab('notes')">
-              <div class="coord-hub-icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-              </div>
-              <div class="coord-hub-body">
-                <div class="coord-hub-title">Registros Formativos</div>
-                <div class="coord-hub-desc">Acompanhar encaminhamentos e ocorrências da rede</div>
-              </div>
+              <span class="coord-hub-icon" aria-hidden="true">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+              </span>
+              <span class="coord-hub-body">
+                <span class="coord-hub-title">Registros Formativos</span>
+                <span class="coord-hub-desc">Acompanhar encaminhamentos e ocorrências da rede</span>
+              </span>
+              <span class="coord-hub-chevron" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+              </span>
             </button>
           </div>
         </section>
