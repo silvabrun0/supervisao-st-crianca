@@ -2081,6 +2081,18 @@
         <button class="btn btn-secondary" style="padding:6px 10px;" onclick="closeChangelogModal()">✕</button>
       </div>
 
+      <!-- VERSÃO 1.95 - ISOLAMENTO EM SANDBOX CANÔNICO PARA AUDITORIA IN-APP -->
+      <div style="border:1px solid var(--border-color); border-radius:8px; padding:12px 14px; margin-bottom:12px; background:var(--surface);">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+          <span style="font-size:14px; font-weight:800; color:var(--primary-dark);">Versão 1.95 · v8.2.61</span>
+          <span style="font-size:11px; color:var(--text-secondary);">07/12/2026</span>
+        </div>
+        <ul style="margin:0; padding-left:18px; font-size:12px; color:var(--text-secondary); line-height:1.55;">
+          <li><strong>Sandbox Canônico na Auditoria In-App:</strong> <code>runFullPlatformAuditAsync()</code> em <code>js/audit/audit_engine.js</code> agora isola a execução dos 12 módulos em um sandbox canônico idêntico ao boot limpo (usando <code>CANONICAL_USERS_DB</code> em <code>js/config/rubrics.js</code>, <code>seedSampleData()</code> e <code>ensureRelationalIdsIntegrity()</code>), garantindo 100% de aprovação independente de dados customizados no <code>localStorage</code>.</li>
+          <li><strong>Restauração Integral Pós-Auditoria:</strong> No bloco <code>finally</code>, <code>USERS_DB</code>, <code>appState</code> e as chaves do <code>localStorage</code> (<code>SERTAO_CRIANCA_APP_STATE_V6</code> e <code>SERTAO_CRIANCA_APP_STATE_V4</code>) são restaurados fielmente sem perda ou contaminação de dados do usuário.</li>
+        </ul>
+      </div>
+
       <!-- VERSÃO 1.94 - REMOÇÃO DO BOTÃO DETALHES NA TELA DE OBSERVAÇÃO -->
       <div style="border:1px solid var(--border-color); border-radius:8px; padding:12px 14px; margin-bottom:12px; background:var(--surface);">
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">

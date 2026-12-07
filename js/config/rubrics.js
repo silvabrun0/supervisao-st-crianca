@@ -585,6 +585,9 @@ const ANTI_MECHANISM_GUIDANCE = {};
       }
     };
 
+    // Snapshot imutável dos usuários canônicos antes de mutações por loadState() (usado pelo sandbox da auditoria in-app)
+    const CANONICAL_USERS_DB = JSON.parse(JSON.stringify(USERS_DB));
+
     // Helper canônico global de resolução de perfil do Núcleo de Educação Infantil (Retrocompatível com 'tecnico')
     function isNucleoEI(user) {
       if (!user) return false;

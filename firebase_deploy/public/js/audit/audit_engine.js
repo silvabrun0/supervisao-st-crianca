@@ -169,6 +169,9 @@
       const targetModule = (options.module || 'all').toLowerCase().trim();
       const startTime = performance.now();
       const stateBackup = JSON.parse(JSON.stringify(appState));
+      const usersDbBackup = (typeof USERS_DB === 'object' && USERS_DB) ? JSON.parse(JSON.stringify(USERS_DB)) : {};
+      const rawStorageBackupV6 = localStorage.getItem('SERTAO_CRIANCA_APP_STATE_V6');
+      const rawStorageBackupV4 = localStorage.getItem('SERTAO_CRIANCA_APP_STATE_V4');
       const modulesOutput = [];
       const allResults = [];
 
@@ -188,6 +191,38 @@
         window.__auditPrintInterceptionCount = (window.__auditPrintInterceptionCount || 0) + 1;
         console.warn('🔇 [Auditoria SerTão Criança] Chamada a window.print() interceptada e suprimida com sucesso para preservar a UX.');
       };
+
+      // 2.1. ISOLAMENTO EM SANDBOX CANÔNICO (Replica fielmente o boot limpo do audit_platform.py)
+      if (typeof CANONICAL_USERS_DB === 'object' && CANONICAL_USERS_DB && typeof USERS_DB === 'object' && USERS_DB) {
+        Object.keys(USERS_DB).forEach(k => delete USERS_DB[k]);
+        Object.assign(USERS_DB, JSON.parse(JSON.stringify(CANONICAL_USERS_DB)));
+      }
+      appState.currentUserKey = 'mariana';
+      appState.customUsers = {};
+      appState.removedUserKeys = [];
+      appState.teamManagedByCsv = false;
+      appState.academicYears = (typeof DEFAULT_ACADEMIC_YEARS !== 'undefined' && Array.isArray(DEFAULT_ACADEMIC_YEARS)) ? [...DEFAULT_ACADEMIC_YEARS] : ['2026', '2025'];
+      appState.selectedAcademicYear = (typeof DEFAULT_SELECTED_ACADEMIC_YEAR !== 'undefined') ? DEFAULT_SELECTED_ACADEMIC_YEAR : '2026';
+      appState.bimesterPeriods = (typeof DEFAULT_BIMESTER_PERIODS !== 'undefined') ? JSON.parse(JSON.stringify(DEFAULT_BIMESTER_PERIODS)) : {};
+      appState.currentObs = null;
+      appState.isReadOnly = false;
+      appState.activeTabIndex = 0;
+      appState.historyFilter = 'drafts';
+      appState.historySubTab = 'observations';
+      appState.indicatorsActiveLens = 'summary';
+      appState.indicatorsCompareSubMode = 'auto';
+      appState.indicatorsCompareMode = 'standard';
+      appState.indicatorsSystemicLevelFilter = 'all';
+      appState.indicatorsSystemicShowAll = false;
+      appState.coordCompareScopeMode = 'my_polo';
+      appState.formadorasRankMetricKey = 'ALL';
+      appState.desktopSecondaryModulesEnabled = false;
+      appState.expandedDrilldowns = {};
+      appState.openCriterionExtras = {};
+      if (typeof seedSampleData === 'function') seedSampleData();
+      if (typeof ensureRelationalIdsIntegrity === 'function') ensureRelationalIdsIntegrity();
+      if (typeof syncUnitCharacterizationFromClasses === 'function') syncUnitCharacterizationFromClasses();
+      if (typeof checkAndAutoArchive === 'function') checkAndAutoArchive(true);
 
       // Utilitários Canônicos de Simulação de Ações Reais do Usuário no DOM (End-to-End)
       const UI = {
@@ -3742,6 +3777,34 @@
 
                   const clariceUnitCmp = document.getElementById('indicatorsUnitFilter');
                   if (clariceUnitCmp) clariceUnitCmp.value = 'ALL';
+                  const bimElCmp = document.getElementById('indicatorsBimesterFilter');
+                  if (bimElCmp) bimElCmp.value = 'ALL';
+                  if (!appState.observations.some(o => o.id === 'obs-p20-audit-emei-pp')) {
+                    appState.observations.push({
+                      id: 'obs-p20-audit-emei-pp',
+                      evaluatedType: 'professora',
+                      teacherName: 'Docente EMEI Teste',
+                      className: 'Infantil I - Turma A',
+                      schoolName: 'EMEI Pequeno Príncipe',
+                      bimester: '1º Bimestre',
+                      academicYear: '2026',
+                      status: 'finalized',
+                      responses: { '1.1.1': 'consistent', '1.1.2': 'consistent', '1.3.1': 'not_done', '2.1.4': 'consistent' }
+                    });
+                  }
+                  if (!appState.observations.some(o => o.id === 'obs-p20-audit-vovo-zeze')) {
+                    appState.observations.push({
+                      id: 'obs-p20-audit-vovo-zeze',
+                      evaluatedType: 'professora',
+                      teacherName: 'Docente Vovo Zeze Teste',
+                      className: 'Infantil I - Turma A',
+                      schoolName: 'CEI Vovó Zezé',
+                      bimester: '1º Bimestre',
+                      academicYear: '2026',
+                      status: 'finalized',
+                      responses: { '1.1.1': 'consistent', '1.1.2': 'not_done', '1.3.1': 'consistent', '2.1.4': 'not_done' }
+                    });
+                  }
                   appState.indicatorsCompareSchoolA = 'CEI Professora Maria de Lourdes';
                   appState.indicatorsCompareSchoolB = 'EMEI Pequeno Príncipe';
                   appState.indicatorsCompareSchoolBimA = 'ALL';
@@ -3790,7 +3853,7 @@
                   setIndicatorsLens('summary');
                   logger.log('v1.82/v1.84/v1.86: Hub de 4 lentes, comparativo pareado Entre escolas e cobertura hierárquica validados', true);
                 } finally {
-                  appState.observations = (appState.observations || []).filter(o => o.id !== 'obs-p20-audit-turma-b');
+                  appState.observations = (appState.observations || []).filter(o => o.id !== 'obs-p20-audit-turma-b' && o.id !== 'obs-p20-audit-emei-pp' && o.id !== 'obs-p20-audit-vovo-zeze');
                   setIndicatorsLens('summary');
                   setIndicatorsCompareMode('standard');
                 }
@@ -4767,9 +4830,16 @@
 
         console.groupEnd();
       } finally {
-        // Restauração do Estado Canônico dos Dados
+        // Restauração Integral do Estado Original do Usuário (USERS_DB, appState e localStorage)
+        if (typeof USERS_DB === 'object' && USERS_DB) {
+          Object.keys(USERS_DB).forEach(k => delete USERS_DB[k]);
+          Object.assign(USERS_DB, usersDbBackup);
+        }
         appState = stateBackup;
-        saveState();
+        if (rawStorageBackupV6 !== null) localStorage.setItem('SERTAO_CRIANCA_APP_STATE_V6', rawStorageBackupV6);
+        else localStorage.removeItem('SERTAO_CRIANCA_APP_STATE_V6');
+        if (rawStorageBackupV4 !== null) localStorage.setItem('SERTAO_CRIANCA_APP_STATE_V4', rawStorageBackupV4);
+        else localStorage.removeItem('SERTAO_CRIANCA_APP_STATE_V4');
         applyUserRoleUI();
 
         // Restauração Fiel da Tela e Sub-aba de Origem do Usuário
