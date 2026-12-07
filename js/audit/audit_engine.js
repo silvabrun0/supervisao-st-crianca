@@ -1169,23 +1169,46 @@
                 }
 
                 const createdCls = (appState.classes || []).find(c => c.school === 'EMEI Teste Carga SSOT' && c.name === 'Infantil I - Turma Carga');
-                if (!createdCls || createdCls.totalStudents !== 23 || createdCls.inclusiveStudents !== 2) {
-                  throw new Error('Turma criada via carga da planilha geral não possui atributos corretos');
+                if (createdCls !== undefined) {
+                  throw new Error('UE recém-adicionada via planilha geral deve nascer zerada, sem turmas automáticas');
                 }
-
-                const createdDoc = (appState.teamMembers || []).find(m => m.name === 'Docente Teste SSOT' && m.school === 'EMEI Teste Carga SSOT');
-                if (!createdDoc) {
-                  throw new Error('Docente titular criado via carga da planilha geral não encontrado');
+                if (createdUe.totalStudents !== 0 || createdUe.inclusiveStudents !== 0 || createdUe.totalClasses !== 0) {
+                  throw new Error('UE recém-adicionada via planilha geral deve nascer com quantitativos zerados (0/0/0)');
+                }
+                if (typeof isUnitCharacterizationPending === 'function' && !isUnitCharacterizationPending(createdUe)) {
+                  throw new Error('UE recém-adicionada via planilha geral deve estar marcada como pendente de caracterização');
                 }
 
                 if (typeof syncUnitCharacterizationFromClasses === 'function') {
                   syncUnitCharacterizationFromClasses();
                 }
                 const agg = typeof getSchoolClassesAggregates === 'function' ? getSchoolClassesAggregates('EMEI Teste Carga SSOT') : null;
-                if (!agg || agg.totalStudents !== 23 || agg.inclusiveStudents !== 2 || agg.totalClasses !== 1) {
-                  throw new Error('Agregação em tempo real da caracterização da escola diverge dos totais da turma');
+                if (!agg || agg.totalStudents !== 0 || agg.inclusiveStudents !== 0 || agg.totalClasses !== 0) {
+                  throw new Error('Agregação em tempo real da UE recém-importada deve permanecer zerada');
                 }
-                logger.log('Validação das Funções e Carga Programática da Planilha Geral SSOT (Pilar 19)', true, `${parseResult.unitsCount} UE, ${parseResult.classesCount} turma`);
+                logger.log('Validação das Funções e Carga Programática da Planilha Geral SSOT (UE nova zerada)', true, `${parseResult.unitsCount} UE, 0 turmas`);
+
+                // Teste 2.A: Prazo Pactuado pela EI no Modal de Bimestres
+                if (typeof openBimesterPeriodsModal === 'function' && typeof saveBimesterPeriodsSettings === 'function') {
+                  const origBimesterPeriods = JSON.parse(JSON.stringify(appState.bimesterPeriods || {}));
+                  selectUserAccount('helena');
+                  openBimesterPeriodsModal();
+                  const deadlineEl = document.getElementById('modalUnitCharDeadline');
+                  if (!deadlineEl) {
+                    throw new Error('Campo #modalUnitCharDeadline não encontrado no modal de bimestres');
+                  }
+                  const origDeadline = deadlineEl.value;
+                  deadlineEl.value = '2026-04-10';
+                  saveBimesterPeriodsSettings();
+                  const activeYr = (appState && appState.selectedAcademicYear) || '2026';
+                  if (!appState.unitCharacterizationDeadlineByYear || appState.unitCharacterizationDeadlineByYear[activeYr] !== '2026-04-10') {
+                    throw new Error('Prazo máximo de caracterização das UEs não foi persistido em unitCharacterizationDeadlineByYear');
+                  }
+                  appState.unitCharacterizationDeadlineByYear[activeYr] = origDeadline || `${activeYr}-03-15`;
+                  appState.bimesterPeriods = origBimesterPeriods;
+                  if (typeof closeBimesterPeriodsModal === 'function') closeBimesterPeriodsModal();
+                  logger.log('Teste 2.A: Prazo máximo pactuado pela EI no Modal de Bimestres', true);
+                }
 
                 // Higienização dos registros sintéticos de teste
                 appState.units = (appState.units || []).filter(u => u.name !== 'EMEI Teste Carga SSOT');
@@ -3988,6 +4011,10 @@
                 usersDb: JSON.parse(JSON.stringify(USERS_DB || {}))
               };
               try {
+                // Pré-cadastra a UE existente para testar importação de turmas em UE já caracterizada
+                if (!appState.units.some(u => u.name === 'UE Regressao')) {
+                  appState.units.push({ id: 'ue-regressao-test', name: 'UE Regressao', polo: 'Polo Teste', address: 'Rua A', totalStudents: 0, inclusiveStudents: 0, totalClasses: 0 });
+                }
                 const sampleCsvRegression = [
                   GENERAL_NETWORK_CSV_HEADERS.join(';'),
                   '"Polo Teste";"UE Regressao";"Rua A";"Formadora Regressao";"form.reg@patos.pb";"Coord Regressao";"coord.reg@patos.pb";"Parcial Manha Teste";"4 anos a 4 anos e 11 meses (Pré-escola 1)";"";"Tempo Parcial";"Manhã";"20";"1";"Prof Um";"p1@patos.pb";"";"";"";"";"";""',
@@ -4388,6 +4415,27 @@
                 refDocsText.includes('As atualizações enviadas ficam salvas localmente no navegador')
               ) {
                 throw new Error('Banner informativo removido ainda está presente em #screenRefDocs');
+              }
+              if (screenRefDocsEl.querySelector('.btn-back-arrow')) {
+                throw new Error('Botão de retorno (.btn-back-arrow) removido ainda está presente em #screenRefDocs');
+              }
+              const removedBadgeIds = [
+                'pdfTeacherMetaBadgeTab',
+                'pdfCoordinatorMetaBadgeTab',
+                'pdfTeacherMetaBadge',
+                'pdfCoordinatorMetaBadge'
+              ];
+              removedBadgeIds.forEach(badgeId => {
+                if (document.getElementById(badgeId)) {
+                  throw new Error(`Selo removido (#${badgeId}) ainda está presente no DOM`);
+                }
+              });
+              const modalRefDocsEl = document.getElementById('modalRefDocs');
+              if (
+                refDocsText.includes('Atualizado pelo Município') ||
+                (modalRefDocsEl && (modalRefDocsEl.textContent || '').includes('Atualizado pelo Município'))
+              ) {
+                throw new Error('Texto "Atualizado pelo Município" removido ainda está presente nas Matrizes de Referência');
               }
 
               navigateToTab('home');

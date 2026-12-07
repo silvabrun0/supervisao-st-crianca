@@ -186,6 +186,9 @@
         </div>
       </div>
 
+      <!-- Banner de Caracterização Inicial / Recaracterização Anual (Visão Coordenadora) -->
+      <div id="coordCharacterizationBanner" class="coord-char-banner" style="display:none;" role="region" aria-label="Status de caracterização da unidade escolar"></div>
+
       <!-- Hub Guiado de Acesso Rápido (Visão Coordenadora — Opções da Barra Superior) -->
       <section id="coordinatorHomeHub" class="coord-home-hub" aria-labelledby="coordHomeHubTitle" style="display:none;">
         <div class="coord-home-hub-header">
@@ -1575,9 +1578,6 @@
     <section id="screenRefDocs" class="app-screen">
       <div class="page-title-row">
         <div class="subscreen-header-left">
-          <button type="button" class="btn-back-arrow" onclick="navigateBack('home')" aria-label="Voltar" title="Voltar">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
-          </button>
           <div class="subscreen-header-titles">
             <div class="page-title">Matrizes de Referência Oficiais</div>
             <div class="page-subtitle">Instrumentos oficiais de acompanhamento, consulta pedagógica e upload de diretrizes da Educação Infantil de Patos</div>
@@ -1598,7 +1598,6 @@
             <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:12px; margin-bottom:10px;">
               <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
                 <span style="font-size:11px; background:#EFF6FF; color:var(--primary); padding:3px 10px; border-radius:12px; font-weight:700;">Professores</span>
-                <span id="pdfTeacherMetaBadgeTab" class="pdf-meta-badge" style="display:none;"><svg class="btn-icon-sm" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg> Atualizado pelo Município</span>
               </div>
               <span id="pdfTeacherInfoTab" style="font-size:11px; color:#64748B; font-weight:600;"></span>
             </div>
@@ -1649,7 +1648,6 @@
             <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:12px; margin-bottom:10px;">
               <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
                 <span style="font-size:11px; background:#F5F3FF; color:var(--purple); padding:3px 10px; border-radius:12px; font-weight:700;">Coordenadores</span>
-                <span id="pdfCoordinatorMetaBadgeTab" class="pdf-meta-badge" style="display:none;"><svg class="btn-icon-sm" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg> Atualizado pelo Município</span>
               </div>
               <span id="pdfCoordinatorInfoTab" style="font-size:11px; color:#64748B; font-weight:600;"></span>
             </div>
@@ -1994,7 +1992,6 @@
             <div style="flex:1;">
               <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
                 <span style="font-size:11px; background:#EFF6FF; color:var(--primary); padding:2px 8px; border-radius:12px; font-weight:700;">Professores</span>
-                <span id="pdfTeacherMetaBadge" class="pdf-meta-badge" style="display:none;"><svg class="btn-icon-sm" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg> Atualizado pelo Município</span>
                 <span id="pdfTeacherInfo" style="font-size:11px; color:#64748B;">PDF de Fábrica · 925 KB</span>
               </div>
               <h4 style="font-size:14px; font-weight:800; color:var(--text-primary); margin-top:6px;">Matriz de Observação da Prática Docente (Seção III)</h4>
@@ -2031,7 +2028,6 @@
             <div style="flex:1;">
               <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
                 <span style="font-size:11px; background:#F5F3FF; color:var(--purple); padding:2px 8px; border-radius:12px; font-weight:700;">Coordenadores</span>
-                <span id="pdfCoordinatorMetaBadge" class="pdf-meta-badge" style="display:none;"><svg class="btn-icon-sm" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg> Atualizado pelo Município</span>
                 <span id="pdfCoordinatorInfo" style="font-size:11px; color:#64748B;">PDF de Fábrica · 170 KB</span>
               </div>
               <h4 style="font-size:14px; font-weight:800; color:var(--text-primary); margin-top:6px;">Instrumento de Acompanhamento das Observações Pedagógicas</h4>
@@ -2079,6 +2075,18 @@
           <div style="font-size:12px; color:var(--text-secondary); margin-top:2px;">Consolidação cronológica e técnica integral (Convenção unificada 0.1 a 0.15)</div>
         </div>
         <button class="btn btn-secondary" style="padding:6px 10px;" onclick="closeChangelogModal()">✕</button>
+      </div>
+
+      <!-- VERSÃO 1.96 - REMOÇÃO DO BOTÃO DE RETORNO E SELO ATUALIZADO PELO MUNICÍPIO EM MATRIZES DE REFERÊNCIA -->
+      <div style="border:1px solid var(--border-color); border-radius:8px; padding:12px 14px; margin-bottom:12px; background:var(--surface);">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+          <span style="font-size:14px; font-weight:800; color:var(--primary-dark);">Versão 1.96 · v8.2.62</span>
+          <span style="font-size:11px; color:var(--text-secondary);">07/12/2026</span>
+        </div>
+        <ul style="margin:0; padding-left:18px; font-size:12px; color:var(--text-secondary); line-height:1.55;">
+          <li><strong>Higienização de Matrizes de Referência Oficiais:</strong> Removido o botão de retorno (<code>.btn-back-arrow</code>) ao lado do título em <code>#screenRefDocs</code> e os quatro selos <code>"Atualizado pelo Município"</code> em <code>#screenRefDocs</code>, <code>#modalRefDocs</code> e <code>updateRefDocsUI()</code> (<code>js/features/indicators.js</code>), além da regra órfã <code>.pdf-meta-badge</code> em <code>css/05_modals.css</code>.</li>
+          <li><strong>Asserções de Regressão:</strong> Adicionadas verificações negativas no Módulo 12 (<code>navegacao_layout</code>) de <code>js/audit/audit_engine.js</code> para garantir a ausência permanente de <code>#screenRefDocs .btn-back-arrow</code>, dos IDs de selo removidos e do texto <code>"Atualizado pelo Município"</code>.</li>
+        </ul>
       </div>
 
       <!-- VERSÃO 1.95 - ISOLAMENTO EM SANDBOX CANÔNICO PARA AUDITORIA IN-APP -->
@@ -6804,6 +6812,15 @@
             </div>
           </div>
         </div>
+      </div>
+
+      <!-- Data Máxima Pactuada de Caracterização / Recaracterização Anual das UEs -->
+      <div class="bimester-char-deadline-box">
+        <div class="bimester-char-deadline-info">
+          <label for="modalUnitCharDeadline" class="bimester-char-deadline-title">Prazo máximo de caracterização das UEs</label>
+          <p class="bimester-char-deadline-desc">Data limite pactuada com cada unidade para cadastro inicial ou recaracterização anual de turmas, alunos e diversidade funcional.</p>
+        </div>
+        <input type="date" id="modalUnitCharDeadline" class="form-input bimester-char-deadline-input">
       </div>
 
       <!-- Pilar 22: Governança de Liberação / Embargo de Relatórios Diagnósticos -->

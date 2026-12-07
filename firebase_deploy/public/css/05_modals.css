@@ -65,18 +65,6 @@
       padding: 12px 16px;
       margin-bottom: 20px;
     }
-    .pdf-meta-badge {
-      font-size: 11px;
-      font-weight: 700;
-      color: #166534;
-      background: #DCFCE7;
-      border: 1px solid #86EFAC;
-      padding: 2px 8px;
-      border-radius: 12px;
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-    }
 
     /* --- BLOCO SUPERIOR FIXO E COMPACTO DA OBSERVAÇÃO --- */
     body.obs-active-mode .navbar {
@@ -1362,9 +1350,123 @@
   border-top: 1px solid var(--border-color);
 }
 
+.reconcile-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 8px;
+  width: 100%;
+}
+
+.reconcile-stat-danger {
+  border-color: var(--danger, #dc2626);
+  color: var(--danger, #dc2626);
+}
+
+.reconcile-alert-box {
+  margin-top: 8px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--warning, #d97706);
+  background: var(--surface, #fff);
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.reconcile-section-danger h4 {
+  color: var(--danger, #dc2626);
+}
+
+.reconcile-row-card {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background: var(--surface, #fff);
+  margin-bottom: 8px;
+}
+
+.reconcile-row-remove {
+  border-color: var(--danger, #dc2626);
+}
+
+.reconcile-row-info {
+  flex: 1 1 240px;
+  font-size: 13px;
+  color: var(--text-primary);
+}
+
+.reconcile-row-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 220px;
+}
+
+.reconcile-checkbox-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.reconcile-checkbox-label input:focus-visible,
+.reconcile-row-actions select:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .units-reconcile-panel,
   .reconcile-card {
     transition: none;
   }
+}
+
+/* Prazo máximo de caracterização das UEs no Modal de Bimestres */
+.bimester-char-deadline-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  margin-bottom: 14px;
+  background: var(--bg-surface-subtle);
+  border: 1px solid var(--border-rule);
+  border-left: 4px solid var(--brand-primary);
+  border-radius: var(--radius-md);
+}
+.bimester-char-deadline-info {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+.bimester-char-deadline-title {
+  display: block;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink-primary);
+  margin-bottom: 2px;
+}
+.bimester-char-deadline-desc {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--ink-muted);
+}
+.bimester-char-deadline-input {
+  width: auto;
+  min-width: 170px;
+  font-size: 13px;
+  padding: 6px 10px;
+}
+.bimester-char-deadline-input:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 2px;
 }
