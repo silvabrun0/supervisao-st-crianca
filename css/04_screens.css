@@ -8963,22 +8963,6 @@
   margin-top: 6px;
   font-variant-numeric: tabular-nums;
 }
-.nucleo-ei-hero-actions {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-  margin-top: 16px;
-}
-.nucleo-ei-hero-actions .btn {
-  min-height: 44px;
-  transition: background-color var(--dur-fast) var(--ease-standard),
-              border-color var(--dur-fast) var(--ease-standard),
-              box-shadow var(--dur-fast) var(--ease-standard);
-}
-.nucleo-ei-hero-actions .btn:focus-visible {
-  outline: 2px solid var(--border-focus);
-  outline-offset: 2px;
-}
 .nucleo-ei-polos-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
@@ -8997,13 +8981,5 @@
   }
   .nucleo-ei-hero-score {
     font-size: 28px;
-  }
-  .nucleo-ei-hero-actions .btn {
-    flex: 1 1 auto;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .nucleo-ei-hero-actions .btn {
-    transition: none;
   }
 }

@@ -982,11 +982,6 @@
               </div>
             </div>
           </div>
-          <div class="nucleo-ei-hero-actions">
-            <button type="button" class="btn btn-primary btn-sm" onclick="openNucleoEiCompareView('polos')">Comparar polos</button>
-            <button type="button" class="btn btn-secondary btn-sm" onclick="navigateToTab('indicators')">Painel &amp; Indicadores</button>
-            <button type="button" class="btn btn-secondary btn-sm" onclick="navigateToTab('opManagement')">Gestão da Rede</button>
-          </div>
         </div>
 
         <section id="nucleoEiHomeHub" class="coord-home-hub" aria-label="Acesso rápido da Coordenação de EI" style="margin-bottom:18px;">

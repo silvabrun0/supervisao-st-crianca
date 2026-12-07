@@ -2081,6 +2081,21 @@
         <button class="btn btn-secondary" style="padding:6px 10px;" onclick="closeChangelogModal()">✕</button>
       </div>
 
+      <!-- VERSÃO 1.91 - REMOÇÃO DOS BOTÕES REDUNDANTES NO HERO DA VISÃO DA HELENA -->
+      <div style="margin-bottom:20px; border-left:3px solid var(--primary); padding-left:14px;">
+        <div style="display:flex; align-items:center; gap:8px;">
+          <span style="font-size:14px; font-weight:800; color:var(--primary-dark);">Versão 1.91 · v8.2.57</span>
+          <span style="font-size:11px; background:#EFF6FF; color:var(--primary); padding:2px 8px; border-radius:12px; font-weight:700;">07/12/2026</span>
+        </div>
+        <div style="font-size:12px; color:var(--text-secondary); margin-top:4px;">
+          Remoção dos Botões Redundantes Abaixo do Índice Agregado na Visão da Helena:
+        </div>
+        <ul style="margin:6px 0 0 0; padding-left:16px; font-size:12px; color:var(--text-main); line-height:1.55;">
+          <li><strong>Hero da Visão de Helena (<code>#nucleoEiHomeDashboard</code>):</strong> Remoção do bloco <code>.nucleo-ei-hero-actions</code> (botões duplicados <em>Comparar polos</em>, <em>Painel &amp; Indicadores</em> e <em>Gestão da Rede</em>), preservando apenas o índice agregado e o resumo de cobertura.</li>
+          <li><strong>Limpeza de CSS e Auditoria:</strong> Remoção das regras órfãs <code>.nucleo-ei-hero-actions</code> em <code>css/04_screens.css</code> e adição de asserção negativa no módulo <code>auth_rbac</code> de <code>js/audit/audit_engine.js</code>.</li>
+        </ul>
+      </div>
+
       <!-- VERSÃO 1.90 - CORREÇÃO DE SVGS, PNGS E VIRTUDES NA VISÃO DA COORDENADORA DE EI -->
       <div style="margin-bottom:20px; border-left:3px solid var(--primary); padding-left:14px;">
         <div style="display:flex; align-items:center; gap:8px;">

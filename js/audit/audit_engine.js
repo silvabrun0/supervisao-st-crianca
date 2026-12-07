@@ -350,6 +350,9 @@
               if (!neiDash || neiDash.style.display === 'none' || !neiDash.querySelector('.nucleo-ei-hero') || neiDash.querySelectorAll('#nucleoEiHomeHub .coord-hub-card').length !== 4) {
                 throw new Error('#nucleoEiHomeDashboard deve estar visível com .nucleo-ei-hero e 4 botões em #nucleoEiHomeHub.');
               }
+              if (neiDash.querySelector('.nucleo-ei-hero-actions')) {
+                throw new Error('#nucleoEiHomeDashboard não deve renderizar .nucleo-ei-hero-actions abaixo do índice agregado.');
+              }
               // Validação de SVGs em #nucleoEiHomeHub (dimensões controladas, sem estouro de 300x150)
               const neiHubSvgs = neiDash.querySelectorAll('#nucleoEiHomeHub .coord-hub-icon svg');
               if (neiHubSvgs.length !== 4) {

@@ -8918,3 +8918,68 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* ==========================================================================
+   Tela de Início Executiva — Coordenadora do Núcleo de EI (Hallmark Standard)
+   ========================================================================== */
+.nucleo-ei-hero {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-rule);
+  border-radius: var(--radius-lg);
+  padding: 20px 22px;
+  box-shadow: var(--shadow-hairline);
+  margin-bottom: 18px;
+}
+.nucleo-ei-hero-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.nucleo-ei-hero-eyebrow {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink-muted);
+  margin-bottom: 4px;
+}
+.nucleo-ei-hero-score-row {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.nucleo-ei-hero-score {
+  font-size: 32px;
+  font-weight: 800;
+  color: var(--brand-primary);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+.nucleo-ei-hero-sub {
+  font-size: 13px;
+  color: var(--ink-body);
+  line-height: 1.45;
+  margin-top: 6px;
+  font-variant-numeric: tabular-nums;
+}
+.nucleo-ei-polos-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 12px;
+}
+.nucleo-ei-polo-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-rule);
+  border-radius: var(--radius-lg);
+  padding: 14px 16px;
+  box-shadow: var(--shadow-hairline);
+}
+@media (max-width: 640px) {
+  .nucleo-ei-hero {
+    padding: 16px;
+  }
+  .nucleo-ei-hero-score {
+    font-size: 28px;
+  }
+}
