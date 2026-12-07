@@ -1663,7 +1663,7 @@
         const coordEmail = (idxCoordEmail !== -1 && parts[idxCoordEmail]) ? parts[idxCoordEmail].trim() : '';
 
         // 1. Polo Regional
-        let poloObj = appState.polos.find(p => p.name.toLowerCase() === poloName.toLowerCase());
+        let poloObj = appState.polos.find(p => (typeof p === 'string' ? p : (p?.name || '')).toLowerCase() === poloName.toLowerCase());
         if (!poloObj && poloName) {
           poloObj = {
             id: 'polo-auto-' + Date.now() + '-' + i,
@@ -1674,7 +1674,7 @@
         }
 
         // 2. Unidade Escolar (UE)
-        let ueObj = appState.units.find(u => u.name.toLowerCase() === ueName.toLowerCase());
+        let ueObj = appState.units.find(u => (u?.name || '').toLowerCase() === ueName.toLowerCase());
         if (!ueObj) {
           ueObj = {
             id: typeof generateCanonicalId === 'function' ? generateCanonicalId('ue') : ('ue-auto-' + Date.now() + '-' + i),
@@ -1699,7 +1699,7 @@
 
         // 3. Formadora Pedagógica
         if (formadoraName) {
-          let formMember = appState.teamMembers.find(m => m.name.toLowerCase() === formadoraName.toLowerCase() && m.roleKey === 'formador');
+          let formMember = appState.teamMembers.find(m => (m?.name || '').toLowerCase() === formadoraName.toLowerCase() && m.roleKey === 'formador');
           if (!formMember) {
             formMember = {
               id: 'usr-form-' + Date.now() + '-' + i,
@@ -1720,7 +1720,7 @@
 
         // 4. Coordenadora Pedagógica
         if (coordName) {
-          let coordMember = appState.teamMembers.find(m => m.name.toLowerCase() === coordName.toLowerCase() && m.roleKey === 'coordenador');
+          let coordMember = appState.teamMembers.find(m => (m?.name || '').toLowerCase() === coordName.toLowerCase() && m.roleKey === 'coordenador');
           if (!coordMember) {
             coordMember = {
               id: 'usr-coord-' + Date.now() + '-' + i,
@@ -1791,7 +1791,7 @@
           docSlots.forEach((slot, slotIdx) => {
             if (!slot.name) return;
             let tMember = appState.teamMembers.find(
-              m => m.name.toLowerCase() === slot.name.toLowerCase() && m.roleKey === 'professora' && m.school === ueName
+              m => (m?.name || '').toLowerCase() === slot.name.toLowerCase() && m.roleKey === 'professora' && m.school === ueName
             );
             if (!tMember) {
               tMember = {
@@ -1832,7 +1832,7 @@
           }
 
           // Localiza ou Cria a Turma
-          let clsObj = appState.classes.find(c => c.school.toLowerCase() === ueName.toLowerCase() && c.name.toLowerCase() === className.toLowerCase());
+          let clsObj = appState.classes.find(c => (c?.school || '').toLowerCase() === ueName.toLowerCase() && (c?.name || '').toLowerCase() === className.toLowerCase());
           if (!clsObj) {
             clsObj = {
               id: 'cls-auto-' + Date.now() + '-' + i,

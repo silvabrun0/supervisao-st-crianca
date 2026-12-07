@@ -1117,7 +1117,7 @@
       const findCol = (aliases) => rawHeaders.findIndex(h => aliases.includes(h));
 
       const idIdx = findCol(['id', 'ue_id', 'escolaid']);
-      const nameIdx = findCol(['nome_unidade', 'unidade', 'escola', 'nome', 'nome_da_unidade']);
+      const nameIdx = findCol(['nome_unidade', 'unidade_escolar', 'unidade', 'escola', 'nome', 'nome_da_unidade']);
       const poloIdx = findCol(['polo_regional', 'polo', 'regional']);
       const addrIdx = findCol(['endereco', 'logradouro']);
 
@@ -1230,27 +1230,43 @@
 
       const reader = new FileReader();
       reader.onload = function(evt) {
-        const parsed = parseUnitsCsvContent(evt.target.result);
-        if (parsed.error) {
-          showToast(parsed.error, 'error');
-          return;
-        }
-
-        const plan = classifyUnitsCsvRows(parsed.rows, appState.units || []);
-        const needsModal = plan.typoCount > 0 || plan.newCheckCount > 0 || plan.missingExistingUnits.length > 0;
-
-        if (!needsModal) {
-          if (!confirm(`Confirmar sobrescrita da base com ${plan.items.length} unidade(s)? Todos os IDs e históricos serão preservados.`)) {
+        try {
+          const text = evt.target.result || '';
+          if (text.includes('\uFFFD') && !file._retriedLatin1) {
+            file._retriedLatin1 = true;
+            const latinReader = new FileReader();
+            latinReader.onload = reader.onload;
+            latinReader.readAsText(file, 'ISO-8859-1');
             return;
           }
-          const result = applyUnitsCsvReconcile(plan);
-          if (result.ok) {
-            showToast(`Base sobrescrita: ${result.total} unidade(s) (${result.preserved} com histórico preservado).`);
-          }
-          return;
-        }
 
-        openUnitsCsvReconcileModal(plan);
+          const parsed = parseUnitsCsvContent(text);
+          if (parsed.error) {
+            showToast(parsed.error, 'error');
+            return;
+          }
+
+          const plan = classifyUnitsCsvRows(parsed.rows, appState.units || []);
+          const needsModal = plan.typoCount > 0 || plan.newCheckCount > 0 || plan.missingExistingUnits.length > 0;
+
+          if (!needsModal) {
+            if (!confirm(`Confirmar sobrescrita da base com ${plan.items.length} unidade(s)? Todos os IDs e históricos serão preservados.`)) {
+              return;
+            }
+            const result = applyUnitsCsvReconcile(plan);
+            if (result.ok) {
+              showToast(`Base sobrescrita: ${result.total} unidade(s) (${result.preserved} com histórico preservado).`);
+            } else if (result.error) {
+              showToast(result.error, 'error');
+            }
+            return;
+          }
+
+          openUnitsCsvReconcileModal(plan);
+        } catch (err) {
+          console.error('Erro ao processar CSV de UEs:', err);
+          showToast('Erro ao processar o arquivo CSV: ' + (err.message || 'verifique o formato.'), 'error');
+        }
       };
       reader.readAsText(file, 'UTF-8');
       e.target.value = '';
@@ -1260,13 +1276,13 @@
       pendingUnitsCsvPlan = plan;
       renderUnitsCsvReconcileModal();
       const modal = document.getElementById('modalUnitsCsvReconcile');
-      if (modal) modal.classList.add('open');
+      if (modal) modal.classList.add('active');
     }
 
     function closeUnitsCsvReconcileModal() {
       pendingUnitsCsvPlan = null;
       const modal = document.getElementById('modalUnitsCsvReconcile');
-      if (modal) modal.classList.remove('open');
+      if (modal) modal.classList.remove('active');
     }
 
     function updateUnitsCsvReconcileItem(index, field, value) {
@@ -1297,6 +1313,15 @@
         }
       }
       renderUnitsCsvReconcileModal();
+    }
+
+    function escapeHTML(str) {
+      return String(str == null ? '' : str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
     }
 
     function renderUnitsCsvReconcileModal() {
@@ -3975,8 +4000,17 @@
 
       const reader = new FileReader();
       reader.onload = function(evt) {
-        const text = evt.target.result;
-        const rawLines = text.split(/\r?\n/).map(l => l.trim()).filter(l => l.length > 0);
+        try {
+          const rawText = String(evt.target.result || '');
+          if (rawText.includes('\uFFFD') && !file._retriedLatin1) {
+            file._retriedLatin1 = true;
+            const latinReader = new FileReader();
+            latinReader.onload = reader.onload;
+            latinReader.readAsText(file, 'ISO-8859-1');
+            return;
+          }
+          const text = rawText.replace(/^\uFEFF/, '');
+          const rawLines = text.split(/\r?\n/).map(l => l.trim()).filter(l => l.length > 0);
         if (rawLines.length === 0) {
           showToast('A planilha selecionada está vazia.');
           return;
@@ -4047,7 +4081,7 @@
           supervisor = resolveCanonicalUserName(supervisor) || (roleKey === 'professora' ? 'Coordenação Pedagógica' : 'Helena Martins');
           
           const classAssigned = (colClass !== -1 && parts[colClass]) ? parts[colClass] : (roleKey === 'professora' ? 'Infantil I' : '');
-          const email = (colEmail !== -1 && parts[colEmail]) ? parts[colEmail].toLowerCase() : '';
+          let email = (colEmail !== -1 && parts[colEmail]) ? parts[colEmail].toLowerCase() : '';
 
           const memberId = rawId || ('usr-' + Date.now() + '-' + i);
 
@@ -4102,8 +4136,12 @@
         saveState();
         renderTeamScreen();
         showToast(`${imported} Servidor(es) importado(s)/sincronizado(s) com sucesso!`);
+        } catch (err) {
+          console.error('Erro ao importar CSV de Servidores:', err);
+          showToast('Erro ao processar o arquivo CSV de Servidores: ' + (err.message || 'verifique o formato.'));
+        }
       };
-      reader.readAsText(file);
+      reader.readAsText(file, 'UTF-8');
       e.target.value = '';
     }
 

@@ -1653,6 +1653,14 @@
                   throw new Error(`Classificação inesperada na conciliação: exact=${plan.exactCount}, typo=${plan.typoCount}, new=${plan.newCheckCount}`);
                 }
 
+                openUnitsCsvReconcileModal(plan);
+                const reconcileModal = document.getElementById('modalUnitsCsvReconcile');
+                const reconcileBody = document.getElementById('unitsCsvReconcileBody');
+                if (!reconcileModal || !reconcileModal.classList.contains('active') || !reconcileBody || !reconcileBody.innerHTML.includes('Pequeno Principe - Patos')) {
+                  throw new Error('Modal #modalUnitsCsvReconcile não abriu com classe active ou não renderizou os itens.');
+                }
+                closeUnitsCsvReconcileModal();
+
                 // Simula confirmação: typo vinculado ao ID original, nova UE marcada como nova
                 plan.items[2].confirmNew = true;
                 plan.items[2].decisionMode = 'new';
