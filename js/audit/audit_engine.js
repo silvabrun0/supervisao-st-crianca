@@ -1679,6 +1679,48 @@
                   throw new Error('Dropdown #coordCharClassSelect não foi exibido no modo "Por turma" da Coordenadora');
                 }
                 logger.log('Alternância de visualização da Coordenadora (Índices gerais vs Por turma)', true);
+
+                // 14.3b Validação dos seletores de exibição no DOM do Formador (Meu Polo)
+                selectUserAccount('clarice');
+                renderUnitsScreen();
+                const formadorCardContainer = document.getElementById('formadorPoloCardContainer');
+                if (!formadorCardContainer || formadorCardContainer.style.display === 'none') {
+                  throw new Error('Container #formadorPoloCardContainer não foi exibido na visão Meu Polo da Formadora');
+                }
+                const formadorCharBtns = formadorCardContainer.querySelectorAll('button');
+                const hasFormadorCharButtons = Array.from(formadorCharBtns).some(b => b.textContent.includes('Índices gerais')) &&
+                  Array.from(formadorCharBtns).some(b => b.textContent.includes('Por turma'));
+                if (!hasFormadorCharButtons) {
+                  throw new Error('Seletores "Índices gerais" e "Por turma" não encontrados no card Meu Polo da Formadora');
+                }
+                setFormadorPoloCharView('class');
+                const formadorClassSelect = document.getElementById('formadorPoloClassSelect');
+                if (!formadorClassSelect) {
+                  throw new Error('Dropdown #formadorPoloClassSelect não foi exibido no modo "Por turma" da Formadora');
+                }
+                setFormadorPoloCharView('aggregated');
+                logger.log('Alternância de visualização da Formadora em Meu Polo (Índices gerais vs Por turma)', true);
+
+                // 14.3c Validação dos seletores de exibição no DOM da Coordenadora da EI (Gestão da Rede)
+                selectUserAccount('helena');
+                renderUnitsScreen();
+                const networkCardContainer = document.getElementById('nucleoEiNetworkCardContainer');
+                if (!networkCardContainer || networkCardContainer.style.display === 'none') {
+                  throw new Error('Container #nucleoEiNetworkCardContainer não foi exibido na visão Gestão da Rede da Coordenadora da EI');
+                }
+                const networkCharBtns = networkCardContainer.querySelectorAll('button');
+                const hasNetworkCharButtons = Array.from(networkCharBtns).some(b => b.textContent.includes('Índices gerais')) &&
+                  Array.from(networkCharBtns).some(b => b.textContent.includes('Por turma'));
+                if (!hasNetworkCharButtons) {
+                  throw new Error('Seletores "Índices gerais" e "Por turma" não encontrados no card Gestão da Rede da Coordenadora da EI');
+                }
+                setNucleoEiNetworkCharView('class');
+                const networkClassSelect = document.getElementById('nucleoEiNetworkClassSelect');
+                if (!networkClassSelect) {
+                  throw new Error('Dropdown #nucleoEiNetworkClassSelect não foi exibido no modo "Por turma" da Coordenadora da EI');
+                }
+                setNucleoEiNetworkCharView('aggregated');
+                logger.log('Alternância de visualização da Coordenadora da EI em Gestão da Rede (Índices gerais vs Por turma)', true);
               } finally {
                 if (origUserForChar) selectUserAccount(origUserForChar);
               }

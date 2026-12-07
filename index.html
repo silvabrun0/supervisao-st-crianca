@@ -344,6 +344,10 @@
       <div id="pedagViewUnits" class="pedag-subview">
         <!-- Container Exclusivo de Caracterização da UE para Coordenadora Pedagógica (Pilar 14) -->
         <div id="coordinatorUnitCardContainer" style="display:none; margin-bottom:20px;"></div>
+        <!-- Container Exclusivo de Caracterização do Polo para Formador(a) Regional -->
+        <div id="formadorPoloCardContainer" style="display:none; margin-bottom:20px;"></div>
+        <!-- Container Exclusivo de Caracterização da Rede para Coordenadora da EI (Núcleo de EI) -->
+        <div id="nucleoEiNetworkCardContainer" style="display:none; margin-bottom:20px;"></div>
 
         <div id="unitsManagementContainer">
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px; flex-wrap:wrap; gap:10px;">
@@ -2075,6 +2079,18 @@
           <div style="font-size:12px; color:var(--text-secondary); margin-top:2px;">Consolidação cronológica e técnica integral (Convenção unificada 0.1 a 0.15)</div>
         </div>
         <button class="btn btn-secondary" style="padding:6px 10px;" onclick="closeChangelogModal()">✕</button>
+      </div>
+
+      <!-- VERSÃO 1.97 - QUADRO DE CARACTERIZAÇÃO EM GESTÃO DA REDE (COORDENADORA DA EI) -->
+      <div style="border:1px solid var(--border-color); border-radius:8px; padding:12px 14px; margin-bottom:12px; background:var(--surface);">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+          <span style="font-size:14px; font-weight:800; color:var(--primary-dark);">Versão 1.97 · v8.2.63</span>
+          <span style="font-size:11px; color:var(--text-secondary);">07/12/2026</span>
+        </div>
+        <ul style="margin:0; padding-left:18px; font-size:12px; color:var(--text-secondary); line-height:1.55;">
+          <li><strong>Quadro de Caracterização na Gestão da Rede (Núcleo de EI):</strong> Adicionado <code>#nucleoEiNetworkCardContainer</code> em <code>#pedagViewUnits</code> (<code>index.html</code>) com alternância entre <strong>Índices gerais</strong> e <strong>Por turma</strong> (<code>#nucleoEiNetworkClassSelect</code> agrupado por UE e Polo), enriquecimento retrocompatível de <code>getNetworkClassesAggregates(targetYear)</code> e extração do helper compartilhado <code>renderScopedCharacterizationCard()</code> em <code>js/features/management.js</code>.</li>
+          <li><strong>Auditoria Modular:</strong> Adicionado o subteste <code>14.3c</code> no módulo <code>catalogo_dados</code> de <code>js/audit/audit_engine.js</code> validando a exibição e alternância do quadro para <code>helena</code>.</li>
+        </ul>
       </div>
 
       <!-- VERSÃO 1.96 - REMOÇÃO DO BOTÃO DE RETORNO E SELO ATUALIZADO PELO MUNICÍPIO EM MATRIZES DE REFERÊNCIA -->

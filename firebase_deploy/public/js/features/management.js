@@ -4,8 +4,9 @@
     // =========================================================================
 
     // Retorna agregados de uma unidade escolar a partir do somatório de suas turmas
-    function getSchoolClassesAggregates(schoolName) {
-      const classes = (appState.classes || []).filter(c => c.school === schoolName);
+    function getSchoolClassesAggregates(schoolName, targetYear = null) {
+      const resolvedYear = targetYear || (appState && appState.selectedAcademicYear) || (typeof getLatestAcademicYear === 'function' ? getLatestAcademicYear() : '2026');
+      const classes = (appState.classes || []).filter(c => c.school === schoolName && (c.academicYear || '2026') === resolvedYear);
       let totalStudents = 0;
       let inclusiveStudents = 0;
 
@@ -33,17 +34,23 @@
     }
 
     // Retorna agregados de um polo regional somando as turmas de todas as suas UEs
-    function getPoloClassesAggregates(poloName) {
-      const poloUnits = (appState.units || []).filter(u => u.polo === poloName).map(u => u.name);
+    function getPoloClassesAggregates(poloName, targetYear = null) {
+      const poloUnits = (appState.units || []).filter(u => u.polo === poloName || u.name === poloName).map(u => u.name);
       let totalClasses = 0;
       let totalStudents = 0;
       let inclusiveStudents = 0;
+      let teachersCount = 0;
+      const classes = [];
 
       poloUnits.forEach(uName => {
-        const agg = getSchoolClassesAggregates(uName);
+        const agg = getSchoolClassesAggregates(uName, targetYear);
         totalClasses += agg.totalClasses;
         totalStudents += agg.totalStudents;
         inclusiveStudents += agg.inclusiveStudents;
+        teachersCount += agg.teachersCount;
+        if (Array.isArray(agg.classes)) {
+          classes.push(...agg.classes);
+        }
       });
 
       const regularStudents = Math.max(0, totalStudents - inclusiveStudents);
@@ -56,17 +63,23 @@
         totalStudents,
         inclusiveStudents,
         regularStudents,
-        inclusionRate
+        inclusionRate,
+        teachersCount,
+        classes
       };
     }
 
     // Retorna o agregado global da Rede Municipal (soma de todas as turmas)
-    function getNetworkClassesAggregates() {
+    function getNetworkClassesAggregates(targetYear = null) {
       let totalClasses = 0;
       let totalStudents = 0;
       let inclusiveStudents = 0;
 
-      const allClasses = appState.classes || [];
+      const sourceClasses = appState.classes || [];
+      const allClasses = targetYear
+        ? sourceClasses.filter(c => (c.academicYear || '2026') === targetYear)
+        : sourceClasses;
+
       allClasses.forEach(c => {
         const tot = typeof c.totalStudents === 'number' && !isNaN(c.totalStudents) ? c.totalStudents : 20;
         const inc = typeof c.inclusiveStudents === 'number' && !isNaN(c.inclusiveStudents) ? c.inclusiveStudents : 0;
@@ -78,14 +91,21 @@
       const regularStudents = Math.max(0, totalStudents - inclusiveStudents);
       const inclusionRate = totalStudents > 0 ? ((inclusiveStudents / totalStudents) * 100).toFixed(1) : '0.0';
       const totalUnits = (appState.units || []).length;
+      const totalPolos = typeof getAllPolosList === 'function'
+        ? getAllPolosList().length
+        : new Set((appState.units || []).map(u => u.polo).filter(Boolean)).length;
+      const teachersCount = (appState.teamMembers || []).filter(m => m.roleKey === 'professora').length;
 
       return {
         totalUnits,
+        totalPolos,
         totalClasses,
         totalStudents,
         inclusiveStudents,
         regularStudents,
-        inclusionRate
+        inclusionRate,
+        teachersCount,
+        classes: allClasses
       };
     }
 
@@ -98,6 +118,125 @@
         u.totalStudents = agg.totalStudents;
         u.inclusiveStudents = agg.inclusiveStudents;
       });
+    }
+
+    function getUnitCharacterizationDeadline(year = null) {
+      const y = year || (appState && appState.selectedAcademicYear) || (typeof getLatestAcademicYear === 'function' ? getLatestAcademicYear() : '2026');
+      return (appState && appState.unitCharacterizationDeadlineByYear && appState.unitCharacterizationDeadlineByYear[y]) || `${y}-03-15`;
+    }
+
+    function isUnitCharacterizationPending(unit, year = null) {
+      if (!unit) return false;
+      const y = year || (appState && appState.selectedAcademicYear) || (typeof getLatestAcademicYear === 'function' ? getLatestAcademicYear() : '2026');
+      const record = unit.characterizedByYear && unit.characterizedByYear[y];
+      const agg = getSchoolClassesAggregates(unit.name, y);
+      if (!record) return true;
+      if (agg.totalClasses === 0 || agg.totalStudents === 0) return true;
+      return false;
+    }
+
+    function getCoordinatorCharacterizationStatus(user = null) {
+      const activeUser = user || (typeof getCurrentUser === 'function' ? getCurrentUser() : null);
+      if (!activeUser || activeUser.roleKey !== 'coordenador') return null;
+      const year = (appState && appState.selectedAcademicYear) || (typeof getLatestAcademicYear === 'function' ? getLatestAcademicYear() : '2026');
+      const unit = (appState.units || []).find(u => u.name === activeUser.school) || null;
+      if (!unit) return null;
+
+      const agg = getSchoolClassesAggregates(unit.name, year);
+      const pending = isUnitCharacterizationPending(unit, year);
+      const deadline = getUnitCharacterizationDeadline(year);
+      const todayIso = typeof getTodayDateString === 'function' ? getTodayDateString() : new Date().toISOString().slice(0, 10);
+      const isOverdue = pending && Boolean(deadline) && todayIso > deadline;
+      const record = (unit.characterizedByYear && unit.characterizedByYear[year]) || null;
+
+      return {
+        unit,
+        year,
+        agg,
+        pending,
+        deadline,
+        isOverdue,
+        record
+      };
+    }
+
+    function confirmUnitCharacterization(unitId = null, year = null) {
+      const user = getCurrentUser();
+      if (!user || user.roleKey !== 'coordenador') {
+        showToast('Apenas a Coordenadora Pedagógica da UE pode confirmar a caracterização.');
+        return false;
+      }
+      const targetYear = year || (appState && appState.selectedAcademicYear) || getLatestAcademicYear();
+      const unit = unitId
+        ? (appState.units || []).find(u => u.id === unitId)
+        : (appState.units || []).find(u => u.name === user.school);
+      if (!unit || unit.name !== user.school) {
+        showToast('Unidade escolar não encontrada para confirmação.');
+        return false;
+      }
+
+      const agg = getSchoolClassesAggregates(unit.name, targetYear);
+      if (agg.totalClasses === 0 || agg.totalStudents === 0) {
+        showToast('Cadastre ao menos 1 turma com total de alunos e diversidade funcional antes de confirmar.');
+        if (typeof openAddClassModal === 'function') openAddClassModal();
+        return false;
+      }
+
+      if (!unit.characterizedByYear || typeof unit.characterizedByYear !== 'object') {
+        unit.characterizedByYear = {};
+      }
+      unit.characterizedByYear[targetYear] = {
+        completedAt: new Date().toISOString(),
+        completedBy: user.name,
+        totalClasses: agg.totalClasses,
+        totalStudents: agg.totalStudents,
+        inclusiveStudents: agg.inclusiveStudents
+      };
+      unit.totalClasses = agg.totalClasses;
+      unit.totalStudents = agg.totalStudents;
+      unit.inclusiveStudents = agg.inclusiveStudents;
+
+      saveState();
+      renderCoordinatorCharacterizationBanner();
+      if (typeof renderUnitsScreen === 'function') renderUnitsScreen();
+      showToast(`Caracterização de ${unit.name} (${targetYear}) confirmada com sucesso!`);
+      return true;
+    }
+
+    function renderCoordinatorCharacterizationBanner() {
+      const container = document.getElementById('coordCharacterizationBanner');
+      if (!container) return;
+      const status = getCoordinatorCharacterizationStatus();
+      if (!status || !status.pending) {
+        container.style.display = 'none';
+        container.innerHTML = '';
+        return;
+      }
+
+      const deadlineBr = typeof formatDateBR === 'function' ? formatDateBR(status.deadline) : status.deadline;
+      const headline = status.agg.totalClasses === 0
+        ? `Caracterização inicial pendente (${status.year})`
+        : `Recaracterização anual pendente (${status.year})`;
+      const desc = status.agg.totalClasses === 0
+        ? `Adicione as turmas, o total de alunos e os dados de diversidade funcional de ${status.unit.name} até ${deadlineBr}.`
+        : `Revise os quantitativos de turmas (${status.agg.totalClasses}), alunos (${status.agg.totalStudents}) e diversidade funcional (${status.agg.inclusiveStudents}) para o ciclo ${status.year} até ${deadlineBr}.`;
+
+      const primaryBtnHtml = status.agg.totalClasses === 0
+        ? `<button type="button" class="btn btn-primary" onclick="navigateToTab('opManagement'); setTimeout(() => { if(typeof openAddClassModal==='function') openAddClassModal(); }, 60);">Cadastrar primeira turma</button>`
+        : `<button type="button" class="btn btn-secondary" onclick="navigateToTab('opManagement')">Revisar turmas</button>
+           <button type="button" class="btn btn-primary" onclick="confirmUnitCharacterization('${status.unit.id}', '${status.year}')">Confirmar caracterização ${status.year}</button>`;
+
+      container.className = `coord-char-banner ${status.isOverdue ? 'is-overdue' : 'is-pending'}`;
+      container.style.display = 'flex';
+      container.innerHTML = `
+        <div class="coord-char-banner-body">
+          <div class="coord-char-banner-title">${headline}</div>
+          <p class="coord-char-banner-desc">${desc}</p>
+        </div>
+        <div class="coord-char-banner-actions">
+          ${primaryBtnHtml}
+        </div>
+      `;
     }
 
     // Helpers de controle de visualização da caracterização na Coordenadora
@@ -116,6 +255,178 @@
         coordContainer.dataset.selectedClassId = classId;
         renderUnitsScreen();
       }
+    }
+
+    // Helpers de controle de visualização da caracterização no Meu Polo (Formador)
+    function setFormadorPoloCharView(mode) {
+      const poloContainer = document.getElementById('formadorPoloCardContainer');
+      if (poloContainer) {
+        poloContainer.dataset.viewMode = mode;
+        renderUnitsScreen();
+      }
+    }
+
+    function setFormadorPoloCharClass(classId) {
+      const poloContainer = document.getElementById('formadorPoloCardContainer');
+      if (poloContainer) {
+        poloContainer.dataset.viewMode = 'class';
+        poloContainer.dataset.selectedClassId = classId;
+        renderUnitsScreen();
+      }
+    }
+
+    // Helpers de controle de visualização da caracterização em Gestão da Rede (Coordenadora da EI)
+    function setNucleoEiNetworkCharView(mode) {
+      const networkContainer = document.getElementById('nucleoEiNetworkCardContainer');
+      if (networkContainer) {
+        networkContainer.dataset.viewMode = mode;
+        renderUnitsScreen();
+      }
+    }
+
+    function setNucleoEiNetworkCharClass(classId) {
+      const networkContainer = document.getElementById('nucleoEiNetworkCardContainer');
+      if (networkContainer) {
+        networkContainer.dataset.viewMode = 'class';
+        networkContainer.dataset.selectedClassId = classId;
+        renderUnitsScreen();
+      }
+    }
+
+    // Renderizador compartilhado do quadro de caracterização (Índices gerais / Por turma) para Polo e Rede
+    function renderScopedCharacterizationCard(container, config) {
+      if (!container || !config) return;
+      const {
+        agg,
+        classes,
+        selectId,
+        switchAriaLabel,
+        selectAriaLabel,
+        onViewFnName,
+        onClassFnName,
+        thirdCardSub,
+        emptyMessage,
+        includePoloInMeta = false
+      } = config;
+
+      const listClasses = Array.isArray(classes) ? classes : [];
+      const activeViewMode = container.dataset.viewMode || 'aggregated';
+      const selectedClassId = container.dataset.selectedClassId || (listClasses[0] ? listClasses[0].id : '');
+      const currentClass = listClasses.find(c => c.id === selectedClassId) || listClasses[0];
+
+      const escapeOpt = typeof escapeHtml === 'function'
+        ? escapeHtml
+        : (v => String(v || '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m])));
+
+      const unitPoloByName = {};
+      (appState.units || []).forEach(u => {
+        if (u && u.name) unitPoloByName[u.name] = u.polo || '';
+      });
+
+      let detailHtml = '';
+      if (activeViewMode === 'class') {
+        if (currentClass) {
+          const clsTot = typeof currentClass.totalStudents === 'number' ? currentClass.totalStudents : 20;
+          const clsInc = typeof currentClass.inclusiveStudents === 'number' ? currentClass.inclusiveStudents : 0;
+          const clsReg = Math.max(0, clsTot - clsInc);
+          const clsTeachers = Array.isArray(currentClass.teachers) && currentClass.teachers.length > 0 ? currentClass.teachers.join(', ') : 'Aguardando atribuição';
+          const clsPolo = includePoloInMeta ? unitPoloByName[currentClass.school] : '';
+          const schoolLabel = clsPolo ? `${currentClass.school} — ${clsPolo}` : (currentClass.school || 'Unidade não informada');
+
+          detailHtml = `
+            <div class="school-class-summary-head">
+              <h4 class="school-class-summary-title">${escapeOpt(currentClass.name)}</h4>
+              <span class="school-class-summary-meta">${escapeOpt(schoolLabel)} (${escapeOpt(currentClass.stage || 'Educação Infantil')}, ${escapeOpt(currentClass.shift || 'Parcial')})</span>
+            </div>
+            <div class="school-metrics-grid">
+              <div class="stat-box-hallmark school-metric-card">
+                <div class="stat-label-hallmark school-metric-label">Total de alunos</div>
+                <div class="stat-value-hallmark school-metric-value accent">${clsTot}</div>
+                <div class="school-metric-sub">Matriculados</div>
+              </div>
+              <div class="stat-box-hallmark school-metric-card">
+                <div class="stat-label-hallmark school-metric-label">Diversidade Funcional</div>
+                <div class="stat-value-hallmark school-metric-value active">${clsInc}</div>
+                <div class="school-metric-sub">${clsInc > 0 ? 'Diversidade Funcional' : 'Sem Diversidade Funcional'}</div>
+              </div>
+              <div class="stat-box-hallmark school-metric-card">
+                <div class="stat-label-hallmark school-metric-label">Alunos regulares</div>
+                <div class="stat-value-hallmark school-metric-value" style="color:var(--text-secondary);">${clsReg}</div>
+                <div class="school-metric-sub">Sem Diversidade Funcional</div>
+              </div>
+              <div class="stat-box-hallmark school-metric-card">
+                <div class="stat-label-hallmark school-metric-label">Docentes regentes</div>
+                <div class="school-metric-text">${escapeOpt(clsTeachers)}</div>
+                <div class="school-metric-sub">${escapeOpt(currentClass.shift || 'Parcial')}</div>
+              </div>
+            </div>
+          `;
+        } else {
+          detailHtml = `<div class="school-empty-state">${escapeOpt(emptyMessage)}</div>`;
+        }
+      } else {
+        detailHtml = `
+          <div class="school-metrics-grid">
+            <div class="stat-box-hallmark school-metric-card">
+              <div class="stat-label-hallmark school-metric-label">Alunos matriculados</div>
+              <div class="stat-value-hallmark school-metric-value accent">${agg.totalStudents}</div>
+              <div class="school-metric-sub">Em ${agg.totalClasses} ${agg.totalClasses === 1 ? 'turma' : 'turmas'} (${agg.totalUnits} ${agg.totalUnits === 1 ? 'UE' : 'UEs'})</div>
+            </div>
+            <div class="stat-box-hallmark school-metric-card">
+              <div class="stat-label-hallmark school-metric-label">Diversidade Funcional</div>
+              <div class="stat-value-hallmark school-metric-value active">${agg.inclusiveStudents} <span class="school-metric-pct">(${agg.inclusionRate}%)</span></div>
+              <div class="school-metric-sub">Diversidade Funcional</div>
+            </div>
+            <div class="stat-box-hallmark school-metric-card">
+              <div class="stat-label-hallmark school-metric-label">Turmas ativas</div>
+              <div class="stat-value-hallmark school-metric-value purple">${agg.totalClasses}</div>
+              <div class="school-metric-sub">${escapeOpt(thirdCardSub)}</div>
+            </div>
+            <div class="stat-box-hallmark school-metric-card">
+              <div class="stat-label-hallmark school-metric-label">Docentes</div>
+              <div class="stat-value-hallmark school-metric-value amber">${agg.teachersCount}</div>
+              <div class="school-metric-sub">Regentes titulares</div>
+            </div>
+          </div>
+        `;
+      }
+
+      const classesBySchool = {};
+      listClasses.forEach(c => {
+        const sName = c.school || 'Unidade não informada';
+        if (!classesBySchool[sName]) classesBySchool[sName] = [];
+        classesBySchool[sName].push(c);
+      });
+      const classOptionsHtml = Object.keys(classesBySchool).map(sName => {
+        const poloTag = includePoloInMeta && unitPoloByName[sName] ? ` (${unitPoloByName[sName]})` : '';
+        return `
+          <optgroup label="${escapeOpt(sName + poloTag)}">
+            ${classesBySchool[sName].map(c => `<option value="${escapeOpt(c.id)}" ${c.id === (currentClass ? currentClass.id : '') ? 'selected' : ''}>${escapeOpt(c.name)}</option>`).join('')}
+          </optgroup>
+        `;
+      }).join('');
+
+      container.innerHTML = `
+        <div class="card school-coord-card" style="border-top: 3px solid var(--primary); padding: 20px;">
+          <div class="school-mode-toolbar">
+            <div class="school-mode-switch" role="tablist" aria-label="${escapeOpt(switchAriaLabel)}">
+              <button type="button" role="tab" aria-selected="${activeViewMode !== 'class'}" class="school-mode-switch-btn ${activeViewMode !== 'class' ? 'active' : ''}" onclick="${onViewFnName}('aggregated')">
+                Índices gerais
+              </button>
+              <button type="button" role="tab" aria-selected="${activeViewMode === 'class'}" class="school-mode-switch-btn ${activeViewMode === 'class' ? 'active' : ''}" onclick="${onViewFnName}('class')">
+                Por turma
+              </button>
+            </div>
+            ${activeViewMode === 'class' && listClasses.length > 0 ? `
+              <select id="${escapeOpt(selectId)}" class="form-select school-class-select" style="width:auto;" aria-label="${escapeOpt(selectAriaLabel)}" onchange="${onClassFnName}(this.value)">
+                ${classOptionsHtml}
+              </select>
+            ` : ''}
+          </div>
+
+          ${detailHtml}
+        </div>
+      `;
     }
 
     function saveSchoolAddressOnly() {
@@ -137,10 +448,14 @@
     function renderUnitsScreen() {
       const user = getCurrentUser();
       const coordContainer = document.getElementById('coordinatorUnitCardContainer');
+      const formadorPoloContainer = document.getElementById('formadorPoloCardContainer');
+      const nucleoEiNetworkContainer = document.getElementById('nucleoEiNetworkCardContainer');
       const unitsMgmtContainer = document.getElementById('unitsManagementContainer');
       const addUnitBtn = document.getElementById('btnAddUnitMain');
 
       if (user.roleKey === 'coordenador') {
+        if (formadorPoloContainer) formadorPoloContainer.style.display = 'none';
+        if (nucleoEiNetworkContainer) nucleoEiNetworkContainer.style.display = 'none';
         if (coordContainer) {
           coordContainer.style.display = 'block';
           const myUnit = (appState.units || []).find(u => u.name === user.school) || {
@@ -222,8 +537,24 @@
             `;
           }
 
+          const charStatus = getCoordinatorCharacterizationStatus(user);
+          const deadlineBr = charStatus && typeof formatDateBR === 'function' ? formatDateBR(charStatus.deadline) : (charStatus ? charStatus.deadline : '');
+          const charStatusHtml = charStatus ? `
+            <div class="coord-char-status-bar ${charStatus.pending ? (charStatus.isOverdue ? 'is-overdue' : 'is-pending') : 'is-done'}">
+              <div class="coord-char-status-text">
+                <strong>${charStatus.pending ? `Caracterização ${charStatus.year} pendente` : `Unidade caracterizada (${charStatus.year})`}</strong>
+                <span>${charStatus.pending ? `Prazo máximo pactuado: ${deadlineBr}` : `Atualizada em ${formatDateBR(charStatus.record.completedAt.slice(0, 10))}`}</span>
+              </div>
+              <div class="coord-char-status-actions">
+                ${charStatus.agg.totalClasses > 0 && charStatus.pending ? `<button type="button" class="btn btn-primary" onclick="confirmUnitCharacterization('${charStatus.unit.id}', '${charStatus.year}')">Confirmar caracterização ${charStatus.year}</button>` : ''}
+                ${!charStatus.pending ? `<button type="button" class="btn btn-secondary" onclick="confirmUnitCharacterization('${charStatus.unit.id}', '${charStatus.year}')">Reconfirmar dados</button>` : ''}
+              </div>
+            </div>
+          ` : '';
+
           coordContainer.innerHTML = `
             <div class="card school-coord-card" style="border-top: 3px solid var(--primary); padding: 20px;">
+              ${charStatusHtml}
               <div class="school-mode-toolbar">
                 <div class="school-mode-switch" role="tablist" aria-label="Modo de visualização dos índices">
                   <button type="button" role="tab" aria-selected="${activeViewMode !== 'class'}" class="school-mode-switch-btn ${activeViewMode !== 'class' ? 'active' : ''}" onclick="setCoordinatorCharView('aggregated')">
@@ -249,6 +580,49 @@
       }
 
       if (coordContainer) coordContainer.style.display = 'none';
+      if (formadorPoloContainer) {
+        if (user.roleKey === 'formador') {
+          formadorPoloContainer.style.display = 'block';
+          const poloAgg = getPoloClassesAggregates(user.school);
+          renderScopedCharacterizationCard(formadorPoloContainer, {
+            agg: poloAgg,
+            classes: poloAgg.classes || [],
+            selectId: 'formadorPoloClassSelect',
+            switchAriaLabel: 'Modo de visualização dos índices do polo',
+            selectAriaLabel: 'Selecionar turma do polo',
+            onViewFnName: 'setFormadorPoloCharView',
+            onClassFnName: 'setFormadorPoloCharClass',
+            thirdCardSub: 'Sob sua gestão',
+            emptyMessage: 'Nenhuma turma cadastrada nas unidades escolares deste polo.',
+            includePoloInMeta: false
+          });
+        } else {
+          formadorPoloContainer.innerHTML = '';
+          formadorPoloContainer.style.display = 'none';
+        }
+      }
+      if (nucleoEiNetworkContainer) {
+        if (isNucleoEI(user)) {
+          nucleoEiNetworkContainer.style.display = 'block';
+          const resolvedYear = (appState && appState.selectedAcademicYear) || (typeof getLatestAcademicYear === 'function' ? getLatestAcademicYear() : '2026');
+          const netAgg = getNetworkClassesAggregates(resolvedYear);
+          renderScopedCharacterizationCard(nucleoEiNetworkContainer, {
+            agg: netAgg,
+            classes: netAgg.classes || [],
+            selectId: 'nucleoEiNetworkClassSelect',
+            switchAriaLabel: 'Modo de visualização dos índices da rede',
+            selectAriaLabel: 'Selecionar turma da rede',
+            onViewFnName: 'setNucleoEiNetworkCharView',
+            onClassFnName: 'setNucleoEiNetworkCharClass',
+            thirdCardSub: `Em ${netAgg.totalPolos} ${netAgg.totalPolos === 1 ? 'polo regional' : 'polos regionais'}`,
+            emptyMessage: 'Nenhuma turma cadastrada na rede municipal.',
+            includePoloInMeta: true
+          });
+        } else {
+          nucleoEiNetworkContainer.innerHTML = '';
+          nucleoEiNetworkContainer.style.display = 'none';
+        }
+      }
       if (unitsMgmtContainer) unitsMgmtContainer.style.display = 'block';
       if (addUnitBtn) addUnitBtn.style.display = isNucleoEI(user) ? 'inline-flex' : 'none';
 
@@ -372,12 +746,18 @@
       filteredUnits.forEach(u => {
         const teachersCount = appState.teamMembers.filter(m => m.school === u.name).length;
         const canDelete = isNucleoEI(user);
+        const activeYear = (appState && appState.selectedAcademicYear) || (typeof getLatestAcademicYear === 'function' ? getLatestAcademicYear() : '2026');
+        const charPending = isUnitCharacterizationPending(u, activeYear);
+        const charBadgeHtml = charPending
+          ? `<span class="badge-hallmark-accent" style="margin-left:6px; background:var(--sem-amber-bg); color:var(--ink-primary); border:1px solid var(--sem-amber-border);">Pendente ${activeYear}</span>`
+          : `<span class="badge-hallmark-active" style="margin-left:6px;">Caracterizada ${activeYear}</span>`;
         const tr = document.createElement('tr');
         tr.innerHTML = `
           <td data-label="Unidade Escolar">
             <span style="cursor:pointer; color:var(--primary); font-weight:700;" onclick="openViewUnitClassesModal('${u.id}')" title="Clique para visualizar turmas e docentes atribuídos">
               ${u.name}
             </span>
+            ${charBadgeHtml}
           </td>
           <td data-label="Polo Regional"><span class="badge-hallmark-active">${u.polo}</span></td>
           <td data-label="Endereço / Bairro">${u.address || 'Não informado'}</td>
@@ -1516,7 +1896,8 @@
           address: row.address || 'Importado via planilha',
           totalStudents: 0,
           inclusiveStudents: 0,
-          totalClasses: 0
+          totalClasses: 0,
+          characterizedByYear: {}
         });
         created++;
       });
@@ -2503,6 +2884,7 @@
       saveState();
       closeClassEditorModal();
       renderClassesScreen();
+      if (typeof renderCoordinatorCharacterizationBanner === 'function') renderCoordinatorCharacterizationBanner();
     }
 
     function deleteClass(classId) {
@@ -2533,6 +2915,7 @@
       saveState();
       closeClassEditorModal();
       renderClassesScreen();
+      if (typeof renderCoordinatorCharacterizationBanner === 'function') renderCoordinatorCharacterizationBanner();
       showToast(`Turma "${cls.name}" excluída com sucesso!`);
     }
 
@@ -3883,13 +4266,28 @@
       if(confirm(`Tem certeza que deseja excluir o(a) profissional "${member.name}"? Os agendamentos futuros e rascunhos vinculados serão removidos para preservar a integridade das métricas.`)) {
         const memberName = member.name;
         
-        // 1. Remove da lista de servidores
+        // 1. Remove da lista de servidores e registra chave removida para persistência
+        if (!Array.isArray(appState.removedUserKeys)) appState.removedUserKeys = [];
+        const dbKeyToRemove = (typeof findUserDbKey === 'function')
+          ? (findUserDbKey(id) || findUserDbKey(memberName))
+          : null;
+        [id, dbKeyToRemove].forEach(k => {
+          if (k && k !== appState.currentUserKey && !appState.removedUserKeys.includes(k)) {
+            appState.removedUserKeys.push(k);
+          }
+        });
         appState.teamMembers = appState.teamMembers.filter(m => m.id !== id);
         if (appState.customUsers && appState.customUsers[id]) {
           delete appState.customUsers[id];
         }
+        if (dbKeyToRemove && appState.customUsers && appState.customUsers[dbKeyToRemove]) {
+          delete appState.customUsers[dbKeyToRemove];
+        }
         if (USERS_DB[id]) {
           delete USERS_DB[id];
+        }
+        if (dbKeyToRemove && dbKeyToRemove !== appState.currentUserKey && USERS_DB[dbKeyToRemove]) {
+          delete USERS_DB[dbKeyToRemove];
         }
 
         // 2. Remove agendamentos e rascunhos vinculados ao profissional excluído
@@ -3940,8 +4338,11 @@
         ["Clarice Barbosa", "Formadora Pedagógica", "Polo Regional 1 (Norte)", "Helena Martins", "", "clarice.barbosa@escola.gov.br"],
         ["Rodrigo Toledo", "Núcleo de EI (Governança & Dados)", "Secretaria Municipal de Educação", "Helena Martins", "", "rodrigo.toledo@escola.gov.br"]
       ];
-      const csvContent = [headers.join(','), ...sampleRows.map(r => r.map(v => `"${v}"`).join(','))].join('\n');
-      downloadFile(csvContent, 'modelo_servidores_sertao_crianca.csv', 'text/csv');
+      const csvContent = '\uFEFF' + [
+        headers.map(escapeUnitsCsvValue).join(';'),
+        ...sampleRows.map(r => r.map(escapeUnitsCsvValue).join(';'))
+      ].join('\n');
+      downloadFile(csvContent, 'modelo_servidores_sertao_crianca.csv', 'text/csv;charset=utf-8');
       showToast('Planilha modelo de Servidores baixada com sucesso!');
     }
 
@@ -3989,14 +4390,463 @@
       }
     }
 
+    let pendingTeamCsvReconcilePlan = null;
+
+    function computePersonNameSimilarity(a, b) {
+      const na = (typeof normalizePersonNameForMatch === 'function')
+        ? normalizePersonNameForMatch(a)
+        : String(a || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
+      const nb = (typeof normalizePersonNameForMatch === 'function')
+        ? normalizePersonNameForMatch(b)
+        : String(b || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
+      if (!na || !nb) return 0;
+      if (na === nb) return 1;
+      if (typeof computeUnitNameSimilarity === 'function') {
+        return computeUnitNameSimilarity(na, nb);
+      }
+      return 0;
+    }
+
+    function parseTeamCsvText(rawText) {
+      const text = String(rawText || '').replace(/^\uFEFF/, '');
+      const rawLines = text.split(/\r?\n/).map(l => l.trim()).filter(l => l.length > 0);
+      if (rawLines.length === 0) return [];
+
+      const firstLine = rawLines[0];
+      const delimiter = (firstLine.indexOf(';') !== -1 && firstLine.split(';').length >= firstLine.split(',').length) ? ';' : ',';
+      const headerCols = parseCsvLineCustom(firstLine, delimiter).map(h =>
+        h.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '')
+      );
+
+      let colId = headerCols.findIndex(h => h === 'id' || h === 'codigo' || h === 'identificador');
+      let colName = headerCols.findIndex(h => h.includes('nome') || h === 'servidor' || h === 'profissional' || h === 'docente' || h === 'usuario');
+      let colRole = headerCols.findIndex(h => h.includes('cargo') || h.includes('funcao') || h.includes('perfil') || h.includes('role'));
+      let colSchool = headerCols.findIndex(h => h.includes('unidade') || h.includes('escola') || h === 'ue' || h.includes('polo') || h.includes('lotacao'));
+      let colSupervisor = headerCols.findIndex(h => h.includes('supervisor') || h.includes('formadora') || h.includes('coordenadora') || h.includes('superior'));
+      let colClass = headerCols.findIndex(h => h.includes('turma') || h.includes('agrupamento') || h.includes('sala') || h.includes('classe'));
+      let colEmail = headerCols.findIndex(h => h.includes('email') || h.includes('correio'));
+
+      const hasHeader = (colName !== -1 || colRole !== -1 || colSchool !== -1);
+      const startIndex = hasHeader ? 1 : 0;
+
+      if (!hasHeader) {
+        const sample = parseCsvLineCustom(rawLines[0], delimiter);
+        if (sample.length >= 6) {
+          colId = 0; colName = 1; colRole = 2; colSchool = 3; colSupervisor = 4; colClass = 5;
+        } else {
+          colName = 0; colRole = 1; colSchool = 2; colSupervisor = 3; colClass = 4;
+        }
+      } else if (colName === -1) {
+        colName = (colId === 0) ? 1 : 0;
+      }
+
+      const parsedRows = [];
+      for (let i = startIndex; i < rawLines.length; i++) {
+        const parts = parseCsvLineCustom(rawLines[i], delimiter);
+        if (!parts || parts.length === 0 || !parts.some(p => p.length > 0)) continue;
+
+        let rawName = (colName !== -1 && parts[colName]) ? parts[colName] : '';
+        const rawId = (colId !== -1 && parts[colId]) ? parts[colId].trim() : '';
+        if (!rawName && rawId) rawName = rawId;
+
+        let resolvedName = resolveCanonicalUserName(rawName);
+        if (!resolvedName && rawId) resolvedName = resolveCanonicalUserName(rawId);
+        if (!resolvedName) continue;
+
+        const rawRole = (colRole !== -1 && parts[colRole]) ? parts[colRole] : 'Professora';
+        const { roleKey, roleTitle } = normalizeRoleData(rawRole);
+        const school = (colSchool !== -1 && parts[colSchool]) ? parts[colSchool].trim() : 'CEI Professora Maria de Lourdes';
+        let supervisor = (colSupervisor !== -1 && parts[colSupervisor]) ? parts[colSupervisor].trim() : '';
+        supervisor = resolveCanonicalUserName(supervisor) || (roleKey === 'professora' ? 'Coordenação Pedagógica' : 'Helena Martins');
+        const classAssigned = (colClass !== -1 && parts[colClass]) ? parts[colClass].trim() : (roleKey === 'professora' ? 'Infantil I' : '');
+        let email = (colEmail !== -1 && parts[colEmail]) ? parts[colEmail].trim().toLowerCase() : '';
+        if (roleKey === 'professora') email = '';
+
+        parsedRows.push({
+          rowIndex: i + 1,
+          rawId,
+          name: resolvedName,
+          roleKey,
+          roleTitle,
+          school,
+          supervisor,
+          classAssigned,
+          email
+        });
+      }
+      return parsedRows;
+    }
+
+    function classifyTeamCsvRows(parsedRows, existingMembers) {
+      const existing = Array.isArray(existingMembers) ? existingMembers : [];
+      const matchedExistingIds = new Set();
+      const matchedExact = [];
+      const unmatchedRows = [];
+
+      parsedRows.forEach(row => {
+        let match = null;
+        if (row.rawId) {
+          match = existing.find(m => m && m.id === row.rawId && !matchedExistingIds.has(m.id));
+        }
+        if (!match && row.email) {
+          match = existing.find(m => m && m.email && m.email.toLowerCase() === row.email && !matchedExistingIds.has(m.id));
+        }
+        if (!match) {
+          const normRowName = normalizePersonNameForMatch(row.name);
+          match = existing.find(m => m && !matchedExistingIds.has(m.id) &&
+            normalizePersonNameForMatch(m.name) === normRowName && m.roleKey === row.roleKey);
+        }
+        if (match) {
+          matchedExistingIds.add(match.id);
+          matchedExact.push({ row, existingMember: match });
+        } else {
+          unmatchedRows.push(row);
+        }
+      });
+
+      const needsTypoConfirm = [];
+      const needsNewCheck = [];
+
+      unmatchedRows.forEach(row => {
+        let bestCandidate = null;
+        let bestScore = 0;
+        existing.forEach(m => {
+          if (!m || matchedExistingIds.has(m.id)) return;
+          const score = computePersonNameSimilarity(row.name, m.name);
+          if (score >= 0.72 && score > bestScore) {
+            bestScore = score;
+            bestCandidate = m;
+          }
+        });
+        if (bestCandidate) {
+          needsTypoConfirm.push({
+            row,
+            candidate: bestCandidate,
+            similarity: bestScore,
+            decision: 'same'
+          });
+        } else {
+          needsNewCheck.push({
+            row,
+            isConfirmedNew: false,
+            linkExistingId: ''
+          });
+        }
+      });
+
+      const missingExistingMembers = existing.filter(m => m && !matchedExistingIds.has(m.id));
+      const activeKey = appState.currentUserKey;
+      const activeUserMissing = missingExistingMembers.some(m => {
+        if (!m) return false;
+        if (m.id === activeKey) return true;
+        const dbKey = (typeof findUserDbKey === 'function') ? (findUserDbKey(m.id) || findUserDbKey(m.name)) : null;
+        return dbKey === activeKey;
+      });
+
+      return {
+        parsedRows,
+        matchedExact,
+        needsTypoConfirm,
+        needsNewCheck,
+        missingExistingMembers,
+        activeUserKey: activeKey,
+        activeUserMissing
+      };
+    }
+
+    function countMemberActiveLinks(memberName) {
+      const schedulesCount = (appState.schedules || []).filter(s => s && s.targetName === memberName).length;
+      const draftsCount = (appState.observations || []).filter(o => o && o.status === 'draft' && o.teacherName === memberName).length;
+      let classesCount = 0;
+      if (Array.isArray(appState.classes)) {
+        appState.classes.forEach(c => {
+          if (!c) return;
+          if (c.teacher === memberName || c.teacherMorning === memberName || c.teacherAfternoon === memberName ||
+              (Array.isArray(c.teachers) && c.teachers.includes(memberName))) {
+            classesCount++;
+          }
+        });
+      }
+      return { schedulesCount, draftsCount, classesCount };
+    }
+
+    function openTeamCsvReconcileModal(plan) {
+      pendingTeamCsvReconcilePlan = plan;
+      renderTeamCsvReconcileModalBody(plan);
+      const modal = document.getElementById('modalTeamCsvReconcile');
+      if (modal) modal.classList.add('open');
+    }
+
+    function closeTeamCsvReconcileModal() {
+      pendingTeamCsvReconcilePlan = null;
+      const modal = document.getElementById('modalTeamCsvReconcile');
+      if (modal) modal.classList.remove('open');
+    }
+
+    function onTeamCsvTypoDecisionChange(idx, value) {
+      if (!pendingTeamCsvReconcilePlan || !pendingTeamCsvReconcilePlan.needsTypoConfirm[idx]) return;
+      pendingTeamCsvReconcilePlan.needsTypoConfirm[idx].decision = value;
+    }
+
+    function onTeamCsvNewCheckChange(idx, checked) {
+      if (!pendingTeamCsvReconcilePlan || !pendingTeamCsvReconcilePlan.needsNewCheck[idx]) return;
+      pendingTeamCsvReconcilePlan.needsNewCheck[idx].isConfirmedNew = !!checked;
+      if (checked) pendingTeamCsvReconcilePlan.needsNewCheck[idx].linkExistingId = '';
+    }
+
+    function onTeamCsvLinkExistingChange(idx, existingId) {
+      if (!pendingTeamCsvReconcilePlan || !pendingTeamCsvReconcilePlan.needsNewCheck[idx]) return;
+      pendingTeamCsvReconcilePlan.needsNewCheck[idx].linkExistingId = existingId || '';
+      if (existingId) pendingTeamCsvReconcilePlan.needsNewCheck[idx].isConfirmedNew = false;
+    }
+
+    function escapeTeamHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function renderTeamCsvReconcileModalBody(plan) {
+      const summaryEl = document.getElementById('teamCsvReconcileSummary');
+      const bodyEl = document.getElementById('teamCsvReconcileBody');
+      if (!summaryEl || !bodyEl) return;
+
+      summaryEl.innerHTML = `
+        <div class="reconcile-summary-grid">
+          <div class="reconcile-stat"><strong>${plan.matchedExact.length}</strong><span>Correspondências exatas</span></div>
+          <div class="reconcile-stat"><strong>${plan.needsTypoConfirm.length}</strong><span>Suspeitas de digitação</span></div>
+          <div class="reconcile-stat"><strong>${plan.needsNewCheck.length}</strong><span>Novos / sem vínculo</span></div>
+          <div class="reconcile-stat reconcile-stat-danger"><strong>${plan.missingExistingMembers.length}</strong><span>Serão removidos</span></div>
+        </div>
+        ${plan.activeUserMissing ? `<div class="reconcile-alert-box">O usuário atualmente logado não consta na planilha e será preservado automaticamente para evitar bloqueio da sessão ativa.</div>` : ''}
+      `;
+
+      let html = '';
+
+      if (plan.needsTypoConfirm.length > 0) {
+        html += `<div class="reconcile-section"><h4>Possíveis erros de digitação — são a mesma pessoa?</h4>`;
+        plan.needsTypoConfirm.forEach((item, idx) => {
+          const pct = Math.round(item.similarity * 100);
+          html += `
+            <div class="reconcile-row-card">
+              <div class="reconcile-row-info">
+                <div><strong>Planilha:</strong> ${escapeTeamHtml(item.row.name)} (${escapeTeamHtml(item.row.roleTitle)})</div>
+                <div><strong>Cadastro atual:</strong> ${escapeTeamHtml(item.candidate.name)} (${escapeTeamHtml(item.candidate.roleTitle)}) — ${pct}% similar</div>
+              </div>
+              <div class="reconcile-row-actions">
+                <select class="form-control" onchange="onTeamCsvTypoDecisionChange(${idx}, this.value)">
+                  <option value="same" ${item.decision === 'same' ? 'selected' : ''}>Sim, manter cadastro e histórico</option>
+                  <option value="new" ${item.decision === 'new' ? 'selected' : ''}>Não, cadastrar como novo servidor</option>
+                </select>
+              </div>
+            </div>
+          `;
+        });
+        html += `</div>`;
+      }
+
+      if (plan.needsNewCheck.length > 0) {
+        const linkOptions = plan.missingExistingMembers
+          .map(m => `<option value="${escapeTeamHtml(m.id)}">${escapeTeamHtml(m.name)} (${escapeTeamHtml(m.roleTitle || m.roleKey)})</option>`)
+          .join('');
+        html += `<div class="reconcile-section"><h4>Servidores sem correspondência automática</h4>`;
+        plan.needsNewCheck.forEach((item, idx) => {
+          html += `
+            <div class="reconcile-row-card">
+              <div class="reconcile-row-info">
+                <div><strong>${escapeTeamHtml(item.row.name)}</strong> — ${escapeTeamHtml(item.row.roleTitle)} (${escapeTeamHtml(item.row.school)})</div>
+              </div>
+              <div class="reconcile-row-actions">
+                <label class="reconcile-checkbox-label">
+                  <input type="checkbox" ${item.isConfirmedNew ? 'checked' : ''} onchange="onTeamCsvNewCheckChange(${idx}, this.checked)" />
+                  Este(a) servidor(a) é novo(a) na rede?
+                </label>
+                ${linkOptions ? `
+                  <select class="form-control" onchange="onTeamCsvLinkExistingChange(${idx}, this.value)">
+                    <option value="">Ou vincular a um servidor existente...</option>
+                    ${linkOptions}
+                  </select>
+                ` : ''}
+              </div>
+            </div>
+          `;
+        });
+        html += `</div>`;
+      }
+
+      if (plan.missingExistingMembers.length > 0) {
+        html += `<div class="reconcile-section reconcile-section-danger"><h4>Servidores que não constam na planilha e serão removidos da rede</h4>`;
+        plan.missingExistingMembers.forEach(m => {
+          const links = countMemberActiveLinks(m.name);
+          const isActiveUser = (m.id === plan.activeUserKey) ||
+            (typeof findUserDbKey === 'function' && (findUserDbKey(m.id) === plan.activeUserKey || findUserDbKey(m.name) === plan.activeUserKey));
+          html += `
+            <div class="reconcile-row-card reconcile-row-remove">
+              <div class="reconcile-row-info">
+                <div><strong>${escapeTeamHtml(m.name)}</strong> — ${escapeTeamHtml(m.roleTitle || m.roleKey)} (${escapeTeamHtml(m.school || 'Sem unidade')})</div>
+                <div class="reconcile-row-meta">Vínculos ativos a limpar: ${links.schedulesCount} agendamento(s), ${links.draftsCount} rascunho(s), ${links.classesCount} turma(s)</div>
+                ${isActiveUser ? `<div class="reconcile-row-meta">Sessão ativa: será preservado automaticamente.</div>` : ''}
+              </div>
+            </div>
+          `;
+        });
+        html += `</div>`;
+      }
+
+      bodyEl.innerHTML = html;
+    }
+
+    function confirmTeamCsvReconcile() {
+      if (!pendingTeamCsvReconcilePlan) return;
+      const plan = pendingTeamCsvReconcilePlan;
+      closeTeamCsvReconcileModal();
+      applyTeamCsvReconcile(plan);
+    }
+
+    function applyTeamCsvReconcile(plan) {
+      if (!appState.customUsers) appState.customUsers = {};
+      if (!Array.isArray(appState.removedUserKeys)) appState.removedUserKeys = [];
+
+      const nextTeamMembers = [];
+      const preservedIds = new Set();
+
+      const upsertMemberRecord = (row, existingMember) => {
+        const memberId = existingMember ? existingMember.id : (row.rawId || ('usr-' + Date.now() + '-' + Math.floor(Math.random() * 10000)));
+        const oldName = existingMember ? existingMember.name : null;
+        const memberData = {
+          ...(existingMember || {}),
+          id: memberId,
+          name: row.name,
+          roleKey: row.roleKey,
+          roleTitle: row.roleTitle,
+          school: row.school,
+          supervisor: row.supervisor,
+          classAssigned: row.classAssigned,
+          email: row.roleKey === 'professora' ? '' : row.email,
+          avatarText: row.name.substring(0, 2).toUpperCase()
+        };
+
+        nextTeamMembers.push(memberData);
+        preservedIds.add(memberId);
+
+        // Remove da lista de usuários removidos caso esteja retornando
+        appState.removedUserKeys = appState.removedUserKeys.filter(k => k !== memberId);
+
+        if (oldName && oldName !== row.name) {
+          if (Array.isArray(appState.schedules)) {
+            appState.schedules.forEach(s => { if (s && s.targetName === oldName) s.targetName = row.name; });
+          }
+          if (Array.isArray(appState.observations)) {
+            appState.observations.forEach(o => { if (o && o.status === 'draft' && o.teacherName === oldName) o.teacherName = row.name; });
+          }
+          if (Array.isArray(appState.notes)) {
+            appState.notes.forEach(n => { if (n && n.teacherName === oldName) n.teacherName = row.name; });
+          }
+          if (Array.isArray(appState.classes)) {
+            appState.classes.forEach(c => {
+              if (!c) return;
+              if (c.teacher === oldName) c.teacher = row.name;
+              if (c.teacherMorning === oldName) c.teacherMorning = row.name;
+              if (c.teacherAfternoon === oldName) c.teacherAfternoon = row.name;
+              if (Array.isArray(c.teachers)) c.teachers = c.teachers.map(t => t === oldName ? row.name : t);
+            });
+          }
+        }
+
+        if (row.roleKey !== 'professora' && (memberData.email || memberId.startsWith('usr-') || USERS_DB[memberId])) {
+          const authRecord = {
+            id: memberId,
+            name: row.name,
+            email: memberData.email || `${row.name.toLowerCase().replace(/\s+/g, '.')}@sertao.edu`,
+            password: (USERS_DB[memberId] && USERS_DB[memberId].password) || '123456',
+            roleKey: row.roleKey,
+            roleTitle: row.roleTitle,
+            school: row.school,
+            supervisor: row.supervisor,
+            avatarText: memberData.avatarText,
+            mustChangePassword: (USERS_DB[memberId] && USERS_DB[memberId].mustChangePassword !== undefined) ? USERS_DB[memberId].mustChangePassword : true
+          };
+          appState.customUsers[memberId] = authRecord;
+          USERS_DB[memberId] = authRecord;
+        }
+      };
+
+      (plan.matchedExact || []).forEach(item => upsertMemberRecord(item.row, item.existingMember));
+      (plan.needsTypoConfirm || []).forEach(item => {
+        if (item.decision === 'same' && item.candidate) {
+          upsertMemberRecord(item.row, item.candidate);
+        } else {
+          upsertMemberRecord(item.row, null);
+        }
+      });
+      (plan.needsNewCheck || []).forEach(item => {
+        if (item.linkExistingId) {
+          const linked = (plan.missingExistingMembers || []).find(m => m && m.id === item.linkExistingId);
+          upsertMemberRecord(item.row, linked || null);
+        } else if (item.isConfirmedNew) {
+          upsertMemberRecord(item.row, null);
+        }
+      });
+
+      const removedMembers = [];
+      (plan.missingExistingMembers || []).forEach(m => {
+        if (!m || preservedIds.has(m.id)) return;
+        const dbKey = (typeof findUserDbKey === 'function') ? (findUserDbKey(m.id) || findUserDbKey(m.name) || findUserDbKey(m.email)) : null;
+        const isActiveSession = (m.id === appState.currentUserKey) || (dbKey && dbKey === appState.currentUserKey);
+        if (isActiveSession) {
+          nextTeamMembers.push(m);
+          preservedIds.add(m.id);
+          return;
+        }
+        removedMembers.push({ member: m, dbKey });
+      });
+
+      removedMembers.forEach(({ member, dbKey }) => {
+        [member.id, dbKey].forEach(k => {
+          if (k && k !== appState.currentUserKey) {
+            if (!appState.removedUserKeys.includes(k)) appState.removedUserKeys.push(k);
+            if (appState.customUsers[k]) delete appState.customUsers[k];
+            if (USERS_DB[k]) delete USERS_DB[k];
+          }
+        });
+        const memberName = member.name;
+        if (Array.isArray(appState.schedules)) {
+          appState.schedules = appState.schedules.filter(s => s && s.targetName !== memberName);
+        }
+        if (Array.isArray(appState.observations)) {
+          appState.observations = appState.observations.filter(o => !(o && o.status === 'draft' && o.teacherName === memberName));
+        }
+        if (Array.isArray(appState.classes)) {
+          appState.classes.forEach(c => {
+            if (!c) return;
+            if (c.teacher === memberName) c.teacher = '';
+            if (c.teacherMorning === memberName) c.teacherMorning = '';
+            if (c.teacherAfternoon === memberName) c.teacherAfternoon = '';
+            if (Array.isArray(c.teachers)) c.teachers = c.teachers.filter(t => t !== memberName);
+          });
+        }
+      });
+
+      appState.teamMembers = nextTeamMembers;
+      appState.teamManagedByCsv = true;
+
+      if (typeof ensureRelationalIdsIntegrity === 'function') ensureRelationalIdsIntegrity();
+      saveState();
+      renderTeamScreen();
+      if (typeof renderClassesScreen === 'function' && document.getElementById('screenClasses')?.classList.contains('active')) renderClassesScreen();
+      if (typeof renderScheduleScreen === 'function' && document.getElementById('screenSchedule')?.classList.contains('active')) renderScheduleScreen();
+      if (typeof renderIndicatorsScreen === 'function' && document.getElementById('screenIndicators')?.classList.contains('active')) renderIndicatorsScreen();
+      if (typeof renderHomeScreen === 'function' && document.getElementById('screenHome')?.classList.contains('active')) renderHomeScreen();
+
+      showToast(`Base de servidores atualizada: ${nextTeamMembers.length} ativo(s), ${removedMembers.length} removido(s).`);
+    }
+
     function handleTeamCsvUpload(e) {
       const file = e.target.files[0];
       if (!file) return;
-
-      if (!confirm('Tem certeza que deseja importar os profissionais desta planilha? Os registros serão adicionados ou atualizados no sistema.')) {
-        e.target.value = '';
-        return;
-      }
 
       const reader = new FileReader();
       reader.onload = function(evt) {
@@ -4009,133 +4859,19 @@
             latinReader.readAsText(file, 'ISO-8859-1');
             return;
           }
-          const text = rawText.replace(/^\uFEFF/, '');
-          const rawLines = text.split(/\r?\n/).map(l => l.trim()).filter(l => l.length > 0);
-        if (rawLines.length === 0) {
-          showToast('A planilha selecionada está vazia.');
-          return;
-        }
-
-        // Detecta delimitador (, ou ;)
-        const firstLine = rawLines[0];
-        const delimiter = (firstLine.indexOf(';') !== -1 && firstLine.split(';').length >= firstLine.split(',').length) ? ';' : ',';
-
-        const headerCols = parseCsvLineCustom(firstLine, delimiter).map(h => 
-          h.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '')
-        );
-
-        // Mapeamento dinâmico de colunas
-        let colId = headerCols.findIndex(h => h === 'id' || h === 'codigo' || h === 'identificador');
-        let colName = headerCols.findIndex(h => h.includes('nome') || h === 'servidor' || h === 'profissional' || h === 'docente' || h === 'usuario');
-        let colRole = headerCols.findIndex(h => h.includes('cargo') || h.includes('funcao') || h.includes('perfil') || h.includes('role'));
-        let colSchool = headerCols.findIndex(h => h.includes('unidade') || h.includes('escola') || h.includes('ue') || h.includes('polo') || h.includes('lotacao'));
-        let colSupervisor = headerCols.findIndex(h => h.includes('supervisor') || h.includes('formadora') || h.includes('coordenadora') || h.includes('superior'));
-        let colClass = headerCols.findIndex(h => h.includes('turma') || h.includes('agrupamento') || h.includes('sala') || h.includes('classe'));
-        let colEmail = headerCols.findIndex(h => h.includes('email') || h.includes('correio'));
-
-        const hasHeader = (colName !== -1 || colRole !== -1 || colSchool !== -1);
-        const startIndex = hasHeader ? 1 : 0;
-
-        // Fallback por índice se não houver cabeçalhos explícitos
-        if (!hasHeader) {
-          const sample = parseCsvLineCustom(rawLines[0], delimiter);
-          if (sample.length >= 6) {
-            colId = 0; colName = 1; colRole = 2; colSchool = 3; colSupervisor = 4; colClass = 5;
-          } else {
-            colName = 0; colRole = 1; colSchool = 2; colSupervisor = 3; colClass = 4;
-          }
-        } else if (colName === -1) {
-          // Se encontrou cabeçalho mas colName não foi detectada, assume coluna 1 se colId === 0, senão 0
-          colName = (colId === 0) ? 1 : 0;
-        }
-
-        let imported = 0;
-        if (!appState.customUsers) appState.customUsers = {};
-
-        for (let i = startIndex; i < rawLines.length; i++) {
-          const parts = parseCsvLineCustom(rawLines[i], delimiter);
-          if (!parts || parts.length === 0 || !parts.some(p => p.length > 0)) continue;
-
-          let rawName = (colName !== -1 && parts[colName]) ? parts[colName] : '';
-          let rawId = (colId !== -1 && parts[colId]) ? parts[colId] : '';
-
-          // Se o nome estiver vazio mas houver ID, ou se o nome for um ID de hard user, resolve
-          if (!rawName && rawId) {
-            rawName = rawId;
+          const parsedRows = parseTeamCsvText(rawText);
+          if (parsedRows.length === 0) {
+            showToast('A planilha selecionada está vazia ou sem linhas válidas.');
+            return;
           }
 
-          let resolvedName = resolveCanonicalUserName(rawName);
-
-          // Se o nome ainda parecer um ID não canônico, tenta buscar pelo ID se fornecido
-          if (!resolvedName && rawId) {
-            resolvedName = resolveCanonicalUserName(rawId);
+          const plan = classifyTeamCsvRows(parsedRows, appState.teamMembers || []);
+          const needsModal = plan.needsTypoConfirm.length > 0 || plan.needsNewCheck.length > 0 || plan.missingExistingMembers.length > 0;
+          if (needsModal) {
+            openTeamCsvReconcileModal(plan);
+          } else if (confirm(`Confirmar atualização de ${plan.matchedExact.length} servidor(es) a partir da planilha?`)) {
+            applyTeamCsvReconcile(plan);
           }
-
-          if (!resolvedName) continue;
-
-          const rawRole = (colRole !== -1 && parts[colRole]) ? parts[colRole] : 'Professora';
-          const { roleKey, roleTitle } = normalizeRoleData(rawRole);
-
-          const school = (colSchool !== -1 && parts[colSchool]) ? parts[colSchool] : 'CEI Professora Maria de Lourdes';
-          let supervisor = (colSupervisor !== -1 && parts[colSupervisor]) ? parts[colSupervisor] : '';
-          supervisor = resolveCanonicalUserName(supervisor) || (roleKey === 'professora' ? 'Coordenação Pedagógica' : 'Helena Martins');
-          
-          const classAssigned = (colClass !== -1 && parts[colClass]) ? parts[colClass] : (roleKey === 'professora' ? 'Infantil I' : '');
-          let email = (colEmail !== -1 && parts[colEmail]) ? parts[colEmail].toLowerCase() : '';
-
-          const memberId = rawId || ('usr-' + Date.now() + '-' + i);
-
-          // Verifica se já existe um membro com esse ID ou mesmo Nome
-          const existingIdx = appState.teamMembers.findIndex(m => m.id === memberId || (m.name.toLowerCase() === resolvedName.toLowerCase() && m.roleKey === roleKey));
-
-          const memberData = {
-            id: memberId,
-            name: resolvedName,
-            roleKey,
-            roleTitle,
-            school,
-            supervisor,
-            classAssigned,
-            email,
-            avatarText: resolvedName.substring(0, 2).toUpperCase()
-          };
-
-          if (roleKey === 'professora') {
-            email = '';
-            memberData.email = '';
-          }
-
-          if (existingIdx >= 0) {
-            appState.teamMembers[existingIdx] = { ...appState.teamMembers[existingIdx], ...memberData };
-          } else {
-            appState.teamMembers.push(memberData);
-          }
-
-          // Sincroniza com USERS_DB e customUsers apenas se NÃO for docente
-          if (roleKey !== 'professora' && (email || memberId.startsWith('usr-') || USERS_DB[memberId])) {
-            const authRecord = {
-              id: memberId,
-              name: resolvedName,
-              email: email || `${resolvedName.toLowerCase().replace(/\s+/g, '.')}@sertao.edu`,
-              password: '123456',
-              roleKey,
-              roleTitle,
-              school,
-              supervisor,
-              avatarText: resolvedName.substring(0, 2).toUpperCase(),
-              mustChangePassword: true
-            };
-            if (!appState.customUsers) appState.customUsers = {};
-            appState.customUsers[memberId] = authRecord;
-            USERS_DB[memberId] = authRecord;
-          }
-
-          imported++;
-        }
-
-        saveState();
-        renderTeamScreen();
-        showToast(`${imported} Servidor(es) importado(s)/sincronizado(s) com sucesso!`);
         } catch (err) {
           console.error('Erro ao importar CSV de Servidores:', err);
           showToast('Erro ao processar o arquivo CSV de Servidores: ' + (err.message || 'verifique o formato.'));
