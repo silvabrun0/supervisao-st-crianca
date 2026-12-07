@@ -1620,6 +1620,59 @@
               } finally {
                 if (origUserForChar) selectUserAccount(origUserForChar);
               }
+
+              // Teste do CSV Modelo de UEs e Conciliação com Preservação de IDs/Histórico (v1.92)
+              if (typeof buildUnitsCsvTemplateContent !== 'function' || typeof parseUnitsCsvContent !== 'function' || typeof classifyUnitsCsvRows !== 'function' || typeof applyUnitsCsvReconcile !== 'function') {
+                throw new Error('Funções de CSV modelo e conciliação de UEs não encontradas no escopo global.');
+              }
+              const tplCsv = buildUnitsCsvTemplateContent();
+              if (!tplCsv.startsWith('\uFEFF') || !tplCsv.includes(';') || !tplCsv.includes('Nome_Unidade') || !tplCsv.includes('Polo_Regional')) {
+                throw new Error('CSV modelo de UEs não possui BOM UTF-8, delimitador ";" ou cabeçalho oficial.');
+              }
+              logger.log('CSV modelo de UEs gerado com BOM UTF-8 e delimitador ";"', true);
+
+              const backupUnits = JSON.parse(JSON.stringify(appState.units || []));
+              const backupObs = JSON.parse(JSON.stringify(appState.observations || []));
+              try {
+                const testUnitId = 'ue-audit-reconcile-1';
+                appState.units = [
+                  { id: testUnitId, name: 'CEI Pequeno Príncipe', polo: 'Polo Regional 1 (Norte)', poloId: 'polo-1', address: 'Rua A', totalStudents: 10, inclusiveStudents: 1, totalClasses: 1 },
+                  { id: 'ue-audit-reconcile-2', name: 'EMEI Maria de Lourdes', polo: 'Polo Regional 2 (Sul)', poloId: 'polo-2', address: 'Rua B', totalStudents: 10, inclusiveStudents: 1, totalClasses: 1 }
+                ];
+                appState.observations = [
+                  { id: 'obs-audit-reconcile-1', escolaId: testUnitId, schoolName: 'CEI Pequeno Príncipe', status: 'finalized', scores: {} }
+                ];
+
+                const csvInput = '\uFEFFNome_Unidade;Polo_Regional;Endereco\r\n"Pequeno Principe - Patos";"Polo Regional 1 (Norte)";"Rua Nova"\r\n"EMEI Maria de Lourdes";"Polo Regional 2 (Sul)";"Rua B"\r\n"Creche Esperanca do Amanha";"Polo Regional 1 (Norte)";"Rua C"';
+                const parsed = parseUnitsCsvContent(csvInput);
+                if (parsed.error || parsed.rows.length !== 3) {
+                  throw new Error('Falha ao parsear CSV de conciliação de UEs: ' + (parsed.error || 'contagem inválida'));
+                }
+                const plan = classifyUnitsCsvRows(parsed.rows, appState.units);
+                if (plan.exactCount !== 1 || plan.typoCount !== 1 || plan.newCheckCount !== 1) {
+                  throw new Error(`Classificação inesperada na conciliação: exact=${plan.exactCount}, typo=${plan.typoCount}, new=${plan.newCheckCount}`);
+                }
+
+                // Simula confirmação: typo vinculado ao ID original, nova UE marcada como nova
+                plan.items[2].confirmNew = true;
+                plan.items[2].decisionMode = 'new';
+
+                const applyRes = applyUnitsCsvReconcile(plan);
+                if (!applyRes.ok || applyRes.preserved !== 2 || applyRes.created !== 1) {
+                  throw new Error('Falha ao aplicar conciliação de UEs: ' + (applyRes.error || JSON.stringify(applyRes)));
+                }
+                const renamedUnit = appState.units.find(u => u.id === testUnitId);
+                const linkedObs = appState.observations.find(o => o.id === 'obs-audit-reconcile-1');
+                if (!renamedUnit || renamedUnit.name !== 'Pequeno Principe - Patos' || !linkedObs || linkedObs.escolaId !== testUnitId || linkedObs.schoolName !== 'Pequeno Principe - Patos') {
+                  throw new Error('Preservação de ID e propagação de renomeação para appState.observations falharam.');
+                }
+                logger.log('Conciliação de UEs (match exato, erro de digitação, nova UE e preservação de histórico)', true);
+              } finally {
+                appState.units = backupUnits;
+                appState.observations = backupObs;
+                saveState();
+                if (typeof renderUnitsScreen === 'function') renderUnitsScreen();
+              }
             } catch (e) {
               logger.log('Erro de execução no módulo catalogo_dados', false, e.message);
             }

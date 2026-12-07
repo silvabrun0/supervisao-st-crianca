@@ -217,10 +217,11 @@
     // EXPORTAÇÃO CSV E AUXILIARES
     // =========================================================================
     function exportUnitsCSV() {
+      const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
       const headers = ["ID", "Nome_Unidade", "Polo_Regional", "Endereco"];
-      const rows = (appState.units || []).map(u => [u.id, `"${u.name}"`, `"${u.polo}"`, `"${u.address || ''}"`]);
-      const csv = [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
-      downloadFile(csv, 'sertao_crianca_ues.csv', 'text/csv');
+      const rows = (appState.units || []).map(u => [esc(u.id), esc(u.name), esc(u.polo), esc(u.address || '')]);
+      const csv = '\uFEFF' + [headers.map(esc).join(';'), ...rows.map(r => r.join(';'))].join('\r\n');
+      downloadFile(csv, 'sertao_crianca_ues.csv', 'text/csv;charset=utf-8;');
       showToast('Unidades Escolares exportadas com sucesso (CSV).');
     }
 

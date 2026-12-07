@@ -1152,3 +1152,219 @@
       margin-top: 4px;
     }
 
+
+/* =========================================================================
+   MODAL: CONCILIAÇÃO DE UEs NA IMPORTAÇÃO CSV (HALLMARK STANDARD)
+   ========================================================================= */
+.units-reconcile-panel {
+  max-width: 720px;
+  width: 94%;
+  max-height: 88vh;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.units-reconcile-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.units-reconcile-title {
+  margin: 0;
+  font-size: 1.0625rem;
+  font-weight: 700;
+  color: var(--primary-dark, var(--text-primary));
+}
+
+.units-reconcile-subtitle {
+  margin: 4px 0 0;
+  font-size: 0.8125rem;
+  color: var(--text-secondary);
+}
+
+.units-reconcile-close {
+  padding: 6px 10px;
+  min-width: 36px;
+  min-height: 36px;
+}
+
+.units-reconcile-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.reconcile-stat {
+  font-size: 0.8125rem;
+  color: var(--text-primary);
+  background: var(--bg-subtle, var(--surface-alt));
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  padding: 6px 10px;
+}
+
+.units-reconcile-body {
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding-right: 4px;
+}
+
+.reconcile-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.reconcile-section-title {
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.reconcile-section-desc {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--text-secondary);
+}
+
+.reconcile-card {
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  padding: 12px;
+  background: var(--bg-surface, var(--surface));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.reconcile-card-pending {
+  border-left: 3px solid var(--warning-color, var(--brand-primary));
+}
+
+.reconcile-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.reconcile-row-name {
+  font-size: 0.9375rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.reconcile-row-meta {
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+}
+
+.reconcile-badge {
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.reconcile-badge-warn {
+  background: var(--bg-subtle, var(--surface-alt));
+  color: var(--text-primary);
+  border: 1px solid var(--border-color);
+}
+
+.reconcile-badge-ok {
+  background: var(--bg-subtle, var(--surface-alt));
+  color: var(--primary-dark, var(--text-primary));
+  border: 1px solid var(--border-color);
+}
+
+.reconcile-badge-pending {
+  background: var(--bg-subtle, var(--surface-alt));
+  color: var(--text-primary);
+  border: 1px solid var(--border-color);
+}
+
+.reconcile-suggestion {
+  font-size: 0.8125rem;
+  color: var(--text-secondary);
+}
+
+.reconcile-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.reconcile-radio,
+.reconcile-checkbox {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.8125rem;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.reconcile-select-label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.8125rem;
+  color: var(--text-secondary);
+}
+
+.reconcile-select {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  background: var(--bg-surface, var(--surface));
+  color: var(--text-primary);
+  font-size: 0.8125rem;
+}
+
+.reconcile-radio input:focus-visible,
+.reconcile-checkbox input:focus-visible,
+.reconcile-select:focus-visible,
+.units-reconcile-close:focus-visible,
+.units-reconcile-footer button:focus-visible {
+  outline: 2px solid var(--brand-primary, var(--primary-dark));
+  outline-offset: 2px;
+}
+
+.reconcile-new-hint {
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+}
+
+.reconcile-missing-list {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 0.8125rem;
+  color: var(--text-secondary);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.units-reconcile-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-color);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .units-reconcile-panel,
+  .reconcile-card {
+    transition: none;
+  }
+}

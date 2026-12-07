@@ -2081,6 +2081,19 @@
         <button class="btn btn-secondary" style="padding:6px 10px;" onclick="closeChangelogModal()">✕</button>
       </div>
 
+      <!-- VERSÃO 1.92 - CSV MODELO DE UEs E MODAL DE CONCILIAÇÃO -->
+      <div style="border:1px solid var(--border-color); border-radius:8px; padding:12px 14px; margin-bottom:12px; background:var(--surface);">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+          <span style="font-size:14px; font-weight:800; color:var(--primary-dark);">Versão 1.92 · v8.2.58</span>
+          <span style="font-size:11px; color:var(--text-secondary);">07/12/2026</span>
+        </div>
+        <ul style="margin:0; padding-left:18px; font-size:12px; color:var(--text-secondary); line-height:1.55;">
+          <li><strong>CSV Modelo e Exportação de UEs:</strong> Geração em UTF-8 com BOM (<code>\uFEFF</code>), delimitador <code>;</code>, aspas seguras e exemplos acentuados compatíveis com Excel brasileiro.</li>
+          <li><strong>Sobrescrita Segura com Preservação de IDs:</strong> Importação de UEs compara nomes e IDs existentes, propaga renomeações via <code>propagateUnitRename()</code> e preserva 100% do histórico de avaliações.</li>
+          <li><strong>Modal de Conciliação (<code>#modalUnitsCsvReconcile</code>):</strong> Detecção de erros de digitação (prefixos <code>CEI</code>/<code>EMEI</code>, acentos, traços) e check explícito <em>"Essa unidade é nova?"</em> antes de criar novos IDs.</li>
+        </ul>
+      </div>
+
       <!-- VERSÃO 1.91 - REMOÇÃO DOS BOTÕES REDUNDANTES NO HERO DA VISÃO DA HELENA -->
       <div style="margin-bottom:20px; border-left:3px solid var(--primary); padding-left:14px;">
         <div style="display:flex; align-items:center; gap:8px;">
@@ -6246,6 +6259,25 @@
       <div style="display:flex; gap:10px; justify-content:flex-end; margin-top:14px;">
         <button class="btn btn-secondary" onclick="closeEditUnitModal()">Cancelar</button>
         <button class="btn btn-primary" onclick="saveEditUnit()">Salvar Alterações</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= MODAL: CONCILIAÇÃO DE UEs NA IMPORTAÇÃO CSV ================= -->
+  <div id="modalUnitsCsvReconcile" class="modal-backdrop" onclick="closeUnitsCsvReconcileModal()">
+    <div class="modal-panel units-reconcile-panel" onclick="event.stopPropagation()">
+      <div class="units-reconcile-header">
+        <div>
+          <h3 class="units-reconcile-title">Conciliação de Unidades Escolares</h3>
+          <p class="units-reconcile-subtitle">Confirme correspondências para preservar IDs e históricos de avaliações antes de sobrescrever a base.</p>
+        </div>
+        <button type="button" class="btn btn-secondary units-reconcile-close" aria-label="Fechar" onclick="closeUnitsCsvReconcileModal()">✕</button>
+      </div>
+      <div id="unitsCsvReconcileSummary" class="units-reconcile-summary"></div>
+      <div id="unitsCsvReconcileBody" class="units-reconcile-body"></div>
+      <div class="units-reconcile-footer">
+        <button type="button" class="btn btn-secondary" onclick="closeUnitsCsvReconcileModal()">Cancelar</button>
+        <button type="button" id="btnConfirmUnitsCsvReconcile" class="btn btn-primary" onclick="confirmUnitsCsvReconcile()">Confirmar e sobrescrever base</button>
       </div>
     </div>
   </div>

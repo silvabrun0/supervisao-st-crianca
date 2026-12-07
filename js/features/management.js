@@ -871,69 +871,7 @@
 
       // Propagação de integridade relacional (por escolaId e nome anterior) se o nome da unidade mudou
       if (oldName && oldName !== name) {
-        if (appState.teamMembers) {
-          appState.teamMembers.forEach(m => {
-            if (m.escolaId === id || m.school === oldName) {
-              m.school = name;
-              m.escolaId = id;
-              if (nextPoloId) m.poloId = nextPoloId;
-            }
-          });
-        }
-        if (appState.customUsers) {
-          Object.values(appState.customUsers).forEach(u => {
-            if (u.escolaId === id || u.school === oldName) {
-              u.school = name;
-              u.escolaId = id;
-              if (nextPoloId) u.poloId = nextPoloId;
-            }
-          });
-        }
-        if (typeof USERS_DB !== 'undefined') {
-          Object.values(USERS_DB).forEach(u => {
-            if (u.escolaId === id || u.school === oldName) {
-              u.school = name;
-              u.escolaId = id;
-              if (nextPoloId) u.poloId = nextPoloId;
-            }
-          });
-        }
-        if (appState.classes) {
-          appState.classes.forEach(c => {
-            if (c.escolaId === id || c.school === oldName) {
-              c.school = name;
-              c.escolaId = id;
-              if (nextPoloId) c.poloId = nextPoloId;
-            }
-          });
-        }
-        if (appState.notes) {
-          appState.notes.forEach(n => {
-            if (n.escolaId === id || n.schoolName === oldName) {
-              n.schoolName = name;
-              n.escolaId = id;
-              if (nextPoloId) n.poloId = nextPoloId;
-            }
-          });
-        }
-        if (appState.schedules) {
-          appState.schedules.forEach(s => {
-            if (s.escolaId === id || s.schoolName === oldName) {
-              s.schoolName = name;
-              s.escolaId = id;
-              if (nextPoloId) s.poloId = nextPoloId;
-            }
-          });
-        }
-        if (appState.observations) {
-          appState.observations.forEach(o => {
-            if (o.escolaId === id || o.schoolName === oldName) {
-              o.schoolName = name;
-              o.escolaId = id;
-              if (nextPoloId) o.poloId = nextPoloId;
-            }
-          });
-        }
+        propagateUnitRename(id, oldName, name, nextPoloId);
       }
 
       if (typeof ensureRelationalIdsIntegrity === 'function') {
@@ -955,9 +893,106 @@
       showToast('Unidade removida do SerTão Criança.');
     }
 
+    function propagateUnitRename(unitId, oldName, newName, nextPoloId) {
+      if (!unitId || !oldName || oldName === newName) return;
+      if (appState.teamMembers) {
+        appState.teamMembers.forEach(m => {
+          if (m.escolaId === unitId || m.school === oldName) {
+            m.school = newName;
+            m.escolaId = unitId;
+            if (nextPoloId) m.poloId = nextPoloId;
+          }
+        });
+      }
+      if (appState.customUsers) {
+        Object.values(appState.customUsers).forEach(u => {
+          if (u.escolaId === unitId || u.school === oldName) {
+            u.school = newName;
+            u.escolaId = unitId;
+            if (nextPoloId) u.poloId = nextPoloId;
+          }
+        });
+      }
+      if (typeof USERS_DB !== 'undefined') {
+        Object.values(USERS_DB).forEach(u => {
+          if (u.escolaId === unitId || u.school === oldName) {
+            u.school = newName;
+            u.escolaId = unitId;
+            if (nextPoloId) u.poloId = nextPoloId;
+          }
+        });
+      }
+      if (appState.classes) {
+        appState.classes.forEach(c => {
+          if (c.escolaId === unitId || c.school === oldName) {
+            c.school = newName;
+            c.escolaId = unitId;
+            if (nextPoloId) c.poloId = nextPoloId;
+          }
+        });
+      }
+      if (appState.notes) {
+        appState.notes.forEach(n => {
+          if (n.escolaId === unitId || n.schoolName === oldName) {
+            n.schoolName = newName;
+            n.escolaId = unitId;
+            if (nextPoloId) n.poloId = nextPoloId;
+          }
+        });
+      }
+      if (appState.schedules) {
+        appState.schedules.forEach(s => {
+          if (s.escolaId === unitId || s.schoolName === oldName) {
+            s.schoolName = newName;
+            s.escolaId = unitId;
+            if (nextPoloId) s.poloId = nextPoloId;
+          }
+        });
+      }
+      if (appState.observations) {
+        appState.observations.forEach(o => {
+          if (o.escolaId === unitId || o.schoolName === oldName) {
+            o.schoolName = newName;
+            o.escolaId = unitId;
+            if (nextPoloId) o.poloId = nextPoloId;
+          }
+        });
+      }
+      if (appState.supportFeedbackRecords) {
+        appState.supportFeedbackRecords.forEach(r => {
+          if (r.escolaId === unitId || r.schoolName === oldName) {
+            r.schoolName = newName;
+            r.escolaId = unitId;
+            if (nextPoloId) r.poloId = nextPoloId;
+          }
+        });
+      }
+    }
+
+    function escapeUnitsCsvValue(val) {
+      return `"${String(val ?? '').replace(/"/g, '""')}"`;
+    }
+
+    function buildUnitsCsvTemplateContent() {
+      const polos = (typeof getAllPolosList === 'function' ? getAllPolosList() : [])
+        .map(p => (typeof p === 'string' ? p : p && p.name))
+        .filter(Boolean);
+      const polo1 = polos[0] || 'Polo Regional 1 (Norte)';
+      const polo2 = polos[1] || polos[0] || 'Polo Regional 2 (Sul)';
+      const headers = ['Nome_Unidade', 'Polo_Regional', 'Endereco'];
+      const sampleRows = [
+        ['CEI Professora Maria de Lourdes', polo1, 'Rua da Conceição, 120 - Centro'],
+        ['EMEI Pequeno Príncipe', polo2, 'Avenida Solon de Lucena, 45 - Jatobá']
+      ];
+      return '\uFEFF' + [
+        headers.map(escapeUnitsCsvValue).join(';'),
+        ...sampleRows.map(row => row.map(escapeUnitsCsvValue).join(';'))
+      ].join('\r\n');
+    }
+
     function downloadUnitsCsvTemplate() {
-      const csvContent = "Nome_Unidade,Polo_Regional,Endereco\nCEI Novo Horizonte,Polo Regional 1 (Norte),Bairro Central\nEMEI Estrela da Manha,Polo Regional 2 (Sul),Zona Rural";
-      downloadFile(csvContent, 'modelo_unidades_sertao_crianca.csv', 'text/csv');
+      const csvContent = buildUnitsCsvTemplateContent();
+      downloadFile(csvContent, 'modelo_unidades_sertao_crianca.csv', 'text/csv;charset=utf-8;');
       showToast('Planilha modelo de UEs baixada!');
     }
 
@@ -965,43 +1000,522 @@
       document.getElementById('unitsCsvFileInput').click();
     }
 
+    function normalizeUnitNameBasic(name) {
+      return String(name || '')
+        .trim()
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[-–—_.,/\\]+/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+    }
+
+    function normalizeUnitNameCore(name) {
+      let s = normalizeUnitNameBasic(name);
+      if (!s) return '';
+      s = s.replace(/\b(cei|emei|emeif|emef|creche|pre escola|escola municipal|unidade escolar)\b/g, ' ');
+      const abbrMap = {
+        prof: 'professora',
+        profa: 'professora',
+        dra: 'doutora',
+        dr: 'doutor',
+        sta: 'santa',
+        sto: 'santo'
+      };
+      s = s
+        .split(/\s+/)
+        .filter(Boolean)
+        .map(tok => abbrMap[tok] || tok)
+        .join(' ');
+      return s.replace(/\s+/g, ' ').trim();
+    }
+
+    function computeLevenshteinDistance(a, b) {
+      const s1 = String(a || '');
+      const s2 = String(b || '');
+      if (s1 === s2) return 0;
+      if (!s1.length) return s2.length;
+      if (!s2.length) return s1.length;
+      const dp = Array.from({ length: s1.length + 1 }, () => new Array(s2.length + 1).fill(0));
+      for (let i = 0; i <= s1.length; i++) dp[i][0] = i;
+      for (let j = 0; j <= s2.length; j++) dp[0][j] = j;
+      for (let i = 1; i <= s1.length; i++) {
+        for (let j = 1; j <= s2.length; j++) {
+          const cost = s1[i - 1] === s2[j - 1] ? 0 : 1;
+          dp[i][j] = Math.min(
+            dp[i - 1][j] + 1,
+            dp[i][j - 1] + 1,
+            dp[i - 1][j - 1] + cost
+          );
+        }
+      }
+      return dp[s1.length][s2.length];
+    }
+
+    function computeUnitNameSimilarity(a, b) {
+      const basicA = normalizeUnitNameBasic(a);
+      const basicB = normalizeUnitNameBasic(b);
+      if (!basicA || !basicB) return 0;
+      if (basicA === basicB) return 0.98;
+
+      const coreA = normalizeUnitNameCore(a);
+      const coreB = normalizeUnitNameCore(b);
+      if (coreA && coreB && coreA === coreB) return 0.95;
+
+      const simBasic = 1 - computeLevenshteinDistance(basicA, basicB) / Math.max(basicA.length, basicB.length);
+      const simCore = (coreA && coreB)
+        ? 1 - computeLevenshteinDistance(coreA, coreB) / Math.max(coreA.length, coreB.length)
+        : 0;
+
+      const tokensA = new Set((coreA || basicA).split(' ').filter(t => t.length > 1));
+      const tokensB = new Set((coreB || basicB).split(' ').filter(t => t.length > 1));
+      let tokenOverlap = 0;
+      if (tokensA.size > 0 && tokensB.size > 0) {
+        let inter = 0;
+        tokensA.forEach(t => { if (tokensB.has(t)) inter++; });
+        tokenOverlap = inter / Math.min(tokensA.size, tokensB.size);
+      }
+
+      return Math.max(simBasic, simCore, tokenOverlap * 0.9);
+    }
+
+    function countUnitHistoricalLinks(unitId, unitName) {
+      const observations = (appState.observations || []).filter(o => o.escolaId === unitId || (unitName && o.schoolName === unitName)).length;
+      const classes = (appState.classes || []).filter(c => c.escolaId === unitId || (unitName && c.school === unitName)).length;
+      const teamMembers = (appState.teamMembers || []).filter(m => m.escolaId === unitId || (unitName && m.school === unitName)).length;
+      const notes = (appState.notes || []).filter(n => n.escolaId === unitId || (unitName && n.schoolName === unitName)).length;
+      return {
+        observations,
+        classes,
+        teamMembers,
+        notes,
+        total: observations + classes + teamMembers + notes
+      };
+    }
+
+    function parseUnitsCsvContent(text) {
+      const cleanText = String(text || '').replace(/^\uFEFF/, '');
+      const rawLines = cleanText.split(/\r?\n/).map(l => l.trim()).filter(l => l.length > 0);
+      if (rawLines.length < 2) {
+        return { rows: [], error: 'A planilha precisa ter cabeçalho e ao menos 1 linha de unidade.' };
+      }
+
+      const headerLine = rawLines[0];
+      const semiCount = (headerLine.match(/;/g) || []).length;
+      const commaCount = (headerLine.match(/,/g) || []).length;
+      const delimiter = semiCount >= commaCount ? ';' : ',';
+
+      const splitLine = (line) => {
+        if (typeof parseCsvLineCustom === 'function') {
+          return parseCsvLineCustom(line, delimiter);
+        }
+        return line.split(delimiter).map(v => v.trim().replace(/^"|"$/g, ''));
+      };
+
+      const rawHeaders = splitLine(headerLine).map(h => normalizeUnitNameBasic(h).replace(/\s+/g, '_'));
+      const findCol = (aliases) => rawHeaders.findIndex(h => aliases.includes(h));
+
+      const idIdx = findCol(['id', 'ue_id', 'escolaid']);
+      const nameIdx = findCol(['nome_unidade', 'unidade', 'escola', 'nome', 'nome_da_unidade']);
+      const poloIdx = findCol(['polo_regional', 'polo', 'regional']);
+      const addrIdx = findCol(['endereco', 'logradouro']);
+
+      if (nameIdx === -1) {
+        return { rows: [], error: 'Coluna obrigatória "Nome_Unidade" não encontrada no cabeçalho.' };
+      }
+
+      const rows = [];
+      for (let i = 1; i < rawLines.length; i++) {
+        const cols = splitLine(rawLines[i]);
+        const name = String(cols[nameIdx] || '').trim();
+        if (!name) continue;
+        rows.push({
+          rowIndex: i + 1,
+          rawId: idIdx >= 0 ? String(cols[idIdx] || '').trim() : '',
+          name,
+          polo: poloIdx >= 0 ? String(cols[poloIdx] || '').trim() : '',
+          address: addrIdx >= 0 ? String(cols[addrIdx] || '').trim() : ''
+        });
+      }
+
+      if (rows.length === 0) {
+        return { rows: [], error: 'Nenhuma unidade válida foi encontrada nas linhas da planilha.' };
+      }
+      return { rows, error: null };
+    }
+
+    function classifyUnitsCsvRows(parsedRows, existingUnits) {
+      const units = Array.isArray(existingUnits) ? existingUnits : [];
+      const pairedIds = new Set();
+      const items = [];
+
+      parsedRows.forEach((row, idx) => {
+        let exactUnit = null;
+        if (row.rawId) {
+          exactUnit = units.find(u => u.id === row.rawId && !pairedIds.has(u.id)) || null;
+        }
+        if (!exactUnit) {
+          const targetLower = row.name.trim().toLowerCase();
+          exactUnit = units.find(u => !pairedIds.has(u.id) && String(u.name || '').trim().toLowerCase() === targetLower) || null;
+        }
+
+        if (exactUnit) {
+          pairedIds.add(exactUnit.id);
+          items.push({
+            index: idx,
+            row,
+            status: 'exact',
+            matchedUnitId: exactUnit.id,
+            candidates: [{ unit: exactUnit, score: 1 }],
+            decisionMode: 'link',
+            selectedUnitId: exactUnit.id,
+            confirmNew: false
+          });
+          return;
+        }
+
+        const candidates = units
+          .filter(u => !pairedIds.has(u.id))
+          .map(u => {
+            const sameBasic = normalizeUnitNameBasic(u.name) === normalizeUnitNameBasic(row.name);
+            const sameCore = normalizeUnitNameCore(u.name) && normalizeUnitNameCore(u.name) === normalizeUnitNameCore(row.name);
+            const score = computeUnitNameSimilarity(row.name, u.name);
+            return { unit: u, score, sameBasic, sameCore };
+          })
+          .filter(c => c.sameBasic || c.sameCore || c.score >= 0.68)
+          .sort((a, b) => b.score - a.score);
+
+        if (candidates.length > 0) {
+          const best = candidates[0];
+          items.push({
+            index: idx,
+            row,
+            status: 'needs_typo_confirm',
+            matchedUnitId: null,
+            candidates,
+            decisionMode: 'link',
+            selectedUnitId: best.unit.id,
+            confirmNew: false
+          });
+        } else {
+          items.push({
+            index: idx,
+            row,
+            status: 'needs_new_check',
+            matchedUnitId: null,
+            candidates: [],
+            decisionMode: 'pending',
+            selectedUnitId: '',
+            confirmNew: false
+          });
+        }
+      });
+
+      const missingExistingUnits = units.filter(u => !pairedIds.has(u.id));
+      return {
+        items,
+        missingExistingUnits,
+        exactCount: items.filter(i => i.status === 'exact').length,
+        typoCount: items.filter(i => i.status === 'needs_typo_confirm').length,
+        newCheckCount: items.filter(i => i.status === 'needs_new_check').length
+      };
+    }
+
+    let pendingUnitsCsvPlan = null;
+
     function handleUnitsCsvUpload(e) {
       const file = e.target.files[0];
       if (!file) return;
 
-      if (!confirm('Tem certeza que deseja importar as unidades escolares desta planilha?')) {
-        e.target.value = '';
-        return;
-      }
-
       const reader = new FileReader();
       reader.onload = function(evt) {
-        const text = evt.target.result;
-        const lines = text.split('\n').map(l => l.trim()).filter(l => l.length > 0);
-        let imported = 0;
+        const parsed = parseUnitsCsvContent(evt.target.result);
+        if (parsed.error) {
+          showToast(parsed.error, 'error');
+          return;
+        }
 
-        for (let i = 1; i < lines.length; i++) {
-          const parts = lines[i].split(',').map(p => p.trim());
-          if (parts[0]) {
-            appState.units.push({
-              id: 'ue-' + Date.now() + '-' + i,
-              name: parts[0],
-              polo: parts[1] || 'Polo Regional 1 (Norte)',
-              address: parts[2] || 'Importado via planilha',
-              totalStudents: 120,
-              inclusiveStudents: 5,
-              totalClasses: 4
+        const plan = classifyUnitsCsvRows(parsed.rows, appState.units || []);
+        const needsModal = plan.typoCount > 0 || plan.newCheckCount > 0 || plan.missingExistingUnits.length > 0;
+
+        if (!needsModal) {
+          if (!confirm(`Confirmar sobrescrita da base com ${plan.items.length} unidade(s)? Todos os IDs e históricos serão preservados.`)) {
+            return;
+          }
+          const result = applyUnitsCsvReconcile(plan);
+          if (result.ok) {
+            showToast(`Base sobrescrita: ${result.total} unidade(s) (${result.preserved} com histórico preservado).`);
+          }
+          return;
+        }
+
+        openUnitsCsvReconcileModal(plan);
+      };
+      reader.readAsText(file, 'UTF-8');
+      e.target.value = '';
+    }
+
+    function openUnitsCsvReconcileModal(plan) {
+      pendingUnitsCsvPlan = plan;
+      renderUnitsCsvReconcileModal();
+      const modal = document.getElementById('modalUnitsCsvReconcile');
+      if (modal) modal.classList.add('open');
+    }
+
+    function closeUnitsCsvReconcileModal() {
+      pendingUnitsCsvPlan = null;
+      const modal = document.getElementById('modalUnitsCsvReconcile');
+      if (modal) modal.classList.remove('open');
+    }
+
+    function updateUnitsCsvReconcileItem(index, field, value) {
+      if (!pendingUnitsCsvPlan || !pendingUnitsCsvPlan.items[index]) return;
+      const item = pendingUnitsCsvPlan.items[index];
+      if (field === 'decisionMode') {
+        item.decisionMode = value;
+        if (value === 'new') {
+          item.confirmNew = true;
+          item.selectedUnitId = '';
+        } else if (value === 'link') {
+          item.confirmNew = false;
+          if (!item.selectedUnitId && item.candidates[0]) {
+            item.selectedUnitId = item.candidates[0].unit.id;
+          }
+        }
+      } else if (field === 'selectedUnitId') {
+        item.selectedUnitId = value;
+        item.decisionMode = value ? 'link' : 'pending';
+        item.confirmNew = false;
+      } else if (field === 'confirmNew') {
+        item.confirmNew = Boolean(value);
+        if (item.confirmNew) {
+          item.decisionMode = 'new';
+          item.selectedUnitId = '';
+        } else {
+          item.decisionMode = item.selectedUnitId ? 'link' : 'pending';
+        }
+      }
+      renderUnitsCsvReconcileModal();
+    }
+
+    function renderUnitsCsvReconcileModal() {
+      if (!pendingUnitsCsvPlan) return;
+      const summaryEl = document.getElementById('unitsCsvReconcileSummary');
+      const bodyEl = document.getElementById('unitsCsvReconcileBody');
+      const confirmBtn = document.getElementById('btnConfirmUnitsCsvReconcile');
+      if (!summaryEl || !bodyEl) return;
+
+      const plan = pendingUnitsCsvPlan;
+      const allUnits = appState.units || [];
+      const linkedIds = new Set(plan.items.filter(i => i.decisionMode === 'link' && i.selectedUnitId).map(i => i.selectedUnitId));
+
+      const formatLinks = (unit) => {
+        const counts = countUnitHistoricalLinks(unit.id, unit.name);
+        if (counts.total === 0) return 'Sem vínculos históricos';
+        return `${counts.observations} avaliação(ões), ${counts.classes} turma(s), ${counts.teamMembers} servidor(es)`;
+      };
+
+      const renderUnitOptions = (selectedId) => {
+        const sorted = [...allUnits].sort((a, b) => {
+          const aUsed = linkedIds.has(a.id) && a.id !== selectedId ? 1 : 0;
+          const bUsed = linkedIds.has(b.id) && b.id !== selectedId ? 1 : 0;
+          if (aUsed !== bUsed) return aUsed - bUsed;
+          return String(a.name || '').localeCompare(String(b.name || ''));
+        });
+        return '<option value="">Selecione uma unidade existente...</option>' + sorted.map(u => {
+          const sel = u.id === selectedId ? ' selected' : '';
+          return `<option value="${escapeHTML(u.id)}"${sel}>${escapeHTML(u.name)} (${escapeHTML(u.polo || 'Sem polo')})</option>`;
+        }).join('');
+      };
+
+      summaryEl.innerHTML = `
+        <span class="reconcile-stat">Correspondência exata: <strong>${plan.exactCount}</strong></span>
+        <span class="reconcile-stat">Revisão de digitação: <strong>${plan.typoCount}</strong></span>
+        <span class="reconcile-stat">Sem correspondência: <strong>${plan.newCheckCount}</strong></span>
+      `;
+
+      const typoItems = plan.items.filter(i => i.status === 'needs_typo_confirm');
+      const newItems = plan.items.filter(i => i.status === 'needs_new_check');
+
+      let html = '';
+
+      if (typoItems.length > 0) {
+        html += `<div class="reconcile-section">
+          <h4 class="reconcile-section-title">Possíveis erros de digitação (${typoItems.length})</h4>
+          <p class="reconcile-section-desc">Confirme se a linha da planilha corresponde à mesma unidade já cadastrada para manter o ID e o histórico.</p>`;
+        typoItems.forEach(item => {
+          const suggested = allUnits.find(u => u.id === item.selectedUnitId) || (item.candidates[0] && item.candidates[0].unit);
+          html += `
+            <div class="reconcile-card">
+              <div class="reconcile-card-head">
+                <div>
+                  <div class="reconcile-row-name">${escapeHTML(item.row.name)}</div>
+                  <div class="reconcile-row-meta">Planilha (linha ${item.row.rowIndex}) · ${escapeHTML(item.row.polo || 'Polo não informado')}</div>
+                </div>
+                <span class="reconcile-badge reconcile-badge-warn">São a mesma unidade?</span>
+              </div>
+              ${suggested ? `<div class="reconcile-suggestion">Sugestão na base: <strong>${escapeHTML(suggested.name)}</strong> · ${escapeHTML(formatLinks(suggested))}</div>` : ''}
+              <div class="reconcile-controls">
+                <label class="reconcile-radio">
+                  <input type="radio" name="reconcile_typo_${item.index}" ${item.decisionMode === 'link' ? 'checked' : ''} onchange="updateUnitsCsvReconcileItem(${item.index}, 'decisionMode', 'link')">
+                  <span>Sim, é a mesma unidade (manter ID e histórico)</span>
+                </label>
+                ${item.decisionMode === 'link' ? `
+                  <select class="reconcile-select" onchange="updateUnitsCsvReconcileItem(${item.index}, 'selectedUnitId', this.value)">
+                    ${renderUnitOptions(item.selectedUnitId)}
+                  </select>
+                ` : ''}
+                <label class="reconcile-radio">
+                  <input type="radio" name="reconcile_typo_${item.index}" ${item.decisionMode === 'new' ? 'checked' : ''} onchange="updateUnitsCsvReconcileItem(${item.index}, 'decisionMode', 'new')">
+                  <span>Não, é uma nova unidade (criar novo ID)</span>
+                </label>
+              </div>
+            </div>`;
+        });
+        html += `</div>`;
+      }
+
+      if (newItems.length > 0) {
+        html += `<div class="reconcile-section">
+          <h4 class="reconcile-section-title">Unidades sem correspondência automática (${newItems.length})</h4>
+          <p class="reconcile-section-desc">Marque o check caso seja realmente uma nova unidade da rede, ou vincule a uma unidade existente.</p>`;
+        newItems.forEach(item => {
+          const isResolved = item.confirmNew || Boolean(item.selectedUnitId);
+          html += `
+            <div class="reconcile-card ${!isResolved ? 'reconcile-card-pending' : ''}">
+              <div class="reconcile-card-head">
+                <div>
+                  <div class="reconcile-row-name">${escapeHTML(item.row.name)}</div>
+                  <div class="reconcile-row-meta">Planilha (linha ${item.row.rowIndex}) · ${escapeHTML(item.row.polo || 'Polo não informado')}</div>
+                </div>
+                <span class="reconcile-badge ${isResolved ? 'reconcile-badge-ok' : 'reconcile-badge-pending'}">${isResolved ? 'Definido' : 'Confirmação pendente'}</span>
+              </div>
+              <div class="reconcile-controls">
+                <label class="reconcile-checkbox">
+                  <input type="checkbox" ${item.confirmNew ? 'checked' : ''} onchange="updateUnitsCsvReconcileItem(${item.index}, 'confirmNew', this.checked)">
+                  <span>Essa unidade é nova?</span>
+                </label>
+                ${!item.confirmNew ? `
+                  <label class="reconcile-select-label">Ou vincular à unidade existente:
+                    <select class="reconcile-select" onchange="updateUnitsCsvReconcileItem(${item.index}, 'selectedUnitId', this.value)">
+                      ${renderUnitOptions(item.selectedUnitId)}
+                    </select>
+                  </label>
+                ` : '<div class="reconcile-new-hint">Será criada como nova unidade com novo ID.</div>'}
+              </div>
+            </div>`;
+        });
+        html += `</div>`;
+      }
+
+      if (plan.missingExistingUnits.length > 0) {
+        const unlinkedMissing = plan.missingExistingUnits.filter(u => !linkedIds.has(u.id));
+        if (unlinkedMissing.length > 0) {
+          html += `<div class="reconcile-section">
+            <h4 class="reconcile-section-title">Unidades atuais ausentes na planilha (${unlinkedMissing.length})</h4>
+            <p class="reconcile-section-desc">A sobrescrita removerá da lista ativa as unidades abaixo que não constam na planilha enviada:</p>
+            <ul class="reconcile-missing-list">
+              ${unlinkedMissing.map(u => `<li><strong>${escapeHTML(u.name)}</strong> · ${escapeHTML(formatLinks(u))}</li>`).join('')}
+            </ul>
+          </div>`;
+        }
+      }
+
+      bodyEl.innerHTML = html;
+
+      if (confirmBtn) {
+        const allResolved = plan.items.every(item => item.status === 'exact' || item.confirmNew || (item.decisionMode === 'link' && Boolean(item.selectedUnitId)));
+        confirmBtn.disabled = !allResolved;
+      }
+    }
+
+    function applyUnitsCsvReconcile(plan) {
+      if (!plan || !Array.isArray(plan.items)) return { ok: false, error: 'Plano de conciliação inválido.' };
+
+      const existingUnits = appState.units || [];
+      const usedExistingIds = new Set();
+
+      for (const item of plan.items) {
+        if (item.status !== 'exact' && !item.confirmNew && !(item.decisionMode === 'link' && item.selectedUnitId)) {
+          return { ok: false, error: `Confirme se "${item.row.name}" é uma nova unidade ou vincule a uma existente.` };
+        }
+        if ((item.status === 'exact' || item.decisionMode === 'link') && item.selectedUnitId) {
+          if (usedExistingIds.has(item.selectedUnitId)) {
+            return { ok: false, error: 'Uma mesma unidade existente foi vinculada a mais de uma linha da planilha.' };
+          }
+          usedExistingIds.add(item.selectedUnitId);
+        }
+      }
+
+      let preserved = 0;
+      let created = 0;
+      const nextUnits = [];
+
+      plan.items.forEach((item, idx) => {
+        const row = item.row;
+        const resolvedPolo = row.polo || 'Polo Regional 1 (Norte)';
+        const resolvedPoloId = typeof resolvePoloId === 'function' ? resolvePoloId(resolvedPolo) : '';
+
+        if ((item.status === 'exact' || item.decisionMode === 'link') && item.selectedUnitId) {
+          const existing = existingUnits.find(u => u.id === item.selectedUnitId);
+          if (existing) {
+            const nextPoloId = resolvedPoloId || existing.poloId || '';
+            const aggr = typeof getSchoolClassesAggregates === 'function' ? getSchoolClassesAggregates(row.name, existing.id) : null;
+            if (existing.name !== row.name) {
+              propagateUnitRename(existing.id, existing.name, row.name, nextPoloId);
+            }
+            nextUnits.push({
+              ...existing,
+              name: row.name,
+              polo: resolvedPolo || existing.polo,
+              poloId: nextPoloId,
+              address: row.address || existing.address || '',
+              totalStudents: aggr ? aggr.totalStudents : (existing.totalStudents || 0),
+              inclusiveStudents: aggr ? aggr.inclusiveStudents : (existing.inclusiveStudents || 0),
+              totalClasses: aggr ? aggr.totalClasses : (existing.totalClasses || 0)
             });
-            imported++;
+            preserved++;
+            return;
           }
         }
 
-        saveState();
+        const newId = typeof generateCanonicalId === 'function'
+          ? generateCanonicalId('ue')
+          : `ue-${Date.now()}-${idx}`;
+        nextUnits.push({
+          id: newId,
+          name: row.name,
+          polo: resolvedPolo,
+          poloId: resolvedPoloId,
+          address: row.address || 'Importado via planilha',
+          totalStudents: 0,
+          inclusiveStudents: 0,
+          totalClasses: 0
+        });
+        created++;
+      });
+
+      appState.units = nextUnits;
+      if (typeof ensureRelationalIdsIntegrity === 'function') {
+        ensureRelationalIdsIntegrity();
+      }
+      saveState();
+      if (typeof renderUnitsScreen === 'function') {
         renderUnitsScreen();
-        showToast(`${imported} Unidade(s) importada(s) via planilha!`);
-      };
-      reader.readAsText(file);
-      e.target.value = '';
+      }
+      return { ok: true, total: nextUnits.length, preserved, created };
+    }
+
+    function confirmUnitsCsvReconcile() {
+      if (!pendingUnitsCsvPlan) return;
+      const result = applyUnitsCsvReconcile(pendingUnitsCsvPlan);
+      if (!result.ok) {
+        showToast(result.error, 'error');
+        return;
+      }
+      closeUnitsCsvReconcileModal();
+      showToast(`Base sobrescrita: ${result.total} UE(s) (${result.preserved} preservada(s), ${result.created} nova(s)).`);
     }
 
     // --- CARACTERIZAÇÃO DA ESCOLA (PILAR 14) ---
